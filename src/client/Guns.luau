@@ -575,7 +575,7 @@ function Guns.rifle(parent, skin: Color3)
 		left_hand = Guns.hand(node, Guns.LEFT_HAND, skin, "under", 0.055, 0.005),
 		left_style = { "under", 0.055, 0.005 },
 		right_hand = right,
-		mag_pos = Guns.MAG_POS, handle_pos = Guns.HANDLE_POS, left_rest = Guns.LEFT_HAND, muzzle = Guns.MUZZLE,
+		floorplate = heel.cf, mag_pos = Guns.MAG_POS, handle_pos = Guns.HANDLE_POS, left_rest = Guns.LEFT_HAND, muzzle = Guns.MUZZLE,
 		right_rest = Guns.RIGHT_HAND, port = V(0.07, 0.05, 0.02),
 		mag_size_block = V(0.07, 0.24, 0.11), stock = stock, barrel = barrel, nose = nose,
 	}
@@ -910,16 +910,28 @@ local BEAM_RANGE = 40.0
 
 -- места крепления на каждом стволе, в его координатах (вперёд это -Z)
 local ANCHORS = {
-	rifle = { top = V(0, 0.078, -0.02), tip = V(0, 0.03, -0.662), grip = V(0, -0.045, -0.34), hand = V(0, -0.085, -0.34),
-		laser = V(-0.072, 0.02, -0.22) },
-	shotgun = { top = V(0, 0.072, 0.02), tip = V(0, 0.04, -0.745), laser = V(-0.064, 0.0, -0.5), tube = V(0, -0.035, -0.62) },
-	smg = { top = V(0, 0.102, 0.0), tip = V(0, 0.02, -0.415), grip = V(0, -0.088, -0.24), hand = V(0, -0.12, -0.24),
-		laser = V(-0.058, 0.0, -0.21) },
-	revolver = { top=V(0,.111,-.19), tip=V(0,.069,-.404), laser=V(0,-.013,-.225) },
-	fiveseven = { top=V(0,.1,.015), tip=V(0,.059,-.222), laser=V(0,-.051,-.138) },
-	lmg = { tip = V(0, 0.02, -0.865), grip = V(0, -0.11, -0.39), hand = V(0, -0.14, -0.39), laser = V(-0.075, 0.0, -0.33) },
-	sniper = { tip = V(0, 0.038, -1.1), laser = V(-0.055, 0.0, -0.44) },
+	rifle = { top = V(0, .0905, -.007), tip = V(0, 0.03, -0.662), grip = V(0,-.0375,-.34),
+		stock = {.2085,.488,.020,-.060,.082,.154} },
+	shotgun = { top = V(0, 0.070, 0.02), tip = V(0, 0.04, -0.745), laser = V(-.072,.048,-.5), tube = V(0, -0.035, -0.62), stock = {.15,.376,-.021,-.093,.081,.153} },
+	smg = { top = V(0, 0.1305, -.018), tip = V(0, 0.02, -0.415), grip = V(0,-.0475,-.24),
+		laser = V(-.060,.003,-.209), stock = {.16,.384,.010,-.050,.085,.11} },
+	revolver = { top=V(0,.112,-.19), tip=V(0,.069,-.4055), laser=V(0,-.013,-.225) },
+	fiveseven = { top=V(0,.099,.015), tip=V(0,.059,-.225), laser=V(0,-.051,-.138) },
+	lmg = { tip = V(0, 0.02, -0.865), grip = V(0,-.060,-.39), laser = V(-.073,.013,-.33), stock = {.24,.515,.005,-.075,.094,.15} },
+	sniper = { tip = V(0, 0.038, -1.1), laser = V(-0.055, 0.0, -0.44), stock = {.26,.536,-.057,-.122,.076,.145} },
 }
+
+-- Grip center Y/Z, wrap width/depth and pitch for non-standard handles.
+local WRAPS = {
+	revolver={-.106,.084,.076,.085,-.28}, fiveseven={-.106,.082,.075,.101,-.26},
+	shotgun={-.119,.133,.071,.084,-.31}, doublebarrel={-.038,.16,.074,.148,-.28},
+	sniper={-.052,.17,.073,.15,-.28}, smg={-.1,.11,.056,.067,-.25},
+	vector={-.086,.131,.066,.062,-.23}, rpg={-.09,.05,.052,.059,-.2},
+	minigun={-.115,.14,.057,.063,-.2}, lmg={-.13,.15,.062,.078,-.25},
+}
+for _,id in {"awp","badger","mp5","mp7","fal","val"} do
+	WRAPS[id] = {-.103,.133,.064,.076,if id=="mp7" then -.09 else -.28}
+end
 
 -- Куда встать руке с обвесом и где дуло. Снимает прошлые обвесы
 local function strip(parts)
@@ -962,7 +974,7 @@ function Guns.attach(parts, gun: string, equipped)
 		end
 	end
 
-	-- прицел: у пулемёта стоит на крышке и ездит с ней, у пистолета на планке ствола
+	-- Wrap around the handle itself. The right-hand pivot can sit behind the grip.
 	if equipped.grip == "wrap" then
 		local function band(parent, center, size, angle)
 			for i = -2, 2 do
@@ -975,10 +987,20 @@ function Guns.attach(parts, gun: string, equipped)
 		elseif gun == "bow" then
 			band(node, Vector3.zero, V(.05,.014,.056), 0)
 		elseif parts.guns and parts.grip then
-			for _, side in parts.barrels or parts.guns do band(side, parts.grip, V(.055,.014,.069), -.2) end
+			for _, side in parts.barrels or parts.guns do
+				if gun=="duals" then
+					band(side,V(0,-.069,.082),V(.076,.014,.085),-.46)
+				else
+					band(side,V(0,-.06,.033),V(.067,.014,.077),-.1)
+				end
+			end
 		else
-			local center = if gun == "revolver" then V(0,-.106,.084) else parts.right_rest or Guns.RIGHT_HAND
-			band(node, center, V(.061,.014,.078), -.28)
+			local fit = WRAPS[gun]
+			if fit then
+				band(node, V(0,fit[1],fit[2]), V(fit[3],.014,fit[4]), fit[5])
+			else
+				band(node, V(0,-.111,.15), V(.062,.014,.078), -.28)
+			end
 		end
 	end
  if gun=="revolver" and require(script.Parent.Config).values.volt then
@@ -1028,10 +1050,14 @@ function Guns.attach(parts, gun: string, equipped)
 			end
 		end
 	end
- local sight = equipped.sight
+	local sight = equipped.sight
 	if sight then
-		local parent, top = node, at.top
-		if gun == "lmg" then
+		local parent, top, offset = node, at.top, Vector3.zero
+		if gun == "fiveseven" then
+			parent, offset = parts.slide, parts.slide_pos
+			top -= offset
+		elseif gun == "lmg" then
+			offset = parts.cover_pos
 			parent, top = parts.cover, V(0,.095,-.13)
 			add(parent,V(.038,.049,.097),V(0,.0705,-.13),BLACKOUT)
 		elseif gun == "railgun" then
@@ -1043,7 +1069,7 @@ function Guns.attach(parts, gun: string, equipped)
 				end
 			end
 		elseif gun == "minigun" then
-			add(parent,V(.042,.095,.044),V(0,.176,.11),BLACKOUT,"mod")
+			add(parent,V(.042,.149,.044),V(0,.149,.11),BLACKOUT,"mod")
 			for _, child in node.children do
 				local p = child.cf.Position
 				if p.Y > .23 and math.abs(p.Z - .11) < .001 then
@@ -1054,7 +1080,7 @@ function Guns.attach(parts, gun: string, equipped)
 		end
 		local dot = sight == "reddot" or sight == "holo"
 		local mid = top + V(0, if dot then .065 else .076, -.01)
-		parts.optic = mid + (if parent == node then Vector3.zero else parts.cover_pos)
+		parts.optic = mid + offset
 		add(parent,V(.068,.021,.096),top+V(0,.008,0),BLACKOUT,"mod")
 		for _, x in {-.036,.036} do
 			add(parent,V(.006,.013,.046),top+V(x,.009,.006),RUBBER,"accent")
@@ -1138,7 +1164,8 @@ function Guns.attach(parts, gun: string, equipped)
 			for _, piece in parts.nose do
 				piece.visible = false
 				table.insert(parts.hidden, piece)
-				add(node, piece.size, piece.cf.Position + V(0, 0, -length), piece.color, piece.role)
+				local moved = add(node,piece.size,Vector3.zero,piece.color,piece.role)
+				moved.cf = piece.cf - V(0,0,length)
 			end
 			add(node, V(thick * 1.36, thick * 1.36, 0.034), V(0, tip.Y, from - 0.03), BLACKOUT, "accent")
 		elseif muzzle == "choke" or muzzle == "ported" then
@@ -1162,12 +1189,32 @@ function Guns.attach(parts, gun: string, equipped)
 	end
 
 	local mag = equipped.mag
-	if mag == "coupler" then
+	local magStart = #parts.added
+	local function onBase(holder,size,offset,color,role)
+		local part = add(holder,size,Vector3.zero,color,role)
+		local base = parts.floorplate or CFrame.new(0,-parts.base.mag.Y/2,0)
+		part.cf = base * CFrame.new(0,offset,0)
+	end
+	if mag == "extmag" and parts.drum then
+		-- Wider end caps and a reinforced rim, on the same axis as the AA-12 drum.
+		for _,side in {-1,1} do
+			for i=0,3 do
+				local rim = add(parts.drum,V(.035,.186,.077),V(side*.069,0,0),BLACKOUT,"mod")
+				rim.cf *= Mathx.rotX(i*math.pi/4)
+				local hub = add(parts.drum,V(.011,.137,.057),V(side*.091,0,0),RUBBER,"mod")
+				hub.cf *= Mathx.rotX(i*math.pi/4)
+			end
+			add(parts.drum,V(.013,.035,.035),V(side*.101,0,0),TAPE,"accent")
+		end
+		parts.mag_size_block = V(.186,.186,.215)
+	elseif mag == "coupler" then
 		for _,holder in parts.mags or {parts.magInsert or parts.mag} do
-			local y = -(parts.mag_size_block or V(0,.13,0)).Y/2
-			add(holder,V(.065,.023,.082),V(0,y,0),TAPE,"accent")
-			for _,s in {-1,1} do add(holder,V(.013,.039,.028),V(s*.021,y-.021,0),RUBBER,"mod") end
-			add(holder,V(.054,.012,.028),V(0,y-.041,0),RUBBER,"mod")
+			local size = parts.base.mag
+			local width = math.clamp(size.X*.85,.042,.078)
+			local foot = add(holder,V(size.X+.012,.023,size.Z+.012),Vector3.zero,TAPE,"accent")
+			foot.cf = parts.floorplate or CFrame.new(0,if gun=="sniper" then -.048 else -size.Y/2,0)
+			for _,s in {-1,1} do add(foot,V(.013,.039,.028),V(s*width*.42,-.021,0),RUBBER,"mod") end
+			add(foot,V(width+.006,.012,.028),V(0,-.041,0),RUBBER,"mod")
 		end
 	elseif mag == "extmag" then
 		if gun == "rifle" then
@@ -1195,8 +1242,8 @@ function Guns.attach(parts, gun: string, equipped)
 			-- новые стволы: удлинитель на тот же магазин (у парных на оба)
 			local size = parts.ext.size
 			for _, holder in parts.mags or { parts.magInsert or parts.mag } do
-				add(holder, size, parts.ext.at, C(0.13, 0.13, 0.15))
-				add(holder, V(size.X + 0.01, 0.018, size.Z + 0.01), parts.ext.at + V(0, size.Y * 0.5, 0), TAPE, "accent")
+				onBase(holder,size,-size.Y/2+.003,C(.13,.13,.15),"metal")
+				onBase(holder,V(size.X+.014,.018,size.Z+.014),-.006,TAPE,"accent")
 			end
 			local base = parts.base.mag
 			parts.mag_size_block = V(base.X, base.Y + size.Y, base.Z)
@@ -1218,7 +1265,7 @@ function Guns.attach(parts, gun: string, equipped)
 			add(parts.mag, V(0.05, 0.02, 0.03), V(0, 0.105, 0), TAPE, "accent")
 		elseif parts.ext then
 			for _, holder in parts.mags or { parts.magInsert or parts.mag } do
-				add(holder, V(parts.ext.size.X + 0.014, 0.024, parts.ext.size.Z + 0.014), parts.ext.at * 0.35, TAPE, "accent")
+				onBase(holder,V(parts.ext.size.X+.018,.025,parts.ext.size.Z+.018),.008,TAPE,"accent")
 			end
 		else
 			-- Kar98k: запасные обоймы на боку ствольной коробки
@@ -1231,7 +1278,8 @@ function Guns.attach(parts, gun: string, equipped)
 
 	-- Molded floorplates and speed pulls stay on the moving magazine.
 	if mag then
-		for _, block in table.clone(parts.added) do
+		for i=magStart+1,#parts.added do
+			local block = parts.added[i]
 			if block.base == TAPE and block.role == "accent" and block.size.X > .03 then
 				local w,h,d = block.size.X, block.size.Y, block.size.Z
 				for _, side in {-1,1} do
@@ -1245,33 +1293,36 @@ function Guns.attach(parts, gun: string, equipped)
 	end
 
 	local grip = equipped.grip
-	if parts.fore then parts.fore.visible = grip ~= "vgrip" end
+	local replaceGrip = grip == "vgrip" or grip == "angled" or grip == "stop"
+	if parts.fore then parts.fore.visible = not replaceGrip end
 	if parts.left_style then
-		if grip == "vgrip" then
+		if grip == "vgrip" or grip == "angled" then
 			Guns.reshape(parts.left_hand, "grip", 0.021, -0.024)
 		else
 			Guns.reshape(parts.left_hand, table.unpack(parts.left_style))
 		end
 	end
+	-- grip is the underside of this weapon's handguard, not the hand pivot.
+	local mount = if replaceGrip then at.grip - V(0,.057,0) else nil
 	if grip == "angled" or grip == "stop" then
 		local angled = grip == "angled"
-		add(node,V(.046,.032,.107),at.grip+V(0,.041,0),BLACKOUT,"mod")
-		local stop = add(node,V(.038,if angled then .105 else .056,.039),at.grip+V(0,.01,-.025),RUBBER,"mod")
+		add(node,V(.046,.032,.107),mount+V(0,.041,0),BLACKOUT,"mod")
+		local stop = add(node,V(.038,if angled then .105 else .056,.039),mount+V(0,.01,-.025),RUBBER,"mod")
 		stop.cf *= Mathx.rotX(if angled then -.69 else .16)
-		parts.left_rest = at.hand + V(0,.023,0)
+		parts.left_rest = mount + V(0,.006,if angled then -.02 else .025)
 	elseif grip == "vgrip" then
-		add(node, V(0.055, 0.02, 0.1), at.grip + V(0, 0.048, 0), BLACKOUT)
-		add(node, V(0.038, 0.1, 0.044), at.grip + V(0, -0.012, 0), BLACKOUT, "accent")
-		add(node, V(0.046, 0.016, 0.052), at.grip + V(0, -0.068, 0), RUBBER, "mod")
+		add(node, V(0.055, 0.02, 0.1), mount + V(0, 0.048, 0), BLACKOUT)
+		add(node, V(0.038, 0.1, 0.044), mount + V(0, -0.012, 0), BLACKOUT, "accent")
+		add(node, V(0.046, 0.016, 0.052), mount + V(0, -0.068, 0), RUBBER, "mod")
 		for i = 0, 3 do
-			add(node,V(.042,.006,.048),at.grip+V(0,-.047+i*.019,0),RUBBER,"mod")
+			add(node,V(.042,.006,.048),mount+V(0,-.047+i*.019,0),RUBBER,"mod")
 		end
-		local brace = add(node,V(.031,.018,.088),at.grip+V(0,.009,-.047),BLACKOUT,"mod")
+		local brace = add(node,V(.031,.018,.088),mount+V(0,.009,-.047),BLACKOUT,"mod")
 		brace.cf *= Mathx.rotX(.76)
-		parts.left_rest = at.hand
+		parts.left_rest = mount - V(0,.019,0)
 	elseif grip == "laser" then
 		local pos = at.laser
-		if gun == "shotgun" then add(node,V(.026,.036,.067),V(-.042,.016,-.5),RUBBER,"mod") end
+		if pos.X == 0 then add(node,V(.032,.014,.066),pos+V(0,.02,0),RUBBER,"mod") end
 		add(node,V(.038,.036,.08),pos,BLACKOUT)
 		add(node,V(.042,.04,.016),pos+V(0,0,-.032),RUBBER,"mod")
 		add(node,V(.021,.006,.033),pos+V(0,.021,.01),TAPE,"accent")
@@ -1282,66 +1333,34 @@ function Guns.attach(parts, gun: string, equipped)
 	end
 
 	local stock = equipped.stock
-	local start = #parts.added
-	if stock == "fieldstock" then
-		local rear = if at.stock then at.stock[2] else ({rifle=.47, shotgun=.365, lmg=.505, sniper=.52, smg=.328})[gun]
-		add(node,V(.084,.115,.043),V(0,-.024,rear-.025),BLACKOUT,"mod")
-		add(node,V(.093,.024,.051),V(0,-.041,rear-.027),TAPE,"accent")
-	elseif stock == "lightstock" then
-		for _, block in parts.stock do
-			block.visible = false
-			table.insert(parts.hidden, block)
-		end
-		if gun == "rifle" or gun == "shotgun" or gun == "lmg" or gun == "sniper" or at.stock then
-			local front, back = .2085, .47
-			local high, low = 0.015, -0.065
-			if at.stock then
-				front, back, high, low = table.unpack(at.stock)
-			elseif gun == "shotgun" then
-				front, back, high, low = 0.15, 0.38, -0.02, -0.092
-			elseif gun == "lmg" then
-				front, back, high, low = 0.24, 0.5, 0.0, -0.08
-			elseif gun == "sniper" then
-				front, back, high, low = 0.26, 0.52, -0.05, -0.115
-			end
-			local length = back - front
-			add(node,V(.055,high-low+.03,.031),V(0,(high+low)/2,front+.001),BLACKOUT,"mod")
-			for _, y in { high, low } do
-				add(node, V(0.018, 0.018, length), V(0, y, front + length / 2), BLACKOUT, "accent")
-			end
-			add(node, V(0.066, high - low + 0.045, 0.022), V(0, (high + low) / 2, back), BLACKOUT)
-		else
-			add(node, V(0.02, 0.02, 0.15), V(0, 0.01, 0.23), BLACKOUT, "accent")
-			add(node, V(0.05, 0.075, 0.02), V(0, -0.012, 0.31), BLACKOUT)
-		end
-	elseif stock == "heavystock" then
-		if at.stock then
-			local _, back, high, low = table.unpack(at.stock)
-			add(node, V(0.074, 0.032, 0.15), V(0, high + 0.024, back - 0.13), BLACKOUT, "accent")
-			add(node, V(0.098, high - low + 0.085, 0.045), V(0, (high + low) / 2, back + 0.02), RUBBER, "mod")
-		elseif gun == "rifle" then
-			add(node, V(0.074, 0.034, 0.16), V(0, 0.045, 0.36), BLACKOUT, "accent")
-			add(node, V(0.096, 0.158, 0.045), V(0, -0.03, 0.49), RUBBER, "mod")
-		elseif gun == "shotgun" then
-			add(node, V(0.074, 0.032, 0.15), V(0, 0.032, 0.26), BLACKOUT, "accent")
-			add(node, V(0.1, 0.165, 0.045), V(0, -0.075, 0.39), RUBBER, "mod")
-		elseif gun == "smg" then
-			add(node, V(0.072, 0.09, 0.2), V(0, -0.005, 0.27), C(0.1, 0.11, 0.12), "wood")
-			add(node, V(0.092, 0.125, 0.035), V(0, -0.02, 0.395), RUBBER, "mod")
-		elseif gun == "lmg" then
-			add(node, V(0.08, 0.035, 0.18), V(0, 0.048, 0.38), BLACKOUT, "accent")
-			add(node, V(0.11, 0.18, 0.05), V(0, -0.035, 0.535), RUBBER, "mod")
-		else
-			add(node, V(0.08, 0.035, 0.17), V(0, 0.004, 0.37), RUBBER, "accent")
-			add(node, V(0.098, 0.17, 0.045), V(0, -0.09, 0.556), RUBBER, "mod")
-		end
-	end
 	if stock then
-		local pad = parts.added[#parts.added]
-		if #parts.added > start then
-			for i = -2, 2 do
-				add(pad,V(pad.size.X * .92,.007,.006),V(0,i*pad.size.Y*.16,(pad.size.Z+.006)/2),RUBBER,"mod")
+		-- Mount face, rear face, rail heights and actual buttplate dimensions.
+		local front, rear, high, low, width, height = table.unpack(at.stock)
+		local y = (high+low)/2
+		local pad
+		if stock == "lightstock" then
+			for _, block in parts.stock do
+				block.visible = false
+				table.insert(parts.hidden, block)
 			end
+			local length = rear-front-.018
+			add(node,V(.055,high-low+.03,.031),V(0,y,front+.001),BLACKOUT,"mod")
+			for _, h in {high,low} do
+				add(node,V(.018,.018,length),V(0,h,front+length/2),BLACKOUT,"accent")
+			end
+			pad = add(node,V(width*.8,height*.89,.022),V(0,y,rear-.011),BLACKOUT)
+		else
+			local heavy = stock=="heavystock"
+			local depth = if heavy then .045 else .017
+			pad = add(node,V(width+.008,height+.008,depth),V(0,y,rear+depth/2-.002),RUBBER,"mod")
+			if heavy then
+				add(node,V(width*.91,.035,math.min(.15,rear-front)),V(0,y+height/2-.009,rear-.068),BLACKOUT,"accent")
+			else
+				add(pad,V(width+.015,.026,.031),V(0,-.016,-.009),TAPE,"accent")
+			end
+		end
+		for i=-2,2 do
+			add(pad,V(pad.size.X*.92,.007,.006),V(0,i*pad.size.Y*.16,(pad.size.Z+.006)/2),BLACKOUT,"mod")
 		end
 	end
 end

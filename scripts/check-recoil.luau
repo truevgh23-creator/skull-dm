@@ -1,0 +1,104 @@
+local load = require("./test-runtime")
+local roblox = require("@lune/roblox")
+local V, CF = roblox.Vector3, roblox.CFrame
+local Recoil, Weapon = load("Recoil"),load("Weapon")
+local mods, arsenal = load("Mods"),load("Arsenal")
+local values = load("Config").values
+
+local function setup(id,ads,equipped)
+	local spec = mods.spec(id,equipped or {})
+	local player = {
+		pitch=0,yaw=0,body={real=V.zero,pos=V.zero},pivot_y=0,lean_x=0,
+		perks={less=function() return 1 end},model={shot=function() end},
+	}
+	local w = setmetatable({
+		player=player,shots=0,side=1,recoilState=Recoil.new(),ads_k=ads,
+		arm=V.zero,arm_length=0,cam_rot=CF.identity,fp=0,cam_fov=65,
+	},Weapon)
+	return w,player,spec
+end
+
+local tested = 0
+for _,id in arsenal.ORDER do
+	local w,p,spec = setup(id,0)
+	if spec.fire=="flame" or spec.fire=="melee" then continue end
+	w:recoil(id,spec)
+	local peak,roll = 0,0
+	for _=1,60 do
+		w.recoilState:step(p,1/60)
+		local base = w:camera_cframe()
+		values.shake = 1
+		local shaken,fov = w:render_camera(w:pivot(),1)
+		assert((base.LookVector-shaken.LookVector).Magnitude<1e-6 and fov==65,id)
+		values.shake = 0
+		assert(w:render_camera(w:pivot(),1)==base,id)
+		roll = math.max(roll,math.abs(w.recoilState.roll))
+		peak = math.max(peak,p.pitch)
+	end
+	assert(roll>0 and roll<.35 and w.recoilState.roll==0,id)
+	assert(p.pitch>=0 and p.pitch<peak and w.recoilState.back==0,id)
+	tested+=1
+end
+
+local function burst(fps,compensate,ads,mods)
+	local w,p,spec = setup("rifle",ads,mods)
+	local state = w.recoilState
+	local peak,roll = 0,0
+	for _=1,12 do
+		w:recoil("rifle",spec)
+		for _=1,fps/10 do
+			local old = p.pitch
+			state:step(p,1/fps)
+			peak = math.max(peak,p.pitch)
+			roll = math.max(roll,math.abs(state.roll))
+			if compensate then
+				state:compensate(p.pitch-old)
+				p.pitch = old
+			end
+		end
+	end
+	for _=1,fps do
+		state:step(p,1/fps)
+		if compensate then assert(p.pitch>=-1e-7,"camera pulled below target") end
+	end
+	return math.deg(peak),math.deg(p.pitch),math.deg(p.yaw),roll
+end
+local peak,after,yaw,hipRoll = burst(60,false,0)
+for _,fps in {30,60,120,240} do
+	local up,rest,side = burst(fps,false,0)
+	assert(math.abs(up-peak)<.002 and math.abs(rest-after)<.002 and math.abs(side-yaw)<.002)
+	local _,controlled = burst(fps,true,0)
+	assert(math.abs(controlled)<.01)
+end
+local aimed,_,_,adsRoll = burst(60,false,1)
+assert(aimed<peak and adsRoll<hipRoll)
+assert(burst(60,false,1,{stock="heavystock"})<aimed)
+local w,p,spec = setup("awp",1)
+p.pitch = .9
+w:recoil("awp",spec)
+for _=1,90 do w.recoilState:step(p,1/60) end
+assert(math.abs(p.pitch-.9)<1e-6)
+print("Recoil, return, pitch limit and cosmetic shake passed",tested)
+print(string.format("12 rifle shots: hip %.2f ADS %.2f, peak roll %.3f / %.3f degrees",peak,aimed,hipRoll,adsRoll))
+
+-- Range KICK is the last impulse, even mid-burst with residual spring motion.
+local checked=0
+for _,id in arsenal.ORDER do
+	if arsenal.GUNS[id].fire=="melee" or arsenal.GUNS[id].fire=="flame" then continue end
+	for _,ads in {0,1} do
+		local w,p,spec=setup(id,ads)
+		p.rangeHud={}
+		p.body.real=V.new(4,0,0)
+		p.perks.less=function() return .85 end
+		for i=1,5 do
+			local r=w.recoilState
+			local x,y=r.x,r.y
+			w:recoil(id,spec)
+			local kick=math.sqrt((r.x-x)^2+(r.y-y)^2)
+			assert(kick>0 and math.abs(p.rangeHud.lastKick-kick)<1e-6,id)
+			r:step(p,1/60)
+			checked+=1
+		end
+	end
+end
+print("Range shot impulses checked",checked)

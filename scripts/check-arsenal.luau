@@ -87,7 +87,7 @@ for _,kind in Arsenal.ORDER do
 		assert(w.item.ammo==spec.mag and w.reload_left<=0,kind)
 		if kind=="duals" then
 			assert(parts.barrels[1].visible and parts.barrels[1].cf==CF.identity)
-			w.side,w.pending,w.recover = 2,roblox.Vector2.zero,0
+			w.side,w.shots,w.recoilState = 2,0,load("Recoil").new()
 			w.boom_audio,w.boom_sounds = {play=no},{1}
 			w.trace = function(_,forward) return {origin=V.zero,point=forward*50,distance=50,sky=true} end
 			w.on_shot = function(id,points) assert(id==kind and #points==spec.pellets) end
