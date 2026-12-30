@@ -101,7 +101,63 @@ function R.build(world,crates)
 		end
 	end
 end
+-- Preserve the place's lighting and the user's bloom/shadow switches between arenas.
+local savedLight
+local skyClouds
+local function bloomLight(enabled)
+	if enabled == (savedLight ~= nil) then return end
+	if not enabled then
+		for obj,properties in savedLight do
+			if obj.Parent then
+				for key,value in properties do obj[key]=value end
+			end
+		end
+		if skyClouds then skyClouds:Destroy() skyClouds=nil end
+		savedLight=nil
+		return
+	end
+	local light=game:GetService("Lighting")
+	savedLight={}
+	local function apply(obj,properties)
+		if not obj then return end
+		local original={}
+		for key,value in properties do
+			original[key]=obj[key]
+			obj[key]=value
+		end
+		savedLight[obj]=original
+	end
+	apply(light:FindFirstChildOfClass("Sky"),{StarCount=0,SunAngularSize=9})
+	if workspace and workspace.Terrain then
+		local terrain=workspace.Terrain
+		local clouds=terrain:FindFirstChildOfClass("Clouds")
+		local cfg={Enabled=true,Cover=.34,Density=.48,Color=rgb(248,251,255)}
+		if clouds then
+			apply(clouds,cfg)
+		else
+			skyClouds=Instance.new("Clouds")
+			for key,v in cfg do skyClouds[key]=v end
+			skyClouds.Parent=terrain
+		end
+	end
+	apply(light,{
+		ClockTime=15.05, GeographicLatitude=30, Brightness=2.46, ExposureCompensation=-.26,
+		Ambient=rgb(98,114,142), OutdoorAmbient=rgb(133,155,183),
+		EnvironmentDiffuseScale=.49, EnvironmentSpecularScale=.29, ShadowSoftness=.27,
+		ColorShift_Top=rgb(13,7,1), ColorShift_Bottom=rgb(2,4,9),
+	})
+	apply(light:FindFirstChildOfClass("ColorCorrectionEffect"),{
+		Enabled=true, Brightness=.001, Contrast=.069, Saturation=.081, TintColor=rgb(255,251,249),
+	})
+	apply(light:FindFirstChildOfClass("Atmosphere"),{
+		Density=.19, Offset=.07, Haze=.33, Glare=.026, Color=rgb(162,207,249), Decay=rgb(175,161,184),
+	})
+	apply(light:FindFirstChildOfClass("BloomEffect"),{Intensity=.055, Size=11, Threshold=1.35})
+	apply(light:FindFirstChildOfClass("SunRaysEffect"),{Enabled=true, Intensity=.016, Spread=.65})
+end
+
 function R.show(world,n)
+	if not game:GetService("RunService"):IsServer() then bloomLight(n==R.BLOOM) end
 	-- Keep the city available for previews and the finale, outside the active scene.
 	if world.city then world.city.Parent = if n==1 then workspace else nil end
 	for id,room in world.rooms do room.model.Parent=if id==n then workspace else nil end

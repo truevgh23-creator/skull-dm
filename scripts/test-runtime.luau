@@ -19,6 +19,9 @@ local function load(name)
 	local env = {
 		Vector3 = V, CFrame = CF, Color3 = roblox.Color3, Enum = roblox.Enum,
 		Random = { new = function() return random end }, Vector2 = roblox.Vector2,
+		UDim2 = roblox.UDim2, UDim = roblox.UDim,
+		ColorSequence = roblox.ColorSequence, NumberSequence = roblox.NumberSequence,
+		ColorSequenceKeypoint = roblox.ColorSequenceKeypoint, NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
 		Font=roblox.Font or {new=function() return {} end}, Instance=roblox.Instance, game=services, workspace={GetAttribute=function() return true end},
 		task={spawn=function(fn) fn() end},
 		script = { Parent = setmetatable({}, { __index = function(_, k) return k end }) },
