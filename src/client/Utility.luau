@@ -29,9 +29,9 @@ Utility.LIST = {
 	impulse = { title="Impulse Grenade", tag="PULSE", cooldown=Impulse.cooldown, color=Impulse.color,
 		about="Launch yourself or knock enemies away on impact. No damage.",
 		how="Hold RMB to preview. LMB to throw. Aim just behind your feet to jump forward." },
-	grapple = { title = "Suction Grappler", tag = "GRIP", charges = GRIP.charges, cooldown = GRIP.reload, color = C(1,.31,.21),
-		about = "Pull yourself past ledges. Fire again in midair to chain launches. Reloads after 15 shots.",
-		how = "LMB to launch. Jump to detach early. Switch weapons or tap the gadget key to put it away." },
+	grapple = { title = "Suction Grappler", tag = "GRIP", cooldown = GRIP.cooldown, color = C(1,.31,.21),
+		about = "Pull yourself past ledges and keep your momentum. Misses cost no cooldown.",
+		how = "LMB to launch. Jump to detach early or tap the gadget key to let go." },
 	flash = { title = "Flashbang", tag = "FLASH", cooldown = 18.0, color = C(1.0, 0.93, 0.55),
 		about = "Blinds for up to 3 seconds anyone who looks at it, you too.",
 		how = "Throw it around a corner and push. Pops after a second. Turn away to save your eyes." },
@@ -138,7 +138,7 @@ end
 
 function Utility.new(player)
 	return setmetatable({
-		player = player, charges = GRIP.charges, cycle = 0, cooldown = 0, total = 1, state = "", time = 0, anchor = Vector3.zero, flight = 0,
+		player = player, cooldown = 0, total = 1, state = "", time = 0, anchor = Vector3.zero, flight = 0,
 		was = false, stuck = 0, deny = 0, rope = nil, on_rope = nil, on_throw = nil, on_stim = nil, flash = nil, boost = 0, lower = 0, tail = 0,
 		inject = nil, flashed = 0, syringe = nil,
 		click_audio = Audio.player(Sounds.clicks(0.09, { { 0.0, 0.8, 1300, 90 } }, 0.0), -6, "UI", 2),
@@ -200,8 +200,6 @@ function Utility:targeting(): boolean
 end
 
 function Utility:deselect()
-	self.rearm=false
-	self.followUp=0
 	if self:targeting() then
 		self.state, self.deny = "", 0
 	end
@@ -251,17 +249,15 @@ function Utility:use()
 		return
 	end
 	if kind == "grapple" then
-		if self.cycle>0 or self.charges==0 or self:holding() then return end
+		if self:holding() then return end
 		local anchor = self:find_anchor()
 		if not anchor then
 			self:refuse()
 			return
 		end
-		self.waitRelease, self.rearm = true, true
-		self.deny, self.cycle = 0, GRIP.cycle
+		self.waitRelease, self.deny = true, 0
 		if not self.player.admin.abilities then
-			self.charges-=1
-			if self.charges==0 then self.cooldown,self.total=GRIP.reload,GRIP.reload end
+			self.cooldown, self.total = GRIP.cooldown, GRIP.cooldown
 		end
 		self.state, self.time, self.anchor = "fly", 0, anchor
 		self.flight = (anchor - self:chest()).Magnitude / GRIP.speed
@@ -362,15 +358,12 @@ function Utility:trail(): string?
 	return if self.tail > 0 then "blue" else nil
 end
 
--- Auto-release leaves the launcher in hand for another shot in midair.
-function Utility:release(jumped: boolean, chained: boolean?)
+function Utility:release(jumped: boolean)
 	if not self:holding() then
 		return
 	end
 	local pulling = self.state == "pull"
-	self.state = if (chained or jumped) and self.rearm and self.charges>0 then "target" else ""
-	self.rearm=false
-	if not self:targeting() then self.followUp=0 end
+	self.state = ""
 	if self.on_rope then
 		self.on_rope(nil)
 	end
@@ -397,8 +390,6 @@ function Utility:poisoned()
 end
 
 function Utility:cancel()
-	self.followUp=0
-	self.rearm=false
 	self.dartTime = nil
 	if self.player.model.dartGun then self.player.model.dartGun.visible = false end
 	if self:holding() and self.on_rope then
@@ -417,7 +408,6 @@ function Utility:reset()
 	self.chainUntil,self.buffUntil,self.effectUntil,self.perfectReady=nil,nil,nil,nil
 	self.poisonUntil = nil
 	self:cancel()
-	self.charges, self.cycle = GRIP.charges, 0
 	self.cooldown, self.deny = 0, 0
 end
 
@@ -461,10 +451,7 @@ function Utility:update(delta: number)
 	-- насколько опущен ствол, пока стрелять нельзя
 	self.lower = math.clamp(self.lower + (if self:busy() then delta else -delta) * 9, 0, 1)
 	if self.player.admin.abilities then self.perfectReady=nil end
-	self.cycle=max(0,self.cycle-delta)
-	self.followUp=max(0,(self.followUp or 0)-delta)
 	self.cooldown = if self.player.admin.abilities then 0 else max(self.cooldown - delta, 0)
-	if self.charges==0 and self.cooldown<=0 then self.charges=GRIP.charges end
 	self.deny = max(self.deny - delta, 0)
 	local down, fire = Input.held("utility"), Input.fire()
 	self.thrown=max(0,(self.thrown or 0)-delta)
@@ -487,18 +474,11 @@ function Utility:update(delta: number)
 		else
 			self:use()
 		end
-	elseif self:pulling() and self.rearm and fire and not self.fireWas and Input.captured() then
-		self.followUp=.16
 	elseif self:targeting() then
 		if not Input.captured() or (Utility.equipped() ~= "grapple" and not self:throwReady()) then
 			self:deselect()
-		elseif (fire and not self.fireWas) or self.followUp>0 then
-			if self.cycle>0 and Utility.equipped()=="grapple" then
-				if fire and not self.fireWas then self.followUp=.16 end
-			else
-				self.followUp=0
-				self:use()
-			end
+		elseif fire and not self.fireWas then
+			self:use()
 		end
 	end
 	self.fireWas = fire
@@ -547,7 +527,7 @@ function Utility:drive(delta: number, direction: Vector3)
 	-- Break the cable if the player moved behind cover during flight.
 	local hit = player.world:raycast(chest,self.anchor)
 	if distance<.05 or (hit and (hit.position-self.anchor).Magnitude>.14) then
-		self:release(false,true)
+		self:release(false)
 		return
 	end
 	if self.state=="fly" then
@@ -580,7 +560,7 @@ function Utility:drive(delta: number, direction: Vector3)
 		if remaining<=self.detach and axis.Y>-.32 then
 			body.vel=Mathx.withY(body.vel,max(body.vel.Y,if axis.Y>.12 then 8 else 4.8))
 		end
-		self:release(false,true)
+		self:release(false)
 		return
 	end
 	local lateral=direction-axis*direction:Dot(axis)

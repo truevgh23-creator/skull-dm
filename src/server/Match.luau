@@ -282,7 +282,6 @@ function Match:spawn(actor)
 	actor.reloading=nil
 	actor.rounds={}
 	actor.orb=nil actor.blinkAt=nil actor.impulse=nil
-	actor.gripCharges,actor.gripAt=Gadgets.grapple.charges,nil
 	actor.poisonUntil, actor.dartAt = nil, nil
  actor.deployed, actor.alive = true, true
 	actor.pos, actor.yaw, actor.model_yaw, actor.pitch, actor.flags = spot, yaw, yaw, 0, 0
@@ -1102,14 +1101,8 @@ function Match:message(player, what, ...)
 			or (anchor-actor.pos).Magnitude>grip.range+5 then return end
 		actor.cooldowns=actor.cooldowns or {}
 		if not freeUtility(actor) then
-			-- Allow a few frames of network jitter between predicted shots.
-			if self.time<(actor.cooldowns.grapple or 0)-.08 or self.time<(actor.gripAt or 0)-.08 then return end
-			actor.gripAt=self.time+grip.cycle
-			actor.gripCharges=(actor.gripCharges or grip.charges)-1
-			if actor.gripCharges==0 then
-				actor.cooldowns.grapple=self.time+grip.reload
-				actor.gripCharges=grip.charges
-			end
+			if self.time < (actor.cooldowns.grapple or 0) then return end
+			actor.cooldowns.grapple = self.time + grip.cooldown
 		end
 		self.send.others(actor.player,"rope",actor.id,anchor)
 	elseif what == "flash" then

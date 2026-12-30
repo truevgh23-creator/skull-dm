@@ -235,23 +235,22 @@ do
 	local p={body=body,world=World.new(),model={},admin={},run_speed=function() return 7 end,
 		weapon={camera_cframe=function() return r.CFrame.new(body.pos) end}}
 	local u=setmetatable({player=p,launch_audio={play=noop},hit_audio={play=noop}},Utility)
-	local fire=false
-	input.fire=function() return fire end
+	input.fire=function() return false end
 	input.aim=function() return false end
 	input.captured=function() return true end
 	u:reset()
 	u.state="target"
 	u:use()
-	assert(u:targeting() and u.charges==grip.charges and u.deny>0)
+	assert(u:targeting() and u.cooldown==0 and u.deny>0)
 	p.world:add(r.CFrame.new(0,0,-26),V.new(40,40,1))
 	u:use()
-	assert(u:targeting() and u.charges==grip.charges,"Out-of-range shot spent a charge")
+	assert(u:targeting() and u.cooldown==0,"Out-of-range shot started cooldown")
 	p.world:add(r.CFrame.new(0,0,-25),V.new(40,40,1))
 	assert(u:find_anchor(),"Near-limit target rejected")
 	p.world=World.new()
 	p.world:add(r.CFrame.new(0,0,-20),V.new(40,40,1))
 	u:use()
-	assert(u:holding() and u.charges==grip.charges-1)
+	assert(u:holding() and u.cooldown==30 and u.total==30)
 	local function advance()
 		u:update(1/60)
 		u:drive(1/60,V.zero)
@@ -263,30 +262,26 @@ do
 		assert(body.vel.Magnitude<=grip.pullSpeed+.01)
 		if not u:holding() then break end
 	end
-	assert(u:targeting() and body.pos.Z> -18 and body.vel.Z< -18 and body.vel.Y>0)
-	assert(not body.on_floor and u.cooldown==0 and -body.vel.Z<=grip.carrySpeed+.01)
+	assert(not u:busy() and body.pos.Z> -18 and body.vel.Z< -18 and body.vel.Y>0)
+	assert(not body.on_floor and u.cooldown>28 and -body.vel.Z<=grip.carrySpeed+.01)
 	p.world=World.new()
 	p.world:add(r.CFrame.new(0,0,-38),V.new(40,40,1))
-	fire=true
-	advance()
-	assert(u:holding() and u.charges==grip.charges-2)
-	u:deselect()
-	for _=1,90 do advance() end
-	assert(not u:targeting() and not u:holding())
-	fire=false
-	u:reset()
+	u:update(u.cooldown-.1)
+	u:use()
+	assert(not u:holding() and u.cooldown>0)
+	u:update(.11)
+	assert(u.cooldown==0)
 	body.pos,body.vel,body.real=V.zero,V.zero,V.zero
-	u.charges,u.state=1,"target"
+	u.state="target"
 	p.world=World.new()
 	p.world:add(r.CFrame.new(0,0,-12),V.new(40,40,1))
 	u:use()
-	assert(u.cooldown==grip.reload and u.charges==0)
+	assert(u:holding() and u.cooldown==30)
 	p.world:add(r.CFrame.new(0,0,-4),V.new(4,4,1))
 	for _=1,20 do advance() end
 	assert(not u:holding() and body.pos==V.zero)
-	u:update(grip.reload)
-	assert(u.charges==grip.charges and u.cooldown==0)
-	print("Miss, auto-release, airborne chain, switch, cover and refill passed")
+	assert(u.cooldown>29)
+	print("Grapple range, miss, release, cover and 30s cooldown passed")
 
 	local shots=0
 	local a={alive=true,deployed=true,gadget="grapple",id=1,player=user,pos=V.zero}
@@ -294,16 +289,13 @@ do
 		if point then shots+=1 end
 	end}},Match)
 	local function shot() server:message(user,"rope",V.new(0,0,-15)) end
-	for _=1,grip.charges do
-		shot()
-		shot()
-		server:message(user,"rope",false)
-		server.time+=grip.cycle
-	end
 	shot()
-	assert(shots==grip.charges)
-	server.time+=grip.reload
+	server:message(user,"rope",false)
+	server.time=29.99
 	shot()
-	assert(shots==grip.charges+1)
-	print("Server grapple cycle and magazine passed")
+	assert(shots==1 and a.cooldowns.grapple==30)
+	server.time=30
+	shot()
+	assert(shots==2 and a.cooldowns.grapple==60)
+	print("Server grapple cooldown passed")
 end

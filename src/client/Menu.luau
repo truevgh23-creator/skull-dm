@@ -2045,7 +2045,7 @@ function Menu:buildEquipment(host,perks)
 				slash.Rotation=-38
 			end
 		else self:gear_icon(tile,id,nil,8,16+pad,79,68) end
-		words(tile,if locked then "LV "..item.unlockLevel.."  /  LOCKED" elseif perks then item.tag elseif item.charges then item.charges.." SHOTS  /  "..item.cooldown.."s RELOAD" else item.cooldown.."s  /  ACTIVE",94,12+pad,w-102,19,13,tint,mono)
+		words(tile,if locked then "LV "..item.unlockLevel.."  /  LOCKED" elseif perks then item.tag else item.cooldown.."s  /  ACTIVE",94,12+pad,w-102,19,13,tint,mono)
 		words(tile,string.upper(item.title),94,32+pad,w-103,34,21,color,display)
 		local stat=if perks then item.stat.."  "..item.detail else item.tag
 		words(tile,if using then "EQUIPPED" else stat,94,66+pad,w-102,23,14,if using then tint elseif selected then ink else fog,Theme.Bold)
@@ -2060,7 +2060,7 @@ function Menu:buildEquipment(host,perks)
 	if perks then badge(hero,pick,131,20,144)
 	else self:gear_icon(hero,pick,nil,53,18,300,155) end
 	words(panel,string.upper(info.title),25,209,384,43,32,paper,display)
-	words(panel,if perks then info.stat.."   "..string.upper(info.detail) elseif info.charges then info.charges.." SHOTS   /   "..info.cooldown.."s RELOAD" else info.cooldown.."s   COOLDOWN",26,256,382,32,19,info.color,Theme.Bold)
+	words(panel,if perks then info.stat.."   "..string.upper(info.detail) else info.cooldown.."s   COOLDOWN",26,256,382,32,19,info.color,Theme.Bold)
 	description(panel,info.about,304,83,18,paper)
 	description(panel,info.how,393,78,16,fog)
 	local locked=perks and level<info.unlockLevel
@@ -2175,7 +2175,7 @@ function Menu:bench(screen)
 			if perks then badge(card,id,16,25,64)
 			else self:gear_icon(card,id,nil,8,19,77,76) end
 			words(card,spec.title,96,10,226,26,18,if active then ink else paper,display)
-			words(card,if active then (if perks then "REMOVE" else "EQUIPPED") elseif perks then spec.tag elseif spec.charges then spec.charges.." SHOTS" else spec.cooldown.."s",317,11,143,24,14,if active then ink else accent,mono,"right")
+			words(card,if active then (if perks then "REMOVE" else "EQUIPPED") elseif perks then spec.tag else spec.cooldown.."s",317,11,143,24,14,if active then ink else accent,mono,"right")
 			local text=words(card,spec.about,96,39,362,65,15,if active then ink else fog,Theme.Body)
 			text.TextWrapped=true
 			text.TextTruncate=Enum.TextTruncate.None

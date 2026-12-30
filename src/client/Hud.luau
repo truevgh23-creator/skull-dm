@@ -278,7 +278,7 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 			local x, y, front = project(g, camera, anchor)
 			if front then
 				g:circle(x, y, 5, Theme.Navy, 0.75)
-				g:circle(x, y, 3.5, if player.utility.cycle>0 then Theme.Muted else WHITE)
+				g:circle(x, y, 3.5, Utility.LIST.grapple.color)
 			end
 		else
 			local x,y=g.w*.5,g.h*.5
@@ -754,20 +754,16 @@ function Hud:utility(g)
 		g:rect(l+170*t-1,top-3,3,12,WHITE)
 		g:text(l,top+23,Config.key_name("reload").."   PERFECT",12,WHITE,1,"center",170)
 	end
-	local ammo = if info.charges then tostring(utility.charges).."/"..info.charges else nil
 	local wait = if utility.cooldown > 0 then math.clamp(utility.cooldown / utility.total, 0, 1) else 0
 	g:rect(x, y, w, h, if utility.state == "target" then Theme.Panel:Lerp(Theme.Accent, 0.35) else Theme.Navy, 0.74, "tile")
 	self:zone("utility", x, y - 6, w, h + 12)
 	if touch then
 		gear(g, "utilityTouch", Utility.equipped(), nil, x + 6, y + 8, w - 12, 42)
-		g:text(x, y + h - 12, if wait > 0 then ("%.1f"):format(utility.cooldown) else ammo or info.tag,
+		g:text(x, y + h - 12, if wait > 0 then ("%.1f"):format(utility.cooldown) else info.tag,
 			13, if wait > 0 then WHITE else Theme.Text, 1, "center", w)
 	else
 		gear(g, "utility", Utility.equipped(), nil, x + 6, y + 5, 48, 32)
-		if ammo and wait==0 then
-			g:text(x+48,y+31,ammo,12,Theme.Text,1,"center",45,0,Theme.Bold,true)
-		end
-		g:text(x + 53, y + (if ammo and wait==0 then 13 else 26), if wait > 0 then ("%.1f"):format(utility.cooldown) else Config.key_name("utility"),
+		g:text(x + 53, y + 26, if wait > 0 then ("%.1f"):format(utility.cooldown) else Config.key_name("utility"),
 			14, if wait > 0 then Theme.Gold else Theme.Text, 1, "center", 38, 0, Theme.Bold, true)
 	end
 	if utility.boost > 0 or wait > 0 then
