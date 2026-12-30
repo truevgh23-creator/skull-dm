@@ -355,7 +355,11 @@ function Stickman:animate_fx(delta: number)
 end
 
 -- Прицел от первого лица: своё тело не должно лезть в камеру, остаются руки и оружие
-function Stickman:first_person(on: boolean, no_right_arm: boolean?)
+function Stickman:first_person(on: boolean, no_right_arm: boolean?, fade: number?)
+	-- Render-only; never change hitboxes, costume colors or the weapon.
+	local amount = if fade and fade>0 then fade else nil
+	self.head.viewFade,self.halo.viewFade = amount,amount
+	self.chest.viewFade,self.waist.viewFade = amount,amount
 	-- у лука тянущая рука проходит прямо перед глазом: в прицеле она не нужна
 	local hide = on and no_right_arm == true
 	for _, node in self.arms[2] do

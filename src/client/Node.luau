@@ -76,21 +76,22 @@ local function hideBranch(node)
 	for _, child in node.children do hideBranch(child) end
 end
 
-function Node:walk(parent_cf: CFrame, scale: Vector3, shown: boolean, fn, rendering: boolean?, hitTest: boolean?)
+function Node:walk(parent_cf: CFrame, scale: Vector3, shown: boolean, fn, rendering: boolean?, hitTest: boolean?, fade: number?)
 	if hitTest and (self.nohit or self.cosmetic) then return end
 	if rendering then
 		if not self.visible then hideBranch(self) return end
+		fade = self.viewFade or fade
 		self.rendered = true
 	end
 	local cf = if scale == Vector3.one then parent_cf * self.cf else parent_cf * (self.cf.Rotation + self.cf.Position * scale)
 	local visible = shown and self.visible
 	if self.size then
-		fn(self, cf, scale, visible)
+		fn(self, cf, scale, visible, fade)
 	end
 	if #self.children > 0 then
 		local inner = if self.scale then scale * self.scale else scale
 		for _, child in self.children do
-			child:walk(cf, inner, visible, fn, rendering, hitTest)
+			child:walk(cf, inner, visible, fn, rendering, hitTest, fade)
 		end
 	end
 end
@@ -116,7 +117,7 @@ local parts, frames = table.create(128), table.create(128)
 function Node:render(root: CFrame, folder: Instance)
 	table.clear(parts)
 	table.clear(frames)
-	self:walk(root, Vector3.one, true, function(node, cf, scale, visible)
+	self:walk(root, Vector3.one, true, function(node, cf, scale, visible, fade)
 		local part = node.part
 		if not part then
 			part = makePart(node, folder)
@@ -125,6 +126,7 @@ function Node:render(root: CFrame, folder: Instance)
 		end
 		local drawn = node.drawn
 		local alpha = if visible then node.alpha else 1
+		if fade then alpha += (1-alpha)*fade end
 		if drawn.alpha ~= alpha then
 			drawn.alpha = alpha
 			part.Transparency = alpha
