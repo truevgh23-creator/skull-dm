@@ -2,6 +2,7 @@ local Arena=require(script.Parent.Arena)
 -- Инвентарь на 5 ячеек, стрельба, отдача, тряска камеры и анимации рук (weapon.gd)
 local Mathx = require(script.Parent.Mathx)
 local Perks = require(script.Parent.Perks)
+local Recoil = require(script.Parent.Recoil)
 local Config = require(script.Parent.Config)
 local Input = require(script.Parent.Input)
 local Audio = require(script.Parent.Audio)
@@ -65,14 +66,7 @@ local studio = game:GetService("RunService"):IsStudio()
 local SLIDE_ROLL = 3.0
 local LEAN_ROLL = 6.0
 
--- Отдача и тряска
-local RECOIL_POWER = 1.0
-local RECOIL_SNAP = 22.0
 local PATTERN_RESET = 0.25
-local SHAKE_POWER = 1.0
-local RECOIL_SCATTER = 0.05
--- сколько ждать после последней пули очереди, прежде чем прицел поползёт назад
-local SETTLE_AFTER = 0.14
 
 local GUN_POS = Guns.REST.rifle
 local THIRD_AIM_DISTANCE = .66
@@ -204,9 +198,9 @@ function Weapon.new(player, bots, skin: Color3)
 		slots = {}, slot = 1, item = nil, specs = {}, mods = {}, equip_left = 0, number_was = { false, false, false, false, false },
 		left_pos = Guns.LEFT_HAND, right_pos = Guns.RIGHT_HAND, drink_left = 0, drink_gulps = 0,
 		potion_timer = 0, full_hint = 0, side_now = Config.values.cam_side * Config.values.cam_shoulder,
-		shoulder_was = false, settle_after = 0, reload_left = 0, shots = 0, rest = 10,
+		shoulder_was = false, reload_left = 0, shots = 0, rest = 10,
 		lobby = "", lobby_blend = 0, draw_k = 0,
-		pending = Vector2.zero, recover = 0, slide_kick = 0,
+		recoilState = Recoil.new(), slide_kick = 0,
 		fov = FOV_NORMAL, shake = 0, punch = 0, roll = 0, gun_kick = 0, sg_kick = 0, flash = 0,
 		hit_time = 0, hit_kill = false, hit_head = false, hit_shield = false, walk = 0,
 		aim_info = nil, aiming = false, bolt_jolt = Vector3.zero, ads = 0, ads_k = 0, fov_wide = FOV_NORMAL, trigger_was = false, click_left = 0, combo = 0, combo_left = 0, combo_target = nil,
@@ -620,6 +614,7 @@ function Weapon:equip(index: number)
 	self.pump_event = 9
 	self.shots = 0
 	self.rest = 10
+	self.recoilState = Recoil.new()
 	self.ads, self.ads_k = 0, 0
 	-- Let the view finish zooming out after a weapon swap.
 	play(self.reload_audio, self.reload_sounds.equip)
@@ -723,17 +718,7 @@ function Weapon:step(delta: number)
 	self:update_trigger(delta, item, spec, firing, not sprinting and not hooked)
 	self:update_extras(delta, item, aim_key)
 
-	-- Отдача уводит камеру. Автоматную гасишь мышью, после дробовика прицел возвращается сам
-	local step = self.pending * min(RECOIL_SNAP * delta, 1)
-	self.pending -= step
-	player.yaw -= step.X
-	player.pitch = clamp(player.pitch + step.Y, -1.2, 0.9)
-	-- у автоматов прицел возвращается только после очереди: пока ведёшь цель, его не тянет
-	if self.recover > 0 and self.pending.Y < rad(0.4) and self.rest >= (self.settle_after or 0) then
-		local back = self.recover * min(9 * delta, 1)
-		self.recover -= back
-		player.pitch -= back
-	end
+	self.recoilState:step(player,delta)
 
 	self.reload_blend = 0
 	if self.reload_left > 0 then
@@ -1113,10 +1098,19 @@ end
 
 -- Keep mouse rotation current while filling the gaps between physics ticks.
 function Weapon:render_camera(pivot: CFrame, alpha: number): (CFrame, number)
-	if not self.prevCameraOffset then return self:camera_cframe(pivot),self.cam_fov end
-	local offset = self.prevCameraOffset:Lerp(self.lastCameraOffset,alpha)
-	local rotation = self.prevCameraRot:Lerp(self.cam_rot,alpha)
-	return pivot * CFrame.new(offset) * rotation, lerp(self.prevCameraFov,self.cam_fov,alpha)
+	local view, fov
+	if self.prevCameraOffset then
+		local offset = self.prevCameraOffset:Lerp(self.lastCameraOffset,alpha)
+		local rotation = self.prevCameraRot:Lerp(self.cam_rot,alpha)
+		view = pivot * CFrame.new(offset) * rotation
+		fov = lerp(self.prevCameraFov,self.cam_fov,alpha)
+	else
+		view,fov = self:camera_cframe(pivot),self.cam_fov
+	end
+	-- Rotate around the optical axis only. Traces and the reticle keep their center.
+	local roll = self.recoilState:visualRoll(alpha,Config.values.shake)
+	if roll~=0 then view *= Mathx.rotZ(roll) end
+	return view,fov
 end
 
 -- Never ease through a wall. Start closing before a corner and ease back
@@ -1263,7 +1257,7 @@ function Weapon:shake_camera(delta: number)
 		local x = if clear ~= offset and prev.X*offset>0 then sign(offset)*min(abs(prev.X),abs(clear)) else prev.X
 		self.prevCameraOffset = V(x,prev.Y,if hit then min(prev.Z,room) else prev.Z)
 	end
-	local power = SHAKE_POWER * values.shake * lerp(.58, .08, self.ads_k)
+	local power = values.shake * lerp(.58, .08, self.ads_k)
 	self.shakePhase = ((self.shakePhase or 0)+delta*32)%TAU
 	local swayRoll = sin(self.shakePhase)*min(self.shake,2)*.08
 	local impulse = if spec and spec.shot_shake then lerp(spec.shot_shake, spec.ads_shake, self.ads_k) else 1
@@ -1387,8 +1381,7 @@ end
 function Weapon:refill()
 	self:stop_reload()
 	self:stop_drink()
-	self.pending = Vector2.zero
-	self.recover = 0
+	self.recoilState = Recoil.new()
 	for _, it in self.items do
 		self:fill(it)
 	end
@@ -2245,31 +2238,21 @@ function Weapon:muzzle(local_point: Vector3): Vector3
 	return self:gun():world(self.player:model_world()):PointToWorldSpace(local_point)
 end
 
--- Отдача, тряска и толчок тела от одного выстрела
+-- Shared by hitscan, projectile and pellet weapons. Body and gun animations
+-- remain independent of the camera shake setting.
 function Weapon:recoil(id: string, spec)
-	local weight = spec.weight
-	local kick = self:next_kick(id) * spec.kick
-	-- вскинутое оружие держится крепче
-	local steady = lerp(.54 + .10 * movement(self), .38, self.ads_k)
-	kick = Vector2.new(kick.X * spec.recoil_x * steady, kick.Y * spec.recoil_y * steady)
-	self.pending += Vector2.new(rad(kick.X), rad(kick.Y))
-	self.settle_after = if spec.auto then SETTLE_AFTER else 0
-	if spec.auto and not spec.recover then
-		self.recover += rad(max(kick.Y, 0) * 0.55)
-	elseif spec.recover then
-		-- тяжёлый выстрел: прицел сам возвращается
-		self.recover += rad(max(kick.Y, 0) * spec.recover)
-		self.cam_kick += V(0.9 * weight, 0, self.roll)
-	end
+	local player = self.player
+	self.recoilState:fire(id,spec,self.shots,self.side,self.ads_k,movement(self),
+		player.perks:less("recoil",Perks.STEP.recoil))
 	self.shots += 1
-	-- автоматы почти не трясут экран: цель должна оставаться на прицеле
-	self.shake = if spec.auto and not spec.recover then min(self.shake + 0.3 * weight, 1.1) else min(self.shake + 0.7 * weight, 2.6)
-	self.punch = weight
-	self.roll = randf_range(0.6, 1.2) * weight * (if Mathx.randf() < 0.5 then 1 else -1)
-	self.gun_kick = min(weight, 1.6)
-	self.player.model:shot(Guns.BODY_KICK[id] or 1)
-	self.slide_kick = 1
-	self.pump_time, self.pump_event = 0, 0
+	if spec.pellet_kick then
+		self.sg_kick = min(spec.weight / 2.1,1.4)
+	else
+		self.gun_kick = min(spec.weight,1.6)
+		self.slide_kick = 1
+	end
+	player.model:shot(Guns.BODY_KICK[id] or (if spec.pellet_kick then 2 else 1))
+	self.pump_time,self.pump_event = 0,0
 end
 
 function Weapon:voice(id: string, spec, pitch: number?)
@@ -2471,20 +2454,8 @@ function Weapon:shoot_pellets()
 		local at = self:gun():world(player:model_world()) * CFrame.new(self.item.parts.port)
 		Fx.drop(V(0.05, 0.05, 0.11), at, out, C(0.8, 0.1, 0.08), false, 2.5, self.shell_audio)
 	end
-	local kick_now = spec.pellet_kick * player.perks:less("recoil", Perks.STEP.recoil) * spec.recoil_y * lerp(.58 + .08 * movement(self), .4, self.ads_k)
-	self.pending += Vector2.new(rad(randf_range(-.32, .32) * spec.recoil_x), rad(kick_now))
-	self.recover += rad(kick_now * 0.75)
-	self.settle_after = 0
-	local boost = 1.4
-	self.shake = 1.9 * min(force, 1.3) * boost
-	self.punch = 2.4 * force * boost
-	self.roll = randf_range(1.8, 2.6) * force * boost * (if Mathx.randf() < 0.5 then 1 else -1)
-	self.cam_kick += V(.8 * boost, 0, self.roll * spec.shot_shake) * Config.values.shake
-	self.sg_kick = min(force, 1.4)
-	player.model:shot(Guns.BODY_KICK[id] or 2)
+	self:recoil(id,spec)
 	self.flash = 1
-	self.pump_time = 0
-	self.pump_event = 0
 	self.boom_audio.stream = pick(self.boom_sounds)
 	self.boom_audio.volume_db = spec.boom_volume or SG_VOLUME
 	self.boom_audio.pitch_scale = randf_range(0.95, 1.04) * (spec.boom_pitch or 1)
@@ -2553,7 +2524,6 @@ function Weapon:shoot_melee()
 	self.swing_i = self.swing_i % 3 + 1
 	self.swing = { i = self.swing_i, t = 0, hit = false }
 	self.trail = nil
-	self.pending += Vector2.zero
 	self.roll = if self.swing_i == 2 then -1.4 elseif self.swing_i == 1 then 1.4 else 0
 	self.cam_kick += V(if self.swing_i == 3 then -1.2 else 0.3, 0, self.roll)
 	self:voice(id, self.specs[id], 0.95 + self.swing_i * 0.05)
@@ -2786,54 +2756,6 @@ function Weapon:shatter(point: Vector3)
 		local color = C(randf_range(0.2, 0.55), randf_range(0.65, 0.95), 1.0)
 		Fx.drop(size, CFrame.new(from), velocity, color, true, randf_range(0.6, 1.1))
 	end
-end
-
--- Рисунок отдачи в градусах (вбок, вверх): у каждой пушки свой
-function Weapon:next_kick(id: string): Vector2
-	local n = self.shots
-	local perks = self.player.perks
-	local kick
-	if id == "ak" or id == "badger" then
-		-- брыкается: сразу высоко вверх, потом широко водит из стороны в сторону
-		kick = if n < 3 then Vector2.new(0.12, 0.85) elseif n < 9 then Vector2.new(0.34, 0.52)
-			else Vector2.new(sin((n - 9) * 0.5) * 0.55, 0.2)
-	elseif id == "burst" then
-		kick = Vector2.new(0.04, 0.36)
-	elseif id == "vector" then
-		kick = Vector2.new((if n % 2 == 0 then 0.1 else -0.1), if n < 8 then 0.17 else 0.07)
-	elseif id == "fiveseven" or id == "fal" then
-		kick = Vector2.new(randf_range(-.12,.12), if id == "fal" then 1.65 else .84)
-	elseif id == "uzis" then
-		kick = Vector2.new((if self.side == 1 then 0.22 else -0.22) + randf_range(-0.1, 0.1), 0.13)
-	elseif id == "minigun" then
-		kick = Vector2.new(randf_range(-0.16, 0.16), if n < 12 then 0.11 else 0.025)
-	elseif id == "railgun" or id == "rpg" then
-		kick = Vector2.new(randf_range(-0.35, 0.35), randf_range(3.0, 3.6))
-	elseif id == "launcher" then
-		kick = Vector2.new(randf_range(-0.4, 0.4), randf_range(2.0, 2.4))
-	elseif id == "crossbow" then
-		kick = Vector2.new(randf_range(-0.2, 0.2), 1.5)
-	elseif id == "bow" then
-		kick = Vector2.new(0, 0.45)
-	elseif id == "smg" or id == "mp7" or id == "mp5" or id == "val" then
-		-- мелко дрожит влево-вправо и чуть лезет вверх: цель с прицела не сходит
-		local side = if n % 2 == 0 then 1 else -1
-		kick = Vector2.new(side * 0.14, if n < 6 then 0.24 else 0.09)
-	elseif id == "lmg" then
-		-- первые пули бьют вверх, дальше ствол медленно и мягко водит в стороны
-		kick = if n < 4 then Vector2.new(0.04, 0.5) else Vector2.new(sin((n - 4) * 0.22) * 0.24, 0.06)
-	elseif id == "revolver" then
-		kick = Vector2.new(randf_range(-0.6, 0.6), randf_range(3.6, 4.2))
-	elseif id == "sniper" or id == "awp" then
-		kick = Vector2.new(randf_range(-0.4, 0.4), randf_range(4.0, 4.6))
-	else
-		-- штурмовая: короткий подъём в начале, потом почти стоит с лёгким покачиванием
-		kick = if n < 5 then Vector2.new(0.05, 0.42) else Vector2.new(sin((n - 5) * 0.45) * 0.14, 0.09)
-	end
-	if not Arsenal.GUNS[id].recover then
-		kick += Vector2.new(randf_range(-1, 1), randf_range(-0.7, 0.7)) * RECOIL_SCATTER * perks:less("accuracy", Perks.STEP.accuracy)
-	end
-	return kick * RECOIL_POWER * perks:less("recoil", Perks.STEP.recoil)
 end
 
 -- Красные куски из мишени

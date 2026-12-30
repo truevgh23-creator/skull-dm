@@ -223,7 +223,9 @@ local function look()
 	end
 	local up = if Config.values.invert_y then -1 else 1
 	player.yaw -= delta.X * sens
-	player.pitch = math.clamp(player.pitch - delta.Y * sens * up, -1.2, 0.9)
+	local pitch = math.clamp(player.pitch - delta.Y * sens * up, -1.2, 0.9)
+	weapon.recoilState:compensate(player.pitch-pitch)
+	player.pitch = pitch
 end
 
 local menu = Menu.new({
