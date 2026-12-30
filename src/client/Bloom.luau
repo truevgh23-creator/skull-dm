@@ -1291,7 +1291,7 @@ return function(world, room, crates)
 	-- Animate a bounded set of purely decorative parts only while BLOOM is shown.
 	-- Parent transitions stop the interpolators before another arena becomes active.
 	finishFlora()
-	if workspace then
+	if workspace and TweenInfo then
 		local motion={
 			Drift={7,V(.46,-2.14,.32)}, WaterMotion={3,V(.09,0,.06)},
 			Suspended={6,V(0,.23,0)}, CloudDrift={45,V(7,0,2)},
