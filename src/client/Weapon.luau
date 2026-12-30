@@ -2156,7 +2156,7 @@ function Weapon:hip_angle(): number
 	local spec = self.specs[self.item.kind]
 	if not spec or spec.hip <= 0 then return 0 end
 	local bloom = if spec.auto then 1 + clamp((self.shots - 3) * .03, 0, .22) else 1
-	local hip = spec.hip * spec.hip_spread * bloom * (.32 + .09 * movement(self))
+	local hip = spec.hip * spec.hip_spread * Gadgets.hipSpread(Gadgets.perk(Config)) * bloom * (.32 + .09 * movement(self))
 	local sustained=spec.auto or spec.trigger=="burst"
 	local heat=if sustained then smoothstep(0,8,self.shots) else 0
 	-- An attached magnifier changes the field of view, not the barrel's accuracy.
@@ -2171,7 +2171,7 @@ function Weapon:spread(): number
 	if not spec or spec.fire ~= "pellets" then
 		spec = self.specs.shotgun
 	end
-	return lerp(spec.pellet_spread * spec.hip_spread * (.82 + .1 * movement(self)), spec.pellet_spread_aim * .9, self.ads_k) * spec.spread
+	return lerp(spec.pellet_spread * spec.hip_spread * Gadgets.hipSpread(Gadgets.perk(Config)) * (.82 + .1 * movement(self)), spec.pellet_spread_aim * .9, self.ads_k) * spec.spread
 		* self.player.perks:less("accuracy", Perks.STEP.accuracy)
 end
 
@@ -2375,7 +2375,7 @@ function Weapon:shoot_bullet()
 			shot.target.id, if shot.zone == "head" then 1 else 0, if shot.zone == "body" then 1 else 0,
 			if shot.zone == "limb" then 1 else 0, point,
 		} }, crates)
-		local amount = spec.damage * ZONE_DAMAGE[shot.zone] * Arsenal.falloff(id, shot.distance, spec) * player.perks:more("damage", Perks.STEP.damage)
+		local amount = spec.damage * Gadgets.damage(Gadgets.perk(Config),spec) * ZONE_DAMAGE[shot.zone] * Arsenal.falloff(id, shot.distance, spec) * player.perks:more("damage", Perks.STEP.damage)
 		self:hit(shot.target, round(amount), shot.zone == "head", point, spec.damage >= 40)
 		Fx.flash(point, 0.08, spark, 0.1)
 	else
@@ -2516,7 +2516,7 @@ function Weapon:shoot_pellets()
 	end
 	for _, target in order do
 		local sum = hits[target]
-		self:hit(target, round(sum.damage * player.perks:more("damage", Perks.STEP.damage)), sum.heads * 2 >= sum.count, sum.point, true)
+		self:hit(target, round(sum.damage * Gadgets.damage(Gadgets.perk(Config),spec) * player.perks:more("damage", Perks.STEP.damage)), sum.heads * 2 >= sum.count, sum.point, true)
 	end
 
 	local force = spec.weight / 2.1
@@ -2617,15 +2617,16 @@ function Weapon:melee_hit()
 	local chest = player.body.pos + V(0, 0.35, 0)
 	local ahead = Mathx.normalized(Mathx.flat(view.LookVector))
 	local hits, list = {}, {}
+	local reach=Gadgets.meleeReach(Gadgets.perk(Config),spec.range)
 	for _, actor in self.bots:targets() do
-		local center=Arena.blade(chest,view.LookVector,actor.pos,spec.range,player.world)
+		local center=Arena.blade(chest,view.LookVector,actor.pos,reach,player.world)
   if center then
 			table.insert(hits, actor)
 			table.insert(list, { actor.id, center })
 		end
 	end
 	local crates, points = {}, {}
-	local wall = player.world:raycast(chest, chest + view.LookVector * spec.range)
+	local wall = player.world:raycast(chest, chest + view.LookVector * reach)
 	if wall then
 		if wall.box.crate then
 			crates, points = { wall.box.crate }, { wall.position }
@@ -2711,6 +2712,7 @@ function Weapon:projectile_hit(projectile, point: Vector3, actor, zone: string?,
 	end
 	local boost = player.perks:more("damage", Perks.STEP.damage)
 	if spec.radius then
+		boost *= Gadgets.damage(Gadgets.perk(Config),spec)
 		-- кого накрыло взрывом
 		for _, target in self.bots:targets() do
 			local center = target.pos + V(0, 0.1, 0)

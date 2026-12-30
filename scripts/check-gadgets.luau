@@ -186,7 +186,17 @@ do
 	local arc=Impulse.launch(world,center,aim)
 	local path=Impulse.path(world,arc)
 	assert(arc.ticks==0 and path[#path].last)
-	repeat until Impulse.advance(world,arc)
+	local cues={}
+	for _=1,180 do
+		local done,_,pitch=Impulse.advance(world,arc)
+		if pitch then table.insert(cues,pitch) end
+		if done then break end
+		if arc.armedAt then
+			assert(arc.vel==V.zero and (arc.pos-path[#path].pos).Magnitude<1e-5)
+			assert(arc.ticks-arc.armedAt<48)
+		end
+	end
+	assert(arc.ticks-arc.armedAt==48 and #cues==4 and cues[1]<cues[2] and cues[2]<cues[3] and cues[3]<cues[4])
 	assert((path[#path].pos-arc.pos).Magnitude<1e-5)
 	local force=Impulse.push(world,arc.pos,center)
 	assert(force.Y>10 and force.Z<0)
@@ -205,6 +215,8 @@ do
 	match:message(user,"impulse",aim)
 	assert(owner.impulse)
 	match:worldStep(.3)
+	assert(owner.impulse and owner.impulse.armedAt and not next(pushes) and not bot.launchBody)
+	match:worldStep(.8)
 	assert(not owner.impulse and bot.launchBody and pushes[1] and pushes[3])
 	match:message(user,"impulse",aim)
 	assert(not owner.impulse)
@@ -298,4 +310,35 @@ do
 	shot()
 	assert(shots==2 and a.cooldowns.grapple==60)
 	print("Server grapple cooldown passed")
+end
+
+do
+	local Weapon,config,mods=load("Weapon"),load("Config"),load("Mods")
+	local w=setmetatable({item={kind="rifle"},specs={rifle=mods.spec("rifle",{}),shotgun=mods.spec("shotgun",{})},
+		shots=0,player={body={real=V.zero},perks={less=function() return 1 end}}},Weapon)
+	for _,ads in {0,1} do
+		w.ads_k=ads
+		config.rangeTalent="none"
+		local hip,pellets=w:hip_angle(),w:spread()
+		config.rangeTalent="steady"
+		local expected=if ads==0 then .75 else 1
+		assert(math.abs(w:hip_angle()/hip-expected)<1e-5)
+		assert(math.abs(w:spread()/pellets-expected)<1e-5)
+	end
+	config.rangeTalent=nil
+	local guns=load("Arsenal").GUNS
+	assert(rules.damage("danger",guns.rpg)==1.15 and rules.damage("danger",guns.launcher)==1.15)
+	assert(rules.damage("stopping",guns.rifle)==1.08 and rules.damage("stopping",guns.shotgun)==1.08)
+	assert(rules.damage("stopping",guns.rpg)==1 and rules.damage("stopping",guns.railgun)==1 and rules.damage("danger",guns.rifle)==1)
+	local function blade(id)
+		return load("Arena").blade(V.zero,V.new(0,0,-1),V.new(0,0,-3.3),rules.meleeReach(id,guns.katana.range),World.new())
+	end
+	assert(blade("commando") and not blade("none"))
+	local unique={}
+	for _,id in rules.perkOrder do
+		local offset,size=load("PerkArt").region(id)
+		assert(not unique[tostring(offset)] and offset.X+size.X<=576 and offset.Y+size.Y<=432)
+		unique[tostring(offset)]=true
+	end
+	print("Steady Aim, Commando, Danger Close, Stopping Power and 12 perk regions passed")
 end

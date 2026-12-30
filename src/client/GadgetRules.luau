@@ -9,8 +9,20 @@ G.extra = {
 }
 
 local mobility, protection, weapons, streak = Color3.fromRGB(104,205,255), Color3.fromRGB(96,225,182), Color3.fromRGB(255,186,93), Color3.fromRGB(255,121,112)
-G.perkOrder = {"ninja","runner","handling","quickdraw","lining","visor","perfect","chain"}
+G.perkOrder = {"ninja","runner","steady","handling","quickdraw","lining","visor","commando","perfect","danger","chain","stopping"}
 G.perks = {
+	steady={unlockLevel=4,title="Steady Aim",tag="ACCURACY",color=weapons,stat="−25%",detail="Hip spread",
+		about="Tighten your hip-fire spread, including shotgun pellets.",
+		how="Works while moving. Aiming down sights keeps its normal accuracy."},
+	commando={unlockLevel=12,title="Commando",tag="MELEE",color=mobility,stat="+30%",detail="Melee reach",
+		about="Connect kicks and katana strikes from farther away.",
+		how="Also extends your reach against crates. Walls still block hits."},
+	danger={unlockLevel=17,title="Danger Close",tag="EXPLOSIVES",color=streak,stat="+15%",detail="Explosive damage",
+		about="Boost damage from rockets and launcher grenades.",
+		how="Your own splash damage stays the same. Impulse grenades remain nonlethal."},
+	stopping={unlockLevel=25,title="Stopping Power",tag="FIREPOWER",color=streak,stat="+8%",detail="Bullet damage",
+		about="Deal more damage with bullets and shotgun pellets.",
+		how="Does not affect beams, fire, melee or projectile weapons."},
 	ninja={unlockLevel=1,title="Ninja Steps",tag="STEALTH",color=mobility,stat="−12 dB",detail="Footsteps",
 		about="Move quietly at any pace. Other players hear your footsteps at reduced volume.",
 		how="Gunshots and gadget sounds stay at full volume."},
@@ -36,6 +48,21 @@ G.perks = {
 		about="Press reload again in the marked window to finish early and boost fire rate.",
 		how="25s cooldown. Larger magazines have tighter timing. Limited ammo weapons excluded."},
 }
+
+-- Client hit feedback and server damage use the same modifiers.
+function G.damage(id,gun)
+	if id=="danger" and gun.radius then return 1.15 end
+	if id=="stopping" and (not gun.fire or gun.fire=="bullet" or gun.fire=="pellets") then return 1.08 end
+	return 1
+end
+
+function G.meleeReach(id,base)
+	return if id=="commando" then base*1.3 else base
+end
+
+function G.hipSpread(id)
+	return if id=="steady" then .75 else 1
+end
 
 -- Keep the existing talent field on disk and on the wire. An explicit perk wins
 -- if a legacy loadout contained both a passive gadget and a talent.

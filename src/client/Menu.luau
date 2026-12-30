@@ -2030,25 +2030,30 @@ function Menu:buildEquipment(host,perks)
 		local using=equipped==id
 		local w=if i==#order and i%2==1 then left-48 else cell
 		local locked=perks and level<item.unlockLevel
-		local gap=10
-		local height=100
-		local pad=(height-100)/2
+		local gap=if perks then 6 else 10
+		local height=if perks then 68 else 100
 		local tile=action(self,grid,24+(i-1)%2*(cell+10),100+math.floor((i-1)/2)*(height+gap),w,height,"",function()
 			self[key]=id
 			self:rebuild()
 		end,if selected then "paper" else "tile")
 		local color=if selected then ink else paper
 		local tint=if selected then ink else item.color
-		if perks then badge(tile,id,14,17,66,locked)
+		if perks then
+			badge(tile,id,12,7,54,locked)
 			if locked then
-				local slash=slab(tile,10,48,74,4,Theme.Hot,0,2)
+				local slash=slab(tile,9,32,60,3,Theme.Hot,0,2)
 				slash.Rotation=-38
+				words(tile,"LV "..item.unlockLevel,w-64,9,54,24,13,tint,mono,"right")
 			end
-		else self:gear_icon(tile,id,nil,8,16+pad,79,68) end
-		words(tile,if locked then "LV "..item.unlockLevel.."  /  LOCKED" elseif perks then item.tag else item.cooldown.."s  /  ACTIVE",94,12+pad,w-102,19,13,tint,mono)
-		words(tile,string.upper(item.title),94,32+pad,w-103,34,21,color,display)
-		local stat=if perks then item.stat.."  "..item.detail else item.tag
-		words(tile,if using then "EQUIPPED" else stat,94,66+pad,w-102,23,14,if using then tint elseif selected then ink else fog,Theme.Bold)
+			words(tile,string.upper(item.title),77,7,w-(if locked then 141 else 86),28,18,color,display)
+			words(tile,if using then "EQUIPPED" else item.stat.."  "..item.detail,77,34,w-86,24,14,
+				if using then tint elseif selected then ink else fog,Theme.Bold)
+		else
+			self:gear_icon(tile,id,nil,8,16,79,68)
+			words(tile,item.cooldown.."s  /  ACTIVE",94,12,w-102,19,13,tint,mono)
+			words(tile,string.upper(item.title),94,32,w-103,34,21,color,display)
+			words(tile,if using then "EQUIPPED" else item.tag,94,66,w-102,23,14,if using then tint elseif selected then ink else fog,Theme.Bold)
+		end
 		if using then slab(tile,0,12,5,height-24,item.color,0,2) end
 	end
 
@@ -2161,7 +2166,8 @@ function Menu:bench(screen)
 		for i,id in order do
 			local spec=if perks then Gadgets.perks[id] else Utility.LIST[id]
 			local active=id==(if perks then Gadgets.perk(Config) else Utility.equipped())
-			local card=action(self,panel,20+(i-1)%2*485,74+math.floor((i-1)/2)*124,475,115,"",function()
+			local step=if perks then 84 else 124
+			local card=action(self,panel,20+(i-1)%2*485,74+math.floor((i-1)/2)*step,475,step-9,"",function()
 				local u=self.ctx.player.utility
 				if perks then
 					Config.rangeTalent=if active then "none" else id
@@ -2172,11 +2178,11 @@ function Menu:bench(screen)
 				end
 				close()
 			end,if active then "paper" else "tile")
-			if perks then badge(card,id,16,25,64)
+			if perks then badge(card,id,18,8,59)
 			else self:gear_icon(card,id,nil,8,19,77,76) end
 			words(card,spec.title,96,10,226,26,18,if active then ink else paper,display)
 			words(card,if active then (if perks then "REMOVE" else "EQUIPPED") elseif perks then spec.tag else spec.cooldown.."s",317,11,143,24,14,if active then ink else accent,mono,"right")
-			local text=words(card,spec.about,96,39,362,65,15,if active then ink else fog,Theme.Body)
+			local text=words(card,if perks then spec.stat.."  "..spec.detail else spec.about,96,39,362,if perks then 24 else 65,15,if active then ink else fog,Theme.Body)
 			text.TextWrapped=true
 			text.TextTruncate=Enum.TextTruncate.None
 		end

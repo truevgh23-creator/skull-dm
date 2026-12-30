@@ -622,7 +622,7 @@ function Match:shot(actor, kind, points, hits, crates)
 		end
 		budget -= count
 		local weight = heads * Rules.ZONE.head + bodies * Rules.ZONE.body + limbs * Rules.ZONE.limb
-		local amount = gun.damage * weight * Arsenal.falloff(kind, (target.pos - origin).Magnitude, gun)
+		local amount = gun.damage * Gadgets.damage(actor.talent,gun) * weight * Arsenal.falloff(kind, (target.pos - origin).Magnitude, gun)
 		self:damage(target, floor(amount * boost + 0.5), actor, actor.pos, { gun = kind, head = heads > 0 })
 	end
 end
@@ -703,6 +703,7 @@ function Match:impact(actor, pid, point, target_id, zone, crate)
 				continue
 			end
 			local safe = other.safe > 0
+			amount *= Gadgets.damage(actor.talent,gun)
 			self:damage(other, floor(amount + 0.5), actor, shell.origin, { gun = kind, head = false })
 			if other.kind == "player" and other.alive and not safe then
 				self.send.to(other.player, "push", Rules.push(point, center, gun.radius))
@@ -747,8 +748,9 @@ function Match:melee(actor, kind, list, points, crates)
 		return
 	end
 	self.send.others(actor.player, "melee", actor.id, kind)
+	local reach=Gadgets.meleeReach(actor.talent,gun.range)
 	if type(points) == "table" and type(crates) == "table" and vector(points[1]) then
-		if (points[1]-actor.pos).Magnitude<=gun.range+.8 then self:hit_crate(actor,crates[1],{points[1]},kind) end
+		if (points[1]-actor.pos).Magnitude<=reach+.8 then self:hit_crate(actor,crates[1],{points[1]},kind) end
 	end
 	local boost = actor.perks:more("damage", Perks.STEP.damage)
 	local origin = actor.pos + V(0, 0.35, 0)
@@ -763,7 +765,7 @@ function Match:melee(actor, kind, list, points, crates)
 		end
 		done[target] = true
 		local aim=(rotY(actor.yaw)*CFrame.Angles(actor.pitch,0,0)).LookVector
-  local picked=Arena.blade(origin,aim,target.pos,gun.range,self.world)
+  local picked=Arena.blade(origin,aim,target.pos,reach,self.world)
   if picked and near_history(target,point) and (point-target.pos).Magnitude<1.6 then
 			self:damage(target, floor(gun.damage * boost + 0.5), actor, actor.pos, { gun = kind })
 		end
@@ -857,7 +859,7 @@ function Match:message(player, what, ...)
 		if action=="kick" and now>=(actor.kickAt or 0) then
 			actor.kickAt=now+.65
 			local dir=rotY(actor.yaw).LookVector
-			local best,dist,which=nil,2.4,nil
+			local best,dist,which=nil,Gadgets.meleeReach(actor.talent,2.4),nil
 			for i,crate in self.crates do
 				local d=crate.at-actor.pos
 				if crate.hp>0 and d.Magnitude<dist and d.Unit:Dot(dir)>.48 then
@@ -1368,6 +1370,7 @@ function Match:stepImpulse(owner,dt)
 		g.rest-=Impulse.step
 		if not Impulse.advance(self.world,g) then continue end
 		owner.impulse=nil
+		if g.expired then return end
 		for _,target in self.actors do
 			if not target.deployed or not target.alive then continue end
 			local force=Impulse.push(self.world,g.pos,target.pos)

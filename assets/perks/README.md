@@ -1,6 +1,6 @@
 # Armory perk texture
 
-`Armory.png` is the transparent source atlas generated with the built-in ImageGen tool. The index in `src/client/PerkArt.luau` maps each cell to a perk. Armory, its preview and the range share one 576 × 288 texture.
+`Armory.png` and `Training.png` are transparent source atlases generated with the built-in ImageGen tool. The index in `src/client/PerkArt.luau` maps each cell to a perk. Armory, its preview and the range share one 576 × 432 texture.
 
 After replacing the PNG, run `node scripts/pack-perks.mjs` with Node 24 and FFmpeg and commit the updated `src/client/PerkPixels.txt` alongside the source. Normal Rojo builds use the packed texture directly. For a published experience, enable Mesh / Image APIs to display the editable texture.
 
@@ -19,3 +19,7 @@ BOTTOM ROW left to right:
 7 BLUE TEAL shield. Three upright rifle bullets surrounded by a single bold circular reload arrow.
 8 VERMILION RED shield. White skull with black eyes above two crossed chain links.
 The symbols are high contrast pure white screen printed graphics, the enamel shield itself is a realistic game asset render. All shields equal in size, aligned. No lettering or numbers.
+
+## Supplementary shields
+
+Use the provided source atlas as the style reference. Create ONE NEW supplementary square transparent texture atlas with EXACTLY FOUR NEW perk shields in a tight 2 by 2 square grid, not eight. Match the reference in materials, geometry, typography-free shape and lighting exactly: broad straight horizontal top shoulder patch, clipped curving bottom edges to one point, narrow shiny steel black border, subtle vertical darker enamel stripes and worn diagonal gloss, high contrast flat white bold stencils with hard black drop shadow and sparse cuts. Keep the four shields identical in size, each occupying 90% width and 94% height of its own quadrant. Center them at (25%,25%), (75%,25%), (25%,75%), (75%,75%). Camera front view. No old symbols. Top left: OLIVE GREEN shield, thick solid white broken circular aiming reticle with four short ticks and three tightly grouped white bullet dots in the center, no eye. Top right: OLIVE GREEN shield, two large crossed white tactical combat knives with serrated edges pointing up diagonally, black grip cuts. Bottom left: VERMILION RED shield, a bold white fragmentation grenade tilted to the right, big stylized burst behind it, black grid cuts on grenade. Bottom right: VERMILION RED shield, a single large white rifle bullet flying diagonally toward the top right with three bold white speed lines trailing down left and angular white impact sparks at the point. Keep everything legible at 48px. No numbers. No letters. No stars or badges outside, no labels. Empty real alpha-transparent space everywhere between shields.

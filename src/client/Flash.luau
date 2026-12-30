@@ -45,6 +45,10 @@ function Flash.new(world, parent: Instance)
 	return setmetatable({
 		world = world, folder = folder, grenades = {}, bursts = {}, rest = 0,
 		left = 0, total = 0, peak = 0, viewer = nil,
+		pulseBeep = Audio.player(Sounds.clicks(.09,{{0,.8,1300,90}},0),-2,"Moves",5),
+		pulseBoom = Audio.player(Sounds.explosion(),-5,"Weapon",3),
+		pulseBass = Audio.player(Sounds.thud(.25,75,.9),0,"Weapon",3),
+		pulseAir = Audio.player(Sounds.whoosh(),-3,"Moves",3),
 		bounce_audio = Audio.player(Sounds.thud(0.25, 75, 0.9), -9, "Moves", 4),
 		bang_audio = Audio.player(Sounds.shotgun(), 4, "Weapon", 3),
 		crack_audio = Audio.player(Sounds.shield_hit(), 0, "Hits", 3),
@@ -81,9 +85,12 @@ function Flash:pulse(at)
 	light.Color=Impulse.color
 	light.Parent=ball
 	table.insert(self.bursts,{part=ball,light=light,time=0,impulse=true})
-	self.bang_audio.pitch_scale=.74
-	self.bang_audio:play(at,14,6,90)
-	self.bang_audio.pitch_scale=1
+	self.pulseBass.pitch_scale=.8
+	self.pulseBass:play(at,12,1,55)
+	self.pulseBoom.pitch_scale=1.48
+	self.pulseBoom:play(at,14,0,85)
+	self.pulseAir.pitch_scale=.68
+	self.pulseAir:play(at,9,-2,42)
 end
 
 -- Насколько ослепнет тот, кто смотрит из eye в сторону look: 0..1
@@ -167,11 +174,18 @@ function Flash:update(delta: number)
 			local grenade = self.grenades[i]
 			if grenade.impulse then
 				grenade.time+=STEP
-				if Impulse.advance(self.world,grenade) then
+				local done,_,pitch=Impulse.advance(self.world,grenade)
+				if pitch then
+					grenade.flashTick=grenade.ticks
+					self.pulseBeep.pitch_scale=pitch
+					self.pulseBeep:play(grenade.pos,8,0,34)
+				end
+				if done then
 					grenade.done=true
 					table.remove(self.grenades,i)
 					grenade.body:Destroy()
 					grenade.band:Destroy()
+					if grenade.expired then continue end
 					self:pulse(grenade.pos)
 					local p=grenade.localPlayer
 					if p and p.rangeHud then
@@ -206,7 +220,13 @@ function Flash:update(delta: number)
 		end
 	end
 	for _, grenade in self.grenades do
-		local turn = CFrame.new(grenade.pos) * CFrame.Angles(grenade.time * 9, grenade.time * 5, 0)
+		local t = if grenade.armedAt then grenade.armedAt*STEP else grenade.time
+		local turn = CFrame.new(grenade.pos) * CFrame.Angles(t*9,t*5,0)
+		if grenade.flashTick then
+			local glow=max(0,1-(grenade.ticks-grenade.flashTick)/6)
+			grenade.band.Color=Impulse.color:Lerp(C(1,1,1),glow)
+			grenade.band.Size=V(.195,.035+glow*.052,.195)*Mathx.S
+		end
 		grenade.body.CFrame = Mathx.studs(turn)
 		grenade.band.CFrame = Mathx.studs(turn * CFrame.new(0, if grenade.impulse then 0 else .045, 0))
 	end

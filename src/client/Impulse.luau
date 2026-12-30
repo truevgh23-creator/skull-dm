@@ -1,7 +1,9 @@
 -- Fixed-step arc shared by the preview, local range and match server.
 local Arena=require(script.Parent.Arena)
 local V=Vector3.new
-local Impulse={radius=6.5,cooldown=16,step=1/60,color=Color3.fromRGB(124,178,255)}
+local Impulse={radius=6.5,cooldown=16,step=1/60,fuseTicks=48,color=Color3.fromRGB(124,178,255)}
+-- The pitch and spacing rise together. Predictions never play audio.
+local cues={[0]=.91,[18]=1.05,[31]=1.25,[41]=1.5}
 
 function Impulse.launch(world,center,look)
 	return {pos=Arena.throwOrigin(world,center,look),vel=look*19+V(0,2.1,0),ticks=0,rest=0}
@@ -9,15 +11,23 @@ end
 
 function Impulse.advance(world,g)
 	g.ticks+=1
+	if g.armedAt then
+		local age=g.ticks-g.armedAt
+		return age>=Impulse.fuseTicks,g.normal,cues[age]
+	end
 	g.vel-=V(0,24*Impulse.step,0)
 	local to=g.pos+g.vel*Impulse.step
 	local hit=world:raycast(g.pos,to)
 	if hit then
-		g.pos=hit.position+hit.normal*.09
-		return true,hit.normal
+		g.pos=hit.position+hit.normal*.105
+		g.vel=Vector3.zero
+		g.armedAt,g.normal=g.ticks,hit.normal
+		return false,g.normal,cues[0]
 	end
 	g.pos=to
-	return g.ticks>=66,nil
+	-- Discard throws into the void without creating a midair blast.
+	if g.ticks>=180 then g.expired=true end
+	return g.expired==true,nil
 end
 
 function Impulse.path(world,g)
@@ -25,8 +35,12 @@ function Impulse.path(world,g)
 	local points={{pos=g.pos}}
 	repeat
 		local done,normal=Impulse.advance(world,copy)
-		if done then
-			table.insert(points,{pos=copy.pos,last=true,ground=copy.pos,up=normal or Vector3.yAxis,radius=Impulse.radius})
+		if done or copy.armedAt then
+			if copy.expired then
+				table.insert(points,{pos=copy.pos,last=true})
+			else
+				table.insert(points,{pos=copy.pos,last=true,ground=copy.pos,up=normal,radius=Impulse.radius})
+			end
 			return points
 		end
 		if copy.ticks%3==0 then table.insert(points,{pos=copy.pos}) end
