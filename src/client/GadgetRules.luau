@@ -1,5 +1,6 @@
 -- Shared by Armory, the range, profile migration and authoritative match rules.
 local G = {}
+G.grapple = {charges=15, reload=6, cycle=.4, speed=85, range=32}
 G.order = {"grapple","flash","stim","blink","dart","adrenaline","impulse"}
 G.extra = {
 	adrenaline={title="Adrenaline",tag="RUSH",cooldown=65,color=Color3.fromRGB(255,108,105),

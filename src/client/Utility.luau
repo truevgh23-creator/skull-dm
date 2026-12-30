@@ -19,6 +19,7 @@ local Utility = {}
 Utility.__index = Utility
 
 local Gadgets=require(script.Parent.GadgetRules)
+local GRIP = Gadgets.grapple
 Utility.ORDER = Gadgets.order
 Utility.LIST = {
 	dart = {title="Venom Dart",tag="VENOM",cooldown=Dart.cooldown,color=C(.61,1,.06),
@@ -28,9 +29,9 @@ Utility.LIST = {
 	impulse = { title="Impulse Grenade", tag="PULSE", cooldown=Impulse.cooldown, color=Impulse.color,
 		about="Launch yourself or knock enemies away on impact. No damage.",
 		how="Hold RMB to preview. LMB to throw. Aim just behind your feet to jump forward." },
-	grapple = { title = "Suction Grappler", tag = "GRIP", cooldown = 6, color = C(1,.31,.21),
-		about = "Stick to a surface and swing forward. Steer in flight and keep speed on release.",
-		how = "Fire at a surface. Jump for a boost or tap the gadget key to let go." },
+	grapple = { title = "Suction Grappler", tag = "GRIP", charges = GRIP.charges, cooldown = GRIP.reload, color = C(1,.31,.21),
+		about = "Pull yourself past ledges. Fire again in midair to chain launches. Reloads after 15 shots.",
+		how = "LMB to launch. Jump to detach early. Switch weapons or tap the gadget key to put it away." },
 	flash = { title = "Flashbang", tag = "FLASH", cooldown = 18.0, color = C(1.0, 0.93, 0.55),
 		about = "Blinds for up to 3 seconds anyone who looks at it, you too.",
 		how = "Throw it around a corner and push. Pops after a second. Turn away to save your eyes." },
@@ -41,13 +42,9 @@ Utility.LIST = {
 for id,spec in Gadgets.extra do
 	Utility.LIST[id]=spec
 end
-Utility.RANGE = 32 -- метров до зацепа
+Utility.RANGE = GRIP.range
+Utility.HOOK_SPEED = GRIP.speed
 
-local HOOK_SPEED = 95.0 -- полёт крюка
-local PULL_SPEED = 28
-local PULL_ACCEL = 11 -- как быстро набирается скорость (доля за секунду)
-local PULL_LIMIT = 1.65
-local ARRIVE = 2.15
 local THROW_SPEED = 17.0
 local STIM_TIME = 1.2
 local STIM_SPEED = 1.8
@@ -141,7 +138,7 @@ end
 
 function Utility.new(player)
 	return setmetatable({
-		player = player, cooldown = 0, total = 1, state = "", time = 0, anchor = Vector3.zero, flight = 0,
+		player = player, charges = GRIP.charges, cycle = 0, cooldown = 0, total = 1, state = "", time = 0, anchor = Vector3.zero, flight = 0,
 		was = false, stuck = 0, deny = 0, rope = nil, on_rope = nil, on_throw = nil, on_stim = nil, flash = nil, boost = 0, lower = 0, tail = 0,
 		inject = nil, flashed = 0, syringe = nil,
 		click_audio = Audio.player(Sounds.clicks(0.09, { { 0.0, 0.8, 1300, 90 } }, 0.0), -6, "UI", 2),
@@ -203,6 +200,8 @@ function Utility:targeting(): boolean
 end
 
 function Utility:deselect()
+	self.rearm=false
+	self.followUp=0
 	if self:targeting() then
 		self.state, self.deny = "", 0
 	end
@@ -252,14 +251,20 @@ function Utility:use()
 		return
 	end
 	if kind == "grapple" then
+		if self.cycle>0 or self.charges==0 or self:holding() then return end
 		local anchor = self:find_anchor()
 		if not anchor then
 			self:refuse()
 			return
 		end
-		self.waitRelease=true
+		self.waitRelease, self.rearm = true, true
+		self.deny, self.cycle = 0, GRIP.cycle
+		if not self.player.admin.abilities then
+			self.charges-=1
+			if self.charges==0 then self.cooldown,self.total=GRIP.reload,GRIP.reload end
+		end
 		self.state, self.time, self.anchor = "fly", 0, anchor
-		self.flight = (anchor - self:chest()).Magnitude / HOOK_SPEED
+		self.flight = (anchor - self:chest()).Magnitude / GRIP.speed
 		self.launch_audio.pitch_scale = 1.9
 		self.launch_audio:play()
 		if self.on_rope then
@@ -357,14 +362,15 @@ function Utility:trail(): string?
 	return if self.tail > 0 then "blue" else nil
 end
 
--- Release without a slingshot. Jump still gives a small vertical impulse.
-function Utility:release(jumped: boolean)
+-- Auto-release leaves the launcher in hand for another shot in midair.
+function Utility:release(jumped: boolean, chained: boolean?)
 	if not self:holding() then
 		return
 	end
 	local pulling = self.state == "pull"
-	self.state = ""
-	self.cooldown, self.total = Utility.LIST.grapple.cooldown, Utility.LIST.grapple.cooldown
+	self.state = if (chained or jumped) and self.rearm and self.charges>0 then "target" else ""
+	self.rearm=false
+	if not self:targeting() then self.followUp=0 end
 	if self.on_rope then
 		self.on_rope(nil)
 	end
@@ -374,13 +380,13 @@ function Utility:release(jumped: boolean)
 	local player = self.player
 	local body = player.body
 	local flat = V(body.vel.X,0,body.vel.Z)
-	local lift = math.clamp(body.vel.Y,-6,14)
+	local lift = math.clamp(body.vel.Y,-12,16)
 	if jumped then
 		lift = math.min(16,max(lift,6)+3)
 		player.jump_audio.pitch_scale = 1.2
 		player.jump_audio:play()
 	end
-	body.vel = flat * math.min(1,21/max(.001,flat.Magnitude)) + V(0,lift,0)
+	body.vel = flat * math.min(1,23/max(.001,flat.Magnitude)) + V(0,lift,0)
 	-- Keep the air jump available.
 	player.air_speed = max(Vector2.new(body.vel.X, body.vel.Z).Magnitude, player:run_speed())
 	player.jumps_used = 1
@@ -391,6 +397,8 @@ function Utility:poisoned()
 end
 
 function Utility:cancel()
+	self.followUp=0
+	self.rearm=false
 	self.dartTime = nil
 	if self.player.model.dartGun then self.player.model.dartGun.visible = false end
 	if self:holding() and self.on_rope then
@@ -409,6 +417,7 @@ function Utility:reset()
 	self.chainUntil,self.buffUntil,self.effectUntil,self.perfectReady=nil,nil,nil,nil
 	self.poisonUntil = nil
 	self:cancel()
+	self.charges, self.cycle = GRIP.charges, 0
 	self.cooldown, self.deny = 0, 0
 end
 
@@ -452,7 +461,10 @@ function Utility:update(delta: number)
 	-- насколько опущен ствол, пока стрелять нельзя
 	self.lower = math.clamp(self.lower + (if self:busy() then delta else -delta) * 9, 0, 1)
 	if self.player.admin.abilities then self.perfectReady=nil end
+	self.cycle=max(0,self.cycle-delta)
+	self.followUp=max(0,(self.followUp or 0)-delta)
 	self.cooldown = if self.player.admin.abilities then 0 else max(self.cooldown - delta, 0)
+	if self.charges==0 and self.cooldown<=0 then self.charges=GRIP.charges end
 	self.deny = max(self.deny - delta, 0)
 	local down, fire = Input.held("utility"), Input.fire()
 	self.thrown=max(0,(self.thrown or 0)-delta)
@@ -468,18 +480,25 @@ function Utility:update(delta: number)
    self.path=nil
 			local weapon = self.player.weapon
 			weapon:stop_actions()
-   if throwable() then weapon:stop_reload() end
+   weapon:stop_reload()
 			weapon:stop_drink()
 			weapon.click_left = 0
 			self.state = "target"
 		else
 			self:use()
 		end
+	elseif self:pulling() and self.rearm and fire and not self.fireWas and Input.captured() then
+		self.followUp=.16
 	elseif self:targeting() then
 		if not Input.captured() or (Utility.equipped() ~= "grapple" and not self:throwReady()) then
 			self:deselect()
-		elseif fire and not self.fireWas then
-			self:use()
+		elseif (fire and not self.fireWas) or self.followUp>0 then
+			if self.cycle>0 and Utility.equipped()=="grapple" then
+				if fire and not self.fireWas then self.followUp=.16 end
+			else
+				self.followUp=0
+				self:use()
+			end
 		end
 	end
 	self.fireWas = fire
@@ -514,47 +533,60 @@ function Utility:drop_syringe()
 	Fx.drop(V(0.2, 0.05, 0.05), at, velocity, C(0.85, 0.87, 0.92), false, 3.0, nil, V(5, 4, 17))
 end
 
--- Движение под крюком. Зовётся после обычного движения и перебивает его
+-- The cup travels first. Once it sticks, commit to a launch direction.
+-- Looking around during the pull never steers or brakes the player.
 function Utility:drive(delta: number, direction: Vector3)
-	local player = self.player
-	local body = player.body
-	if self.state == "fly" then
-		self.time += delta
-		if self.time >= self.flight then
-			self.state, self.time, self.stuck = "pull", 0, 0
-			self.hit_audio.pitch_scale = 1.8
-			self.hit_audio:play()
-			-- встаём, только если над головой есть место
-			if player.sliding then
-				player:finish_slide(false)
-			end
-			if player.crouching and player:can_stand() then
-				player:stand_up()
-			end
-			-- отрываемся от пола
-			body.vel = Mathx.withY(body.vel, max(body.vel.Y, 6))
-			body.on_floor = false
-		end
-	elseif self.state == "pull" then
-		self.time += delta
-		local to = self.anchor - self:chest()
-		local distance = to.Magnitude
-		self.stuck = if self.time > .2 and body.real.Magnitude < 3 then self.stuck+delta else 0
-		if distance < ARRIVE or self.time > PULL_LIMIT or self.stuck > .2 then
-			if distance < ARRIVE then body.vel=Mathx.withY(body.vel,max(body.vel.Y,6)) end
-			self:release(false)
-			return
-		end
-		local axis=to/distance
-		local axial=body.vel:Dot(axis)
-		local lateral=body.vel-axis*axial
-		local steering=direction-axis*direction:Dot(axis)
-		local lift=V(0,8*math.exp(-self.time*3),0)
-		local speed=axial+(PULL_SPEED-axial)*(1-exp(-PULL_ACCEL*delta))
-		local drift=steering*9+lift
-		body.vel=axis*speed+lateral:Lerp(drift-axis*drift:Dot(axis),1-exp(-4*delta))
-		body.on_floor=false
+	if not self:holding() then return end
+	local player, body = self.player, self.player.body
+	self.time += delta
+	local chest = self:chest()
+	local to = self.anchor - chest
+	local distance = to.Magnitude
+	if self.state=="fly" and self.time<self.flight then return end
+
+	-- Break the cable if the player moved behind cover during flight.
+	local hit = player.world:raycast(chest,self.anchor)
+	if distance<.05 or (hit and (hit.position-self.anchor).Magnitude>.14) then
+		self:release(false,true)
+		return
 	end
+	if self.state=="fly" then
+		self.state,self.time,self.stuck="pull",0,0
+		self.hit_audio.pitch_scale=1.8
+		self.hit_audio:play()
+		if player.sliding then player:finish_slide(false) end
+		if player.crouching and player:can_stand() then player:stand_up() end
+		if player.wall and player.wall.riding then player.wall:release() end
+		local axis=to.Unit
+		self.pullAxis=axis
+		self.detach=math.clamp(distance*.24,1.6,6)
+		-- Give low shots enough loft to skim the floor. Retain sideways momentum.
+		local carry=body.vel-axis*body.vel:Dot(axis)
+		local speed=math.clamp(15+distance*.42,18,28)
+		body.vel=axis*speed+carry*.54
+		if axis.Y>-.32 then
+			body.vel=Mathx.withY(body.vel,max(body.vel.Y,6.8))
+		end
+		body.on_floor=false
+		return
+	end
+
+	local axis=self.pullAxis
+	local remaining=to:Dot(axis)
+	self.stuck=if body.real.Magnitude<3 then self.stuck+delta else 0
+	if remaining<=self.detach or self.time>=1.05 or self.stuck>.12 then
+		-- Let go before the wall so the last part is a free ballistic arc.
+		if remaining<=self.detach and axis.Y>-.32 then
+			body.vel=Mathx.withY(body.vel,max(body.vel.Y,if axis.Y>.12 then 8 else 4.8))
+		end
+		self:release(false,true)
+		return
+	end
+	local lateral=direction-axis*direction:Dot(axis)
+	local lift=V(0,5.6,0)
+	local target=axis*32 + lateral*8 + lift-axis*lift:Dot(axis)
+	body.vel=body.vel:Lerp(target,1-exp(-8*delta))
+	body.on_floor=false
 end
 
 -- Трос от левой руки. root: где стоит персонаж в этом кадре

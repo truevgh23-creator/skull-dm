@@ -214,7 +214,7 @@ end
 do
 	local Utility=load("Utility")
 	local body={pos=V.zero,vel=V.new(4,0,0),real=V.zero,on_floor=true}
-	local p={body=body,run_speed=function() return 7 end,jump_audio={play=noop}}
+	local p={body=body,world=World.new(),run_speed=function() return 7 end,jump_audio={play=noop}}
 	local u=setmetatable({state="fly",flight=.04,time=0,player=p,anchor=V.new(0,4,-21),hit_audio={play=noop}},Utility)
 	for _=1,22 do
 		u:drive(1/60,V.new(1,0,0))
@@ -225,4 +225,78 @@ do
 	u:release(true)
 	assert(body.vel.Y>=9 and p.air_speed>15 and p.jumps_used==1 and not u:holding())
 	print("Grapple travel, steering and launch momentum passed")
+end
+
+do
+	local Utility,config,input=load("Utility"),load("Config"),load("Input")
+	config.values.utility="grapple"
+	local grip=rules.grapple
+	local body={pos=V.zero,vel=V.zero,real=V.zero,on_floor=true}
+	local p={body=body,world=World.new(),model={},admin={},run_speed=function() return 7 end,
+		weapon={camera_cframe=function() return r.CFrame.new(body.pos) end}}
+	local u=setmetatable({player=p,launch_audio={play=noop},hit_audio={play=noop}},Utility)
+	local fire=false
+	input.fire=function() return fire end
+	input.aim=function() return false end
+	input.captured=function() return true end
+	u:reset()
+	u.state="target"
+	u:use()
+	assert(u:targeting() and u.charges==grip.charges and u.deny>0)
+	p.world:add(r.CFrame.new(0,0,-20),V.new(40,40,1))
+	u:use()
+	assert(u:holding() and u.charges==grip.charges-1)
+	local function advance()
+		u:update(1/60)
+		u:drive(1/60,V.zero)
+		body.real=body.vel
+		body.pos+=body.vel/60
+	end
+	for _=1,90 do
+		advance()
+		if not u:holding() then break end
+	end
+	assert(u:targeting() and body.pos.Z> -18 and body.vel.Z< -18 and body.vel.Y>0)
+	assert(not body.on_floor and u.cooldown==0)
+	p.world=World.new()
+	p.world:add(r.CFrame.new(0,0,-38),V.new(40,40,1))
+	fire=true
+	advance()
+	assert(u:holding() and u.charges==grip.charges-2)
+	u:deselect()
+	for _=1,90 do advance() end
+	assert(not u:targeting() and not u:holding())
+	fire=false
+	u:reset()
+	body.pos,body.vel,body.real=V.zero,V.zero,V.zero
+	u.charges,u.state=1,"target"
+	p.world=World.new()
+	p.world:add(r.CFrame.new(0,0,-12),V.new(40,40,1))
+	u:use()
+	assert(u.cooldown==grip.reload and u.charges==0)
+	p.world:add(r.CFrame.new(0,0,-4),V.new(4,4,1))
+	for _=1,20 do advance() end
+	assert(not u:holding() and body.pos==V.zero)
+	u:update(grip.reload)
+	assert(u.charges==grip.charges and u.cooldown==0)
+	print("Miss, auto-release, airborne chain, switch, cover and refill passed")
+
+	local shots=0
+	local a={alive=true,deployed=true,gadget="grapple",id=1,player=user,pos=V.zero}
+	local server=setmetatable({actors={a},time=0,send={others=function(_,_,_,point)
+		if point then shots+=1 end
+	end}},Match)
+	local function shot() server:message(user,"rope",V.new(0,0,-15)) end
+	for _=1,grip.charges do
+		shot()
+		shot()
+		server:message(user,"rope",false)
+		server.time+=grip.cycle
+	end
+	shot()
+	assert(shots==grip.charges)
+	server.time+=grip.reload
+	shot()
+	assert(shots==grip.charges+1)
+	print("Server grapple cycle and magazine passed")
 end

@@ -206,6 +206,7 @@ function Others:rope(id: number, anchor: Vector3?)
 		return
 	end
 	actor.rope_to, actor.rope_at = anchor, self.time
+	actor.ropeFlight = if anchor then math.max((anchor-actor.pos).Magnitude/Utility.HOOK_SPEED,.01) else nil
 	if anchor then
 		if actor.present then
 			self.rope_audio:play(actor.pos, 6, -2, 45)
@@ -897,7 +898,7 @@ function Others:update_actor(actor, delta: number, time: number)
 	if actor.rope_to then
 		actor.rope = actor.rope or Utility.make_rope(self.folder)
 		local from = model.upper:world(actor.root) * (actor.rope_hand or V(-0.2, 0.35, -0.3))
-		local flight = max((actor.rope_to - from).Magnitude / 95, 0.01)
+		local flight = actor.ropeFlight
 		local k = clamp((self.time - actor.rope_at) / flight, 0, 1)
 		actor.rope:draw(from, from:Lerp(actor.rope_to, k))
 		-- если «отпустил» потерялось, трос не висит вечно
