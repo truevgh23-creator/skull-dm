@@ -29,7 +29,16 @@ assert(#skins.earned(50) == #skins.earned(29)+3)
 print("Cases, outfits, effects and acrobatics passed")
 -- A single unlocked piece must work on the default agent, including bare-face previews.
 local wardrobe = load("Wardrobe")
-for _,set in load("Sweat") do
+for _,glove in wardrobe.ITEMS.hands do
+	local expected = glove.hands or load("Stickman").SKIN
+	for _,face in wardrobe.ITEMS.face do
+		local look = wardrobe.compose({hands=glove.id,face=face.id})
+		assert(look.gloves==expected, glove.id.."/"..face.id)
+	end
+end
+local outfits = table.clone(load("Sweat"))
+table.insert(outfits,load("Operators").reaper)
+for _,set in outfits do
 	local index = assert(skins.source("head",set.id))
 	local owned = {[skins.key("character",index)]=true}
 	for slot in set.parts do
@@ -86,6 +95,22 @@ print("Dart sweep, obstruction and net roundtrip passed")
 local Match=load("Match")
 local Profiles = load("Profiles")
 local mods = load("Mods")
+local trial = Profiles.blank()
+trial.persistent = true
+Profiles.grant_studio_mastery(trial)
+assert(not trial.persistent)
+for _,id in load("Arsenal").ORDER do
+	local track = mods.track(id)
+	assert(trial.owned[id] and mods.rank(id,trial.weaponXP[id]) == #track,id)
+	for _,reward in track do
+		assert(mods.unlocked(id,trial.weaponXP[id],reward))
+		assert(not mods.valid(reward) or trial.mods_owned[mods.key(id,reward)])
+	end
+end
+local ordinary = Profiles.blank()
+Profiles.grant_gear(ordinary)
+assert(not next(ordinary.weaponXP) and not next(ordinary.mods_owned))
+print("Studio mastery, normal unlocks and glove colors passed")
 local saved
 local profiles = Profiles.new()
 profiles.store = {

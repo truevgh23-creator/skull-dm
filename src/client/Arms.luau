@@ -121,7 +121,7 @@ return function(Guns, kit)
 		pin(node,.096,-.026,.144)
 		pin(node,.096,-.026,-.143)
 		pin(stock,.078,.007,.06)
-		return done({ mag = mag, mag_size_block = V(0.058, 0.24, 0.1), barrel = barrel, nose = nose, stock = { stock, plate },
+		return done({ mag = mag, floorplate = CFrame.new(0,-.214,-.099)*rotX(.66), mag_size_block = V(0.058, 0.24, 0.1), barrel = barrel, nose = nose, stock = { stock, plate },
 			port = V(0.055, 0.035, 0.0), muzzle = V(0, 0.022, -0.8), handle_pos = V(0.055, 0.02, 0.02),
 			left_rest = V(0, -0.07, -0.3), ext = { at = V(0, -0.23, -0.12), size = V(0.06, 0.09, 0.1) } },
 			node, skin, { left = { "under", 0.042, 0.03 }, right = { "trigger", 0.025, -0.038 } })
@@ -170,7 +170,7 @@ return function(Guns, kit)
 		panel(mag,.065,.016,.094,-.1,-.012,BLACK,.12)
 		pin(node,.092,-.008,-.116)
 		pin(stock,.082,-.008,-.047)
-		return done({ mag = mag, mag_size_block = V(0.056, 0.2, 0.088), barrel = barrel, nose = nose, stock = { stock, plate },
+		return done({ mag = mag, floorplate = rotX(.12)*CFrame.new(0,-.106,0), mag_size_block = V(0.056, 0.2, 0.088), barrel = barrel, nose = nose, stock = { stock, plate },
 			port = V(0.055, 0.03, 0.0), muzzle = V(0, 0.02, -0.73), handle_pos = V(0, 0.072, 0.17),
 			left_rest = V(0, -0.068, -0.27), ext = { at = V(0, -0.14, -0.018), size = V(0.058, 0.08, 0.09) } },
 			node, skin, { left = { "under", 0.045, 0.026 }, right = { "trigger", 0.025, -0.038 } })
@@ -424,18 +424,19 @@ return function(Guns, kit)
 		local stock = panel(node,.109,.147,.207,.01,.329,body)
 		local plate = panel(node,.115,.161,.026,.008,.439,BLACK)
 		pistol_grip(node,V(0,-.118,.155),BLACK)
-		-- барабан
-		local mag = group(node, V(0, -0.145, -0.055))
+		-- The reload drives mag.cf. Keep the drum axis along the bore even during reloads.
+		local mag = group(node, V(0, -0.164, -0.055))
+		local drum = turn(group(mag, Vector3.zero), rotY(math.pi/2))
 		for i=0,3 do
-			turn(box(mag,V(.109,.181,.076),Vector3.zero,BLACK),rotX(i*math.pi/4))
-			turn(box(mag,V(.118,.142,.06),Vector3.zero,STEEL),rotX(i*math.pi/4))
+			turn(box(drum,V(.109,.181,.076),Vector3.zero,BLACK),rotX(i*math.pi/4))
+			turn(box(drum,V(.118,.142,.06),Vector3.zero,STEEL),rotX(i*math.pi/4))
 		end
-		turn(box(mag,V(.129,.058,.058),Vector3.zero,DARK),rotX(.785))
-		box(mag,V(.132,.031,.031),Vector3.zero,art.copper,"accent")
+		turn(box(drum,V(.129,.058,.058),Vector3.zero,DARK),rotX(.785))
+		box(drum,V(.132,.031,.031),Vector3.zero,art.copper,"accent")
 		box(node,V(.079,.04,.18),V(0,-.031,-.289),BLACK,"mod")
 		box(node,V(.046,.046,.15),V(0,-.033,-.44),STEEL)
 		box(stock,V(.111,.029,.153),V(0,.054,.002),DARK,"mod")
-		box(mag, V(0.06, 0.05, 0.075), V(0, 0.085, 0), body)
+		box(mag, V(.075,.056,.084), V(0,.093,0), body)
 		panel(node,.09,.06,.048,.028,-.405,DARK)
 		panel(node,.112,.053,.095,-.032,.137,art.carbon)
 		panel(stock,.112,.046,.149,-.009,0,art.iron)
@@ -443,13 +444,13 @@ return function(Guns, kit)
 		panel(node,.113,.009,.227,-.035,-.044,BLACK)
 		for j=0,5 do
 			local a=j*math.pi/3
-			pin(mag,.123,.051*math.sin(a),.051*math.cos(a),BLACK)
+			pin(drum,.123,.051*math.sin(a),.051*math.cos(a),BLACK)
 		end
 		pin(node,.114,.014,.161)
 		pin(node,.114,.014,-.151)
-		return done({ mag = mag, mag_size_block = V(0.095, 0.17, 0.15), barrel = barrel, nose = nose, stock = { stock, plate },
+		return done({ mag = mag, drum = drum, mag_size_block = V(.181,.181,.132), barrel = barrel, nose = nose, stock = { stock, plate },
 			port = V(0.065, 0.04, 0.0), muzzle = V(0, 0.028, -0.55), handle_pos = V(-0.066, 0.05, 0.0),
-			left_rest = V(0, -0.106, -0.28), ext = { at = V(0, -0.105, 0), size = V(0.11, 0.07, 0.12) } },
+			left_rest = V(0, -0.106, -0.28) },
 			node, skin, { left = { "under", 0.042, 0.047 }, right = { "trigger", 0.026, -0.04 } })
 	end
 
@@ -945,17 +946,17 @@ return function(Guns, kit)
 		rpg = 3.6, launcher = 2.4, flamethrower = 0.15, railgun = 3.2, bow = 0.6, crossbow = 1.2, katana = 0.0,
 	})
 	places(ANCHORS, {
-		ak = { top = V(0, 0.085, 0.03), tip = V(0, 0.022, -0.785), grip = V(0, -0.04, -0.3), hand = V(0, -0.09, -0.3),
-			stock = { 0.26, 0.5, 0.0, -0.085 } },
-		burst = { top = V(0, 0.14, 0.02), tip = V(0, 0.02, -0.728), grip = V(0, -0.042, -0.27), hand = V(0, -0.09, -0.27),
-			stock = { 0.22, 0.47, 0.02, -0.08 } },
-		vector = { top = V(0, 0.092, -0.02), tip = V(0,.042,-.421), grip = V(0,-.12,-.252), hand = V(0,-.14,-.252), stock = {.16,.412,.044,-.066} },
-		autoshotgun = { top = V(0, 0.143, -0.02), tip = V(0, 0.028, -0.538), laser = V(-0.068, 0.0, -0.22),
-			stock = { 0.23, 0.44, 0.02, -0.07 } },
-		doublebarrel = { tip = V(0, 0.022, -0.578) },
+		ak = { top = V(0, 0.083, 0.03), tip = V(0, 0.022, -0.782), grip = V(0, -.040, -.3),
+			stock = {.26,.5025,-.010,-.094,.076,.135} },
+		burst = { top = V(0, 0.14, 0.02), tip = V(0, 0.02, -0.727), grip = V(0, -.046, -.27),
+			stock = {.22,.4775,.014,-.086,.075,.145} },
+		vector = { top = V(0, 0.089, -0.02), tip = V(0,.042,-.421), grip = V(0,-.0675,-.252), stock = {.16,.43,.026,-.084,.07,.158} },
+		autoshotgun = { top = V(0, 0.1435, -0.02), tip = V(0, 0.028, -0.538), laser = V(-.075,.017,-.25),
+			stock = {.23,.452,.053,-.037,.115,.161} },
+		doublebarrel = { tip = V(0, 0.023, -0.580) },
 		minigun = { top = V(0, 0.222, 0.13) },
 		railgun = { top = V(0, 0.092, 0.02) },
-		launcher = { top = V(0, 0.13, -0.02) },
+		launcher = { top = V(0, 0.129, -0.02) },
 		crossbow = { top = V(0, 0.0865, 0.09) },
 		rpg = { laser = V(-0.07, -0.02, -0.26) },
 	})

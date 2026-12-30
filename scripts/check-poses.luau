@@ -13,7 +13,7 @@ local player = {
 }
 local spec = {fov=50}
 local weapon=setmetatable({
-	player=player,specs={rifle=spec},item={kind="rifle"},lobby="",ads_k=1,cameraAim=1,cameraSpeed=0,
+	player=player,recoilState=load("Recoil").new(),specs={rifle=spec},item={kind="rifle"},lobby="",ads_k=1,cameraAim=1,cameraSpeed=0,
 	walk=0,fov_wide=80,side_now=.9,reload_blend=0,reload_t=0,
 	cam_kick=V.zero,shake=0,punch=0,roll=0,
 },Weapon)
