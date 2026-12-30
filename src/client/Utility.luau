@@ -386,7 +386,7 @@ function Utility:release(jumped: boolean, chained: boolean?)
 		player.jump_audio.pitch_scale = 1.2
 		player.jump_audio:play()
 	end
-	body.vel = flat * math.min(1,23/max(.001,flat.Magnitude)) + V(0,lift,0)
+	body.vel = flat * math.min(1,GRIP.carrySpeed/max(.001,flat.Magnitude)) + V(0,lift,0)
 	-- Keep the air jump available.
 	player.air_speed = max(Vector2.new(body.vel.X, body.vel.Z).Magnitude, player:run_speed())
 	player.jumps_used = 1
@@ -562,11 +562,12 @@ function Utility:drive(delta: number, direction: Vector3)
 		self.detach=math.clamp(distance*.24,1.6,6)
 		-- Give low shots enough loft to skim the floor. Retain sideways momentum.
 		local carry=body.vel-axis*body.vel:Dot(axis)
-		local speed=math.clamp(15+distance*.42,18,28)
+		local speed=math.clamp(12+distance*.36,14,22)
 		body.vel=axis*speed+carry*.54
 		if axis.Y>-.32 then
-			body.vel=Mathx.withY(body.vel,max(body.vel.Y,6.8))
+			body.vel=Mathx.withY(body.vel,max(body.vel.Y,5.7))
 		end
+		if body.vel.Magnitude>GRIP.pullSpeed then body.vel=body.vel.Unit*GRIP.pullSpeed end
 		body.on_floor=false
 		return
 	end
@@ -583,9 +584,9 @@ function Utility:drive(delta: number, direction: Vector3)
 		return
 	end
 	local lateral=direction-axis*direction:Dot(axis)
-	local lift=V(0,5.6,0)
-	local target=axis*32 + lateral*8 + lift-axis*lift:Dot(axis)
-	body.vel=body.vel:Lerp(target,1-exp(-8*delta))
+	local lift=V(0,4.6,0)
+	local target=axis*GRIP.pullSpeed + lateral*7 + lift-axis*lift:Dot(axis)
+	body.vel=body.vel:Lerp(target.Unit*GRIP.pullSpeed,1-exp(-8*delta))
 	body.on_floor=false
 end
 

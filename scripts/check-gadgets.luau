@@ -243,6 +243,12 @@ do
 	u.state="target"
 	u:use()
 	assert(u:targeting() and u.charges==grip.charges and u.deny>0)
+	p.world:add(r.CFrame.new(0,0,-26),V.new(40,40,1))
+	u:use()
+	assert(u:targeting() and u.charges==grip.charges,"Out-of-range shot spent a charge")
+	p.world:add(r.CFrame.new(0,0,-25),V.new(40,40,1))
+	assert(u:find_anchor(),"Near-limit target rejected")
+	p.world=World.new()
 	p.world:add(r.CFrame.new(0,0,-20),V.new(40,40,1))
 	u:use()
 	assert(u:holding() and u.charges==grip.charges-1)
@@ -254,10 +260,11 @@ do
 	end
 	for _=1,90 do
 		advance()
+		assert(body.vel.Magnitude<=grip.pullSpeed+.01)
 		if not u:holding() then break end
 	end
 	assert(u:targeting() and body.pos.Z> -18 and body.vel.Z< -18 and body.vel.Y>0)
-	assert(not body.on_floor and u.cooldown==0)
+	assert(not body.on_floor and u.cooldown==0 and -body.vel.Z<=grip.carrySpeed+.01)
 	p.world=World.new()
 	p.world:add(r.CFrame.new(0,0,-38),V.new(40,40,1))
 	fire=true
