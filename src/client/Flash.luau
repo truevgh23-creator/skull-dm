@@ -5,6 +5,7 @@ local Arena=require(script.Parent.Arena)
 local Config = require(script.Parent.Config)
 local Gadgets = require(script.Parent.GadgetRules)
 local Mathx = require(script.Parent.Mathx)
+local TweenService = game:GetService("TweenService")
 local Audio = require(script.Parent.Audio)
 local Sounds = require(script.Parent.Sounds)
 
@@ -46,9 +47,9 @@ function Flash.new(world, parent: Instance)
 		world = world, folder = folder, grenades = {}, bursts = {}, rest = 0,
 		left = 0, total = 0, peak = 0, viewer = nil,
 		pulseBeep = Audio.player(Sounds.clicks(.09,{{0,.8,1300,90}},0),-2,"Moves",5),
-		pulseBoom = Audio.player(Sounds.explosion(),-5,"Weapon",3),
-		pulseBass = Audio.player(Sounds.thud(.25,75,.9),0,"Weapon",3),
-		pulseAir = Audio.player(Sounds.whoosh(),-3,"Moves",3),
+		pulseSnap = Audio.player(Sounds.shield_hit(),-6,"Weapon",3),
+		pulseBass = Audio.player(Sounds.thud(.25,75,.9),1,"Weapon",3),
+		pulseAir = Audio.player(Sounds.whoosh(),-4,"Moves",3),
 		bounce_audio = Audio.player(Sounds.thud(0.25, 75, 0.9), -9, "Moves", 4),
 		bang_audio = Audio.player(Sounds.shotgun(), 4, "Weapon", 3),
 		crack_audio = Audio.player(Sounds.shield_hit(), 0, "Hits", 3),
@@ -77,6 +78,16 @@ function Flash:throwImpulse(origin,velocity,player)
 	return g
 end
 
+-- Bend only the voice that fired, preserving attenuation and overlapping throws.
+local function sweep(player,at,level,reach,from,to,seconds)
+	player.pitch_scale=from
+	local sound=player:play(at,11,level,reach)
+	if sound then
+		local curve=TweenInfo.new(seconds,Enum.EasingStyle.Quad,Enum.EasingDirection.Out)
+		TweenService:Create(sound,curve,{PlaybackSpeed=to}):Play()
+	end
+end
+
 function Flash:pulse(at)
 	local ball=part(self.folder,V(.5,.5,.5),Impulse.color,Enum.Material.Neon)
 	ball.Shape=Enum.PartType.Ball
@@ -85,12 +96,9 @@ function Flash:pulse(at)
 	light.Color=Impulse.color
 	light.Parent=ball
 	table.insert(self.bursts,{part=ball,light=light,time=0,impulse=true})
-	self.pulseBass.pitch_scale=.8
-	self.pulseBass:play(at,12,1,55)
-	self.pulseBoom.pitch_scale=1.48
-	self.pulseBoom:play(at,14,0,85)
-	self.pulseAir.pitch_scale=.68
-	self.pulseAir:play(at,9,-2,42)
+	sweep(self.pulseBass,at,1,58,2.25,.78,.105)
+	sweep(self.pulseSnap,at,-5,48,1.18,.34,.19)
+	sweep(self.pulseAir,at,-3,44,1.05,.42,.24)
 end
 
 -- Насколько ослепнет тот, кто смотрит из eye в сторону look: 0..1

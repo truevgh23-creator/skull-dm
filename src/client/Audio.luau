@@ -138,6 +138,7 @@ function Player:play(at: Vector3?, unit_size: number?, max_db: number?, max_dist
 	sound.PlaybackSpeed = self.pitch_scale
 	sound.Volume = math.min(Mathx.db(db) * Config.values[VOLUME_KEY[self.bus]] * Config.values.vol_master, 10)
 	sound:Play()
+	return sound
 end
 
 -- громкость и высота уже звучащего: вой раскручивающихся стволов
