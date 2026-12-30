@@ -18,6 +18,7 @@ local Arsenal = require(script.Parent.Arsenal)
 local Armory = require(script.Parent.Armory)
 local Utility = require(script.Parent.Utility)
 local Gadgets = require(script.Parent.GadgetRules)
+local PerkArt = require(script.Parent.PerkArt)
 local Canvas = require(script.Parent.Canvas)
 local Previews = require(script.Parent.Previews)
 local Input = require(script.Parent.Input)
@@ -1977,30 +1978,21 @@ local function isCurrent(entry,profile)
 end
 
 
--- Small line badges use the same 24-unit grid at card and inspection size.
-local glyphs={
-	ninja={{2,8,7,5,17,5,22,8,19,17,12,21,5,17,2,8},{5,10,10,12,6,13},{19,10,14,12,18,13},{9,17,12,15,15,17}},
-	runner={{2,7,9,7},{4,12,7,12},{2,17,5,17},{11,4,18,12,9,20},{17,5,23,12,15,19},{8,10,10,12,8,14}},
-	quickdraw={{3,9,3,4,9,4},{15,4,21,4,21,9},{21,15,21,20,15,20},{9,20,3,20,3,15},{8,12,16,12},{12,8,12,16}},
-	handling={{5,12,8,4,16,7,12,18,8,17},{10,8,13,9},{3,8,3,5,6,2},{16,13,21,13,21,8},{21,13,19,18,14,21,7,21,3,17}},
-	lining={{3,6,12,2,21,6,20,15,12,22,4,15,3,6},{7,9,12,7,17,9},{7,13,12,16,17,13}},
-	visor={{2,10,8,8,16,8,22,10,20,17,16,18,12,15,8,18,4,17,2,10},{12,2,12,5},{4,3,6,5},{20,3,18,5},{6,14,9,11},{15,14,18,11}},
-	chain={{11,7,14,3,18,3,21,6,21,10,16,15,13,15},{13,17,10,21,6,21,3,18,3,14,8,9,11,9},{8,16,16,8}},
-	perfect={{8,2,16,2},{12,2,12,5},{19,8,21,6},{12,5,18,7,21,13,19,19,12,22,6,20,3,14,5,8,12,5},{8,13,11,16,16,10}},
-}
-local function badge(parent,id,x,y,size,color)
-	local back=slab(parent,x,y,size,size,ink,0,size/2)
-	local ring=slab(back,size*.05,size*.05,size*.9,size*.9,color,0,size/2)
-	local face=slab(ring,size*.04,size*.04,size*.82,size*.82,ink,0,size/2)
-	local k=size*.65/24
-	for _,path in glyphs[id] do
-		for i=1,#path-2,2 do
-			local a,b,c,d=path[i],path[i+1],path[i+2],path[i+3]
-			local length=math.sqrt((c-a)^2+(d-b)^2)
-			local beam=frame(face,size*.41+((a+c-length)/2-12.8)*k,size*.41+((b+d)/2-12.9)*k,(length+1.6)*k,1.8*k,color)
-			beam.Rotation=math.deg(math.atan2(d-b,c-a))
-		end
+-- Reuse the same rendered item on the card, in the preview and at the range.
+local function badge(parent,id,x,y,size,locked)
+	local atlas=PerkArt.content()
+	if not atlas then
+		-- Keep the cards legible if the device has exhausted its image budget.
+		words(parent,string.upper(string.sub(Gadgets.perks[id].tag,1,3)),x,y,size,size,16,fog,mono,"center")
+		return
 	end
+	local offset,rect=PerkArt.region(id)
+	make("ImageLabel",parent,{
+		Name="Perk_"..id, BackgroundTransparency=1,
+		Position=UDim2.fromOffset(x,y), Size=UDim2.fromOffset(size,size),
+		ImageContent=atlas, ImageRectOffset=offset, ImageRectSize=rect,
+		ImageTransparency=if locked then .33 else 0,
+	})
 end
 
 local function description(panel,text,y,height,size,color)
@@ -2047,7 +2039,7 @@ function Menu:buildEquipment(host,perks)
 		end,if selected then "paper" else "tile")
 		local color=if selected then ink else paper
 		local tint=if selected then ink else item.color
-		if perks then badge(tile,id,14,17,66,if locked then fog else item.color)
+		if perks then badge(tile,id,14,17,66,locked)
 			if locked then
 				local slash=slab(tile,10,48,74,4,Theme.Hot,0,2)
 				slash.Rotation=-38
@@ -2065,7 +2057,7 @@ function Menu:buildEquipment(host,perks)
 	make("UIGradient",hero,{Rotation=55,Color=ColorSequence.new(paper,info.color)})
 	words(hero,if perks then info.tag else "ACTIVE",15,9,160,20,14,info.color,mono)
 	words(hero,string.format("%02d / %02d",table.find(order,pick),#order),271,9,120,20,14,fog,mono,"right")
-	if perks then badge(hero,pick,134,25,138,info.color)
+	if perks then badge(hero,pick,131,20,144)
 	else self:gear_icon(hero,pick,nil,53,18,300,155) end
 	words(panel,string.upper(info.title),25,209,384,43,32,paper,display)
 	words(panel,if perks then info.stat.."   "..string.upper(info.detail) else info.cooldown.."s   COOLDOWN",26,256,382,32,19,info.color,Theme.Bold)
@@ -2180,7 +2172,7 @@ function Menu:bench(screen)
 				end
 				close()
 			end,if active then "paper" else "tile")
-			if perks then badge(card,id,16,25,64,spec.color)
+			if perks then badge(card,id,16,25,64)
 			else self:gear_icon(card,id,nil,8,19,77,76) end
 			words(card,spec.title,96,10,226,26,18,if active then ink else paper,display)
 			words(card,if active then (if perks then "REMOVE" else "EQUIPPED") elseif perks then spec.tag else spec.cooldown.."s",317,11,143,24,14,if active then ink else accent,mono,"right")

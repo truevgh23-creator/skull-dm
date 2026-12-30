@@ -112,7 +112,13 @@ do
 	gun.shots=10
 	local burstAngle=gun:hip_angle()
 	player.body.real=V.new(6,0,0)
-	assert(first>.1 and first<burstAngle and burstAngle<gun:hip_angle() and gun:hip_angle()<.4)
+	assert(first>.16 and first<burstAngle and burstAngle>.30 and burstAngle<gun:hip_angle() and gun:hip_angle()<.4)
+	local moving=gun:hip_angle()
+	gun.specs.rifle=mods.spec("rifle",{sight="prism3"})
+	assert(gun.specs.rifle.zoom==3 and gun:hip_angle()==moving)
+	gun.specs.awp=mods.spec("awp",{})
+	gun.item.kind="awp"
+	assert(gun:hip_angle()<.08)
 	local left,right=false,false
 	for i=0,12 do
 		local state=Recoil.new()

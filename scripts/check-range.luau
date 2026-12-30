@@ -135,7 +135,7 @@ local sent
 menu.ctx={online={profile=profile,me=1,levels={[1]=30},saveOptions=noop,preset=function(_,mode,i) sent=mode..i end},
 	weapon={item={kind="rifle"}},player={utility={reset=noop}},hud={set_visible=noop}}
 require("@lune/luau").load(source:sub(start,stop-1),{environment={
-	Menu=menu,Utility=Utility,Gadgets=load("GadgetRules"),frame=empty,ColorSequence=r.ColorSequence,paper=white,ink=white,Arsenal=arsenal,Mods=load("Mods"),Config=config,Theme={},Enum=r.Enum,UDim2=r.UDim2,
+	Menu=menu,Utility=Utility,Gadgets=load("GadgetRules"),PerkArt={region=load("PerkArt").region,content=function() return true end},frame=empty,ColorSequence=r.ColorSequence,paper=white,ink=white,Arsenal=arsenal,Mods=load("Mods"),Config=config,Theme={},Enum=r.Enum,UDim2=r.UDim2,
 	slab=empty,words=empty,make=empty,action=function(_,_,_,_,_,_,name,fn)
 		callbacks[name]=callbacks[name] or {}
 		table.insert(callbacks[name],fn)

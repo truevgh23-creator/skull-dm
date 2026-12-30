@@ -2158,9 +2158,11 @@ function Weapon:hip_angle(): number
 	local bloom = if spec.auto then 1 + clamp((self.shots - 3) * .03, 0, .22) else 1
 	local hip = spec.hip * spec.hip_spread * bloom * (.32 + .09 * movement(self))
 	local sustained=spec.auto or spec.trigger=="burst"
-	local heat=if sustained then smoothstep(1,9,self.shots) else 0
-	local aimed=spec.ads_spread or (if spec.zoom then .025 elseif sustained then .135 else .07)
-	aimed+=heat*.105+movement(self)*(if spec.zoom then .025 else .055)
+	local heat=if sustained then smoothstep(0,8,self.shots) else 0
+	-- An attached magnifier changes the field of view, not the barrel's accuracy.
+	local precision=self.item.kind=="awp" or self.item.kind=="sniper"
+	local aimed=spec.ads_spread or (if precision then .035 elseif sustained then .18 else .095)
+	aimed+=heat*.145+movement(self)*(if precision then .035 else .07)
 	return lerp(hip, aimed, self.ads_k) * self.player.perks:less("accuracy", Perks.STEP.accuracy)
 end
 
