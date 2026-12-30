@@ -3,7 +3,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local client = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("SkullDM")
+local Meta=require(client:WaitForChild("Meta"))
 local Gadgets=require(client:WaitForChild("GadgetRules"))
+local Impulse=require(client:WaitForChild("Impulse"))
 local Arena=require(client:WaitForChild("Arena"))
 local Mathx = require(client:WaitForChild("Mathx"))
 local Rules = require(client:WaitForChild("Rules"))
@@ -279,7 +281,7 @@ function Match:spawn(actor)
 	actor.debtSource=nil
 	actor.reloading=nil
 	actor.rounds={}
-	actor.orb=nil actor.blinkAt=nil
+	actor.orb=nil actor.blinkAt=nil actor.impulse=nil
 	actor.poisonUntil, actor.dartAt = nil, nil
  actor.deployed, actor.alive = true, true
 	actor.pos, actor.yaw, actor.model_yaw, actor.pitch, actor.flags = spot, yaw, yaw, 0, 0
@@ -802,7 +804,7 @@ local function index(value, limit: number): number
 	return math.clamp(floor(value), 1, limit)
 end
 
-local REQUIRED_GADGET={rope="grapple",flash="flash",stim="stim",blink="blink",dart="dart"}
+local REQUIRED_GADGET={impulse="impulse",rope="grapple",flash="flash",stim="stim",blink="blink",dart="dart"}
 function Match:message(player, what, ...)
 	local actor = self.actors[player.UserId]
 	if not actor then
@@ -811,7 +813,7 @@ function Match:message(player, what, ...)
 	local required=REQUIRED_GADGET[what]
 	if required and actor.gadget and actor.gadget~=required then return end
 	if actor.profile and not actor.profile.loaded and what~="hello" and what~="admin" then return end
-	if (actor.poisonUntil or 0) > self.time and (what == "blink" or what == "dart" or what == "flash" or what == "stim" or what == "rope") then return end
+	if (actor.poisonUntil or 0) > self.time and (what == "impulse" or what == "blink" or what == "dart" or what == "flash" or what == "stim" or what == "rope") then return end
 	if what=="preset" then
 		local mode,i,gadget,talent=...
 		local p=actor.profile
@@ -821,10 +823,11 @@ function Match:message(player, what, ...)
 		if mode=="save" and type(gadget)=="string" and #gadget<24 then
 			local mods={}
 			for _,id in p.loadout do mods[id]=table.clone(p.mods[id] or {}) end
-			gadget,talent=Gadgets.normalize(gadget,talent)
+			gadget,talent=Gadgets.normalize(gadget,talent,Meta.level(p.xp))
 			p.presets[key]={gear=table.clone(p.loadout),mods=mods,gadget=gadget,talent=talent}
 		elseif mode=="load" and p.presets[key] then
 			local entry=p.presets[key]
+			if Gadgets.required(entry.talent)>Meta.level(p.xp) then return end
 			for _,id in entry.gear do if not p.owned[id] then return end end
 			p.loadout=table.clone(entry.gear)
 			for _,id in p.loadout do
@@ -963,6 +966,15 @@ function Match:message(player, what, ...)
    f.votes[player.UserId]=index f.count[index]+=1
    self.send.all("ballot",f.count,math.max(f.left,0))
   end
+ elseif what=="impulse" then
+		local aim=...
+		if self.finale or not actor.deployed or not actor.alive or actor.gadget~="impulse"
+			or actor.impulse or not vector(aim) or aim.Magnitude<.01 then return end
+		actor.cooldowns=actor.cooldowns or {}
+		if not freeUtility(actor) and self.time<(actor.cooldowns.impulse or 0) then return end
+		actor.cooldowns.impulse=self.time+Impulse.cooldown
+		actor.impulse=Impulse.launch(self.world,actor.pos,aim.Unit)
+		self.send.all("impulse",actor.impulse.pos,actor.impulse.vel,actor.id)
  elseif what=="blink" then
   local aim=...
   if not self.finale and actor.deployed and actor.alive and vector(aim) and aim.Magnitude>.01 and not actor.orb and (freeUtility(actor) or self.time>=(actor.blinkAt or 0)) then
@@ -976,7 +988,7 @@ function Match:message(player, what, ...)
 		local skin, gun_skin, wear,volt,gadget,talent = ...
 		if what=="deploy" and not actor.deployed then
 			if not actor.profile.loaded then return end
-			actor.gadget,actor.talent=Gadgets.normalize(gadget,talent)
+			actor.gadget,actor.talent=Gadgets.normalize(gadget,talent,Meta.level(actor.profile.xp))
 		end
   if what=="deploy" then actor.volt=volt==true end
 		skin = index(skin, #Skins.CHARACTERS)
@@ -1033,6 +1045,7 @@ function Match:message(player, what, ...)
 		local profile = actor.profile
 		if profile.loaded then
 			profile.settings = Config.clean(data)
+			if Gadgets.required(profile.settings.talent)>Meta.level(profile.xp) then profile.settings.talent="none" end
 			profile.dirty = true
 		end
 	elseif what == "mod_equip" then
@@ -1341,9 +1354,31 @@ function Match:snapshot()
 	end
 end
 
+function Match:stepImpulse(owner,dt)
+	local g=owner.impulse
+	g.rest+=dt
+	while g.rest>=Impulse.step do
+		g.rest-=Impulse.step
+		if not Impulse.advance(self.world,g) then continue end
+		owner.impulse=nil
+		for _,target in self.actors do
+			if not target.deployed or not target.alive then continue end
+			local force=Impulse.push(self.world,g.pos,target.pos)
+			if not force then continue end
+			if target.kind=="player" then
+				self.send.to(target.player,"impulsePush",force)
+			elseif target.kind=="bot" then
+				target.launchBody={pos=target.pos,vel=force,on_floor=false,radius=.4,height=1.9,start=target.pos,time=0}
+			end
+		end
+		break
+	end
+end
+
 function Match:worldStep(dt)
  if self.finale then return end
  for _,a in self.actors do
+  if a.impulse then self:stepImpulse(a,dt) end
   local g=a.orb
   if not g then continue end
   if not a.alive or not a.deployed then a.orb=nil continue end

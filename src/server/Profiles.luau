@@ -242,6 +242,7 @@ local function merge(profile, data)
 	end
 	if type(data.settings) == "table" then
 		profile.settings = Config.clean(data.settings)
+		if Gadgets.required(profile.settings.talent)>Meta.level(profile.xp) then profile.settings.talent="none" end
 	end
 	local function marks(list): { [string]: boolean }
 		local out = {}

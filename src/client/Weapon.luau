@@ -806,7 +806,7 @@ function Weapon:step(delta: number)
 		self.aim_info = nil
 		return
 	end
-	local grapple = not player.dead and (utility:holding() or (utility:targeting() and not utility:blinkReady()))
+	local grapple = not player.dead and (utility:holding() or (utility:targeting() and not utility:throwReady()))
 	if self.launcher.visible and not grapple then self.wall_hand.visible = false end
 	self.launcher.visible, self.hookHand.visible = grapple, grapple
 	if not player.dead then
@@ -1166,7 +1166,9 @@ function Weapon:render_camera(pivot: CFrame, alpha: number): (CFrame, number)
 	else
 		view,fov = self:camera_cframe(pivot),self.cam_fov
 	end
-	-- Rotate around the optical axis only. Traces and the reticle keep their center.
+	-- Keep shake centered on the sight line. Neither effect feeds aim or sensitivity.
+	local pulse=lerp(self.recoilState.lastPulse,self.recoilState.pulse,alpha)
+	fov+=pulse*Config.values.shake
 	local roll = self.recoilState:visualRoll(alpha,Config.values.shake)
 	if roll~=0 then view *= Mathx.rotZ(roll) end
 	return view,fov
@@ -1524,8 +1526,8 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		position = position:Lerp(target, self.ads_k)
 		angles *= 1 - self.ads_k
 		position += V(
-			randf_range(-0.025, 0.025) * feel.jitter * self.gun_kick + sin(model.phase) * 0.018 * sway,
-			randf_range(-0.025, 0.025) * feel.jitter * self.gun_kick + sin(model.phase * 2) * 0.02 * sway,
+			self.recoilState.roll * .047 * feel.jitter + sin(model.phase) * 0.018 * sway,
+			self.recoilState.pulse * .036 * feel.jitter + sin(model.phase * 2) * 0.02 * sway,
 			feel.back * 0.6 * self.gun_kick + 0.1 * self.sg_kick)
 		-- пистолет подбрасывает вместе с руками, а не заламывает в кисти
 		local up = feel.up
@@ -1537,7 +1539,7 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		if pistol then
 			angles += V(up * self.gun_kick + 0.6 * self.sg_kick, 0, 0)
 		end
-		angles += V(0, 0, randf_range(-0.15, 0.15) * feel.jitter * self.gun_kick)
+		angles += V(0, 0, self.recoilState.roll * .23 * feel.jitter)
 		-- пока передёргиваешь затвор, винтовка чуть заваливается набок
 		if (item.kind == "sniper" or item.kind == "awp") and self.pump_time < 0.95 then
 			local tip = smoothstep(0.16, 0.3, self.pump_time) * (1 - smoothstep(0.76, 0.94, self.pump_time))
@@ -1683,6 +1685,7 @@ end
 
 -- Луч лазера упирается в то, на что смотрит ствол
 function Weapon:pose_hook(cf)
+	if self.launcher.cup then self.launcher.cup.visible=not self.player.utility:holding() end
 	local model = self.player.model
 	local left = cf * CFrame.new(-.135,.045,-.18)
 	self.launcher.cf, self.hookHand.cf = cf, cf
@@ -1720,7 +1723,7 @@ function Weapon:pose_arms()
 	model.rope_hand = nil
 	if akimbo then
 		-- занятая рука отпускает свой ствол
-		local busy = utility.dartTime ~= nil or utility:blinkReady() or (utility.thrown or 0)>0 or utility.inject ~= nil or (not on_wall and utility:holding() and self.reload_left <= 0)
+		local busy = utility.dartTime ~= nil or utility:throwReady() or (utility.thrown or 0)>0 or utility.inject ~= nil or (not on_wall and utility:holding() and self.reload_left <= 0)
 		local leaning = on_wall and wall.blend >= 0.5
 		parts.guns[2].visible = not busy and not (leaning and wall.side < 0)
 		parts.guns[1].visible = not (leaning and wall.side > 0)
@@ -1732,7 +1735,7 @@ function Weapon:pose_arms()
 		return
 	end
 	model.blinkHand=nil
- if utility:blinkReady() or (utility.thrown or 0)>0 then
+ if utility:throwReady() or (utility.thrown or 0)>0 then
   local t=math.clamp((utility.thrown or 0)/.24,0,1)
   local hand=if Input.aim() then V(-.28,.49,-.36) else V(-.29,.29,-.39)
   if t>0 then hand=V(-.32,.19+.29*t,-.26-.28*t) end
@@ -2154,7 +2157,10 @@ function Weapon:hip_angle(): number
 	if not spec or spec.hip <= 0 then return 0 end
 	local bloom = if spec.auto then 1 + clamp((self.shots - 3) * .03, 0, .22) else 1
 	local hip = spec.hip * spec.hip_spread * bloom * (.32 + .09 * movement(self))
-	local aimed = spec.ads_spread or (if spec.auto then .075 else .025)
+	local sustained=spec.auto or spec.trigger=="burst"
+	local heat=if sustained then smoothstep(1,9,self.shots) else 0
+	local aimed=spec.ads_spread or (if spec.zoom then .025 elseif sustained then .135 else .07)
+	aimed+=heat*.105+movement(self)*(if spec.zoom then .025 else .055)
 	return lerp(hip, aimed, self.ads_k) * self.player.perks:less("accuracy", Perks.STEP.accuracy)
 end
 

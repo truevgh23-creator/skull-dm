@@ -1,3 +1,4 @@
+local Impulse=require(script.Parent.Impulse)
 local Arena=require(script.Parent.Arena)
 local Dart = require(script.Parent.Dart)
 local Fx=require(script.Parent.Fx)
@@ -114,6 +115,14 @@ function Online.new(ctx)
 					ctx.weapon:hit(info.target,Dart.damage,false,point,false)
 				end
 			end)
+		end
+	end
+	ctx.player.utility.onImpulse=function(look)
+		if self.deployed then
+			event:FireServer("impulse",look)
+		elseif ctx.player.rangeHud then
+			local g=Impulse.launch(ctx.player.world,ctx.player.body.pos,look)
+			ctx.player.utility.flightOrb=ctx.flash:throwImpulse(g.pos,g.vel,ctx.player)
 		end
 	end
 	ctx.player.utility.onBlink=function(look)
@@ -410,6 +419,15 @@ function Online:on_orb(origin,velocity,id)
 	local orb = self.ctx.flash:throw(origin,velocity,true)
 	if id == self.me then self.ctx.player.utility.flightOrb = orb end
 end
+function Online:on_impulse(origin,velocity,id)
+	local g=self.ctx.flash:throwImpulse(origin,velocity)
+	if id==self.me then self.ctx.player.utility.flightOrb=g end
+end
+
+function Online:on_impulsePush(force)
+	if self.deployed then Impulse.apply(self.ctx.player,force) end
+end
+
 function Online:on_blinkRefund()
 	local utility = self.ctx.player.utility
 	utility.flightOrb = nil

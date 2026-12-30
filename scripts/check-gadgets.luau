@@ -53,6 +53,10 @@ m:message(user,"preset","load",1)
 assert(actor.profile.settings.utility=="stim" and actor.profile.settings.talent=="ninja")
 profiles:save(1,actor.profile,true)
 assert(read().xp==518 and read().skulls==173)
+m.time+=.5
+m:message(user,"preset","save",2,"impulse","chain")
+assert(actor.profile.presets["2"].talent=="none")
+actor.profile.xp=50000
 for i,slot in {2,3} do
 	m.time+=.5
 	actor.profile.loadout[1],actor.profile.loadout[2]=actor.profile.loadout[2],actor.profile.loadout[1]
@@ -167,3 +171,58 @@ for _,target in range.targets do
 	assert(not world:raycast(spawn,target.pos),"obstructed dummy")
 end
 print("12 unobstructed target lanes passed")
+
+do
+	for _,id in rules.perkOrder do
+		local level=rules.required(id)
+		assert(select(2,rules.normalize("impulse",id,level-1))=="none")
+		assert(select(2,rules.normalize("impulse",id,level))==id)
+	end
+	local Impulse=load("Impulse")
+	local world=World.new()
+	world:add(r.CFrame.new(0,-.5,0),V.new(40,1,40))
+	local center=V.new(0,1,0)
+	local aim=V.new(0,-1,.46).Unit
+	local arc=Impulse.launch(world,center,aim)
+	local path=Impulse.path(world,arc)
+	assert(arc.ticks==0 and path[#path].last)
+	repeat until Impulse.advance(world,arc)
+	assert((path[#path].pos-arc.pos).Magnitude<1e-5)
+	local force=Impulse.push(world,arc.pos,center)
+	assert(force.Y>10 and force.Z<0)
+	assert(not Impulse.push(world,arc.pos,V.new(8,1,0)))
+	world:add(r.CFrame.new(2,1,0),V.new(.2,3,6))
+	assert(not Impulse.push(world,arc.pos,V.new(3,1,0)))
+	local owner={id=1,kind="player",player=user,alive=true,deployed=true,pos=center,gadget="impulse"}
+	local bot={kind="bot",alive=true,deployed=true,pos=V.new(-2,1,0)}
+	local other={kind="player",player={UserId=3},alive=true,deployed=true,pos=V.new(1,1,0)}
+	local pushes={}
+	local match=setmetatable({world=world,time=1,darts={},actors={owner,bot,other},send={
+		all=noop,to=function(p,event,f)
+			assert(event=="impulsePush" and f.Y>0)
+			pushes[p.UserId]=f
+		end}},Match)
+	match:message(user,"impulse",aim)
+	assert(owner.impulse)
+	match:worldStep(.3)
+	assert(not owner.impulse and bot.launchBody and pushes[1] and pushes[3])
+	match:message(user,"impulse",aim)
+	assert(not owner.impulse)
+	print("Perk gates, grenade arc, cover, self, enemy, bot and cooldown passed")
+end
+
+do
+	local Utility=load("Utility")
+	local body={pos=V.zero,vel=V.new(4,0,0),real=V.zero,on_floor=true}
+	local p={body=body,run_speed=function() return 7 end,jump_audio={play=noop}}
+	local u=setmetatable({state="fly",flight=.04,time=0,player=p,anchor=V.new(0,4,-21),hit_audio={play=noop}},Utility)
+	for _=1,22 do
+		u:drive(1/60,V.new(1,0,0))
+		body.real=body.vel
+		body.pos+=body.vel/60
+	end
+	assert(u:pulling() and body.vel.X>0 and body.vel.Z< -15 and not body.on_floor)
+	u:release(true)
+	assert(body.vel.Y>=9 and p.air_speed>15 and p.jumps_used==1 and not u:holding())
+	print("Grapple travel, steering and launch momentum passed")
+end

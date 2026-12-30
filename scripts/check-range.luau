@@ -132,7 +132,7 @@ local function empty() return {} end
 local menu={w=1152,h=648,gear_icon=noop,rebuild=noop,resume=noop}
 local profile={loaded=true,mods={},owned={rifle=true,shotgun=true,launcher=true},loadout=arsenal.DEFAULT_LOADOUT,presets={}}
 local sent
-menu.ctx={online={profile=profile,saveOptions=noop,preset=function(_,mode,i) sent=mode..i end},
+menu.ctx={online={profile=profile,me=1,levels={[1]=30},saveOptions=noop,preset=function(_,mode,i) sent=mode..i end},
 	weapon={item={kind="rifle"}},player={utility={reset=noop}},hud={set_visible=noop}}
 require("@lune/luau").load(source:sub(start,stop-1),{environment={
 	Menu=menu,Utility=Utility,Gadgets=load("GadgetRules"),frame=empty,ColorSequence=r.ColorSequence,paper=white,ink=white,Arsenal=arsenal,Mods=load("Mods"),Config=config,Theme={},Enum=r.Enum,UDim2=r.UDim2,
@@ -160,6 +160,14 @@ callbacks[""][table.find(rules.perkOrder,"perfect")]()
 assert(rules.perk(config)=="perfect" and config.values.talent=="none" and Utility.equipped()=="adrenaline")
 config.rangeTalent,config.rangeGadget=nil,nil
 menu.mountBack=noop
+menu.ctx.online.levels[1]=1
+menu.pickPerk="chain"
+table.clear(callbacks)
+menu:buildEquipment({},true)
+assert(not callbacks["EQUIP PERK"])
+callbacks["UNLOCK AT LEVEL 20"][1]()
+assert(config.values.talent=="none")
+menu.ctx.online.levels[1]=30
 for _,id in rules.perkOrder do
 	table.clear(callbacks)
 	menu.pickPerk=id

@@ -128,7 +128,7 @@ local progress=setmetatable({match={
 }},load("Progress"))
 progress:xp({profile=xpProfile,id=1,player={}},meta.need(1)+meta.need(2)+meta.need(3),"TEST")
 assert(updates==1 and xpProfile.owned.ak and xpProfile.owned.smg and not xpProfile.owned.awp)
-assert(table.find(gained,"gun:ak") and table.find(gained,"gun:smg"))
+assert(table.find(gained,"gun:ak") and table.find(gained,"gun:smg") and table.find(gained,"perk:runner"))
 assert(xpProfile.skulls==2500+3*meta.LEVEL_SKULLS)
 print("All level gates and automatic multi-level grants passed")
 assert(not next(ordinary.weaponXP) and not next(ordinary.mods_owned))

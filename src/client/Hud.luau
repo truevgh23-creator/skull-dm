@@ -228,8 +228,8 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 	local player = weapon.player
 	local c = self.cross
 	if player.utility:holding() then return end
-	if player.utility:blinkReady() or (player.utility:trackingOrb() and Input.aim()) then
-		local cyan = Utility.LIST.blink.color
+	if player.utility:throwReady() or (player.utility:trackingOrb() and Input.aim()) then
+		local cyan = Utility.info().color
 		if Input.aim() then
 			local path = player.utility:previewPath()
 			local px, py
@@ -244,7 +244,7 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 				end
 				px,py=x,y
 			end
-			local hand = if player.utility:blinkReady() then player.utility.previewHand else nil
+			local hand = if player.utility:throwReady() then player.utility.previewHand else nil
 			for i,p in path do
 				local pt=p.pos
 				if hand and not p.bounce and not p.last then
@@ -258,13 +258,13 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 			if endPoint.ground then
 				-- Project a world-space ring on the floor plane into the HUD, including behind cover.
 				local up=endPoint.up
-				local side=up:Cross(Vector3.new(0,0,1)).Unit
+				local side=up:Cross(if math.abs(up.Z)>.98 then Vector3.xAxis else Vector3.zAxis).Unit
 				local forward=up:Cross(side)
 				local center=endPoint.ground+up*.012
 				px=nil
 				for i=0,36 do
 					local angle=TAU*i/36
-					line(center+(side*math.cos(angle)+forward*math.sin(angle))*.59,.98,2.5)
+					line(center+(side*math.cos(angle)+forward*math.sin(angle))*(endPoint.radius or .59),.98,2.5)
 				end
 			end
 		else
@@ -278,8 +278,12 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 			local x, y, front = project(g, camera, anchor)
 			if front then
 				g:circle(x, y, 5, Theme.Navy, 0.75)
-				g:circle(x, y, 3.5, Theme.Highlight)
+				g:circle(x, y, 3.5, Utility.LIST.grapple.color)
 			end
+		else
+			local x,y=g.w*.5,g.h*.5
+			g:line(x-3,y-3,x+3,y+3,Theme.Critical,.85,2)
+			g:line(x+3,y-3,x-3,y+3,Theme.Critical,.85,2)
 		end
 		return
 	end
@@ -770,7 +774,7 @@ function Hud:utility(g)
 		local word = if utility.cooldown > 0 then "NOT READY" else "NOTHING TO HOOK"
 		centered(g, word, self.feedbackY, 14, C(1.0, 0.45, 0.38), min(utility.deny * 3, 1))
 	elseif utility.state == "target" and not touch then
-		g:text(x - 10, y + 26, if utility:blinkReady() then "RMB  Aim    LMB  Throw" else "LMB  Launch", 14, WHITE, 1, "right", 186, 2)
+		g:text(x - 10, y + 26, if utility:throwReady() then "RMB  Aim    LMB  Throw" else "LMB  Launch", 14, WHITE, 1, "right", 186, 2)
 	end
 end
 
@@ -1071,8 +1075,9 @@ function Hud:levelup(level: number, skulls: number, given)
 	local names = {}
 	for _, key in given or {} do
 		local gun = Arsenal.GUNS[string.match(key, "^gun:(%w+)$")]
-		if gun then
-			table.insert(names, gun.title)
+		local perk=Gadgets.perks[string.match(key,"^perk:(%w+)$")]
+		if gun or perk then
+			table.insert(names, (gun or perk).title)
 			continue
 		end
 		local letter, index = string.match(key, "^([cg])(%d+)$")

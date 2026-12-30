@@ -8,6 +8,7 @@ local Rules = require(script.Parent.Rules)
 local Theme = require(script.Parent.Theme)
 local Meta = require(script.Parent.Meta)
 local Skins = require(script.Parent.Skins)
+local Gadgets = require(script.Parent.GadgetRules)
 local Arsenal = require(script.Parent.Arsenal)
 
 local C = Color3.new
@@ -107,7 +108,8 @@ return function(Menu, kit)
 		local names={}
 		for _,key in given or {} do
 			local gun=Arsenal.GUNS[string.match(key,"^gun:(%w+)$")]
-			if gun then table.insert(names,gun.title) end
+			local perk=Gadgets.perks[string.match(key,"^perk:(%w+)$")]
+			if gun or perk then table.insert(names,(gun or perk).title) end
 		end
 		local reward=if #names>0 then "   /   "..table.concat(names,", ") else ""
 		self:toast(`LEVEL {level}!  +{skulls} skulls{reward}`)

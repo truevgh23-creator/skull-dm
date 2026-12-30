@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local client = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("SkullDM")
+local Gadgets = require(client:WaitForChild("GadgetRules"))
 local Profiles = require(script.Parent.Profiles)
 local Arsenal = require(client:WaitForChild("Arsenal"))
 local Meta = require(client:WaitForChild("Meta"))
@@ -170,6 +171,10 @@ function Progress:xp(actor, amount: number, label: string)
 		local skulls = (after - before) * Meta.LEVEL_SKULLS
 		profile.skulls += skulls
 		local given = self:grant(actor)
+		for _,id in Gadgets.perkOrder do
+			local required=Gadgets.required(id)
+			if before<required and after>=required then table.insert(given,"perk:"..id) end
+		end
 		actor.level = after
 		self:send(actor, "levelup", after, skulls, given)
 		self.match.send.all("level", actor.id, after)

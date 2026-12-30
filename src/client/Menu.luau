@@ -2010,7 +2010,12 @@ local function description(panel,text,y,height,size,color)
 	line.TextYAlignment=Enum.TextYAlignment.Top
 end
 
+local function accountLevel(online)
+	return online.levels[online.me] or MetaRef.level(online.meta and online.meta.xp or 0)
+end
+
 function Menu:buildEquipment(host,perks)
+	local level=accountLevel(self.ctx.online)
 	local order=if perks then Gadgets.perkOrder else Utility.ORDER
 	local options=if perks then Gadgets.perks else Utility.LIST
 	local equipped=if perks then Gadgets.perk(Config) else Utility.equipped()
@@ -2023,7 +2028,7 @@ function Menu:buildEquipment(host,perks)
 	local left=width-448
 	local grid=slab(host,x,76,left,556,ink,.035,10)
 	words(grid,if perks then "PERKS" else "GADGETS",24,15,232,42,30,paper,display)
-	words(grid,if perks then "01   /   PASSIVE SLOT" else "01   /   ACTIVE SLOT",left-292,18,268,34,15,accent,mono,"right")
+	words(grid,if perks then "PLAYER LEVEL   "..level else "01   /   ACTIVE SLOT",left-292,18,268,34,15,accent,mono,"right")
 	local pair=Utility.info().title.."    +    "..perkTitle(Config.values.talent)
 	words(grid,"EQUIPPED    /    "..string.upper(pair),25,58,left-50,26,15,fog,mono)
 	local cell=(left-58)/2
@@ -2032,8 +2037,9 @@ function Menu:buildEquipment(host,perks)
 		local selected=pick==id
 		local using=equipped==id
 		local w=if i==#order and i%2==1 then left-48 else cell
-		local gap=if perks then 10 else 22
-		local height=if perks then 100 else 122
+		local locked=perks and level<item.unlockLevel
+		local gap=10
+		local height=100
 		local pad=(height-100)/2
 		local tile=action(self,grid,24+(i-1)%2*(cell+10),100+math.floor((i-1)/2)*(height+gap),w,height,"",function()
 			self[key]=id
@@ -2041,9 +2047,13 @@ function Menu:buildEquipment(host,perks)
 		end,if selected then "paper" else "tile")
 		local color=if selected then ink else paper
 		local tint=if selected then ink else item.color
-		if perks then badge(tile,id,14,17,66,item.color)
+		if perks then badge(tile,id,14,17,66,if locked then fog else item.color)
+			if locked then
+				local slash=slab(tile,10,48,74,4,Theme.Hot,0,2)
+				slash.Rotation=-38
+			end
 		else self:gear_icon(tile,id,nil,8,16+pad,79,68) end
-		words(tile,if perks then item.tag else item.cooldown.."s  /  ACTIVE",94,12+pad,w-102,19,13,tint,mono)
+		words(tile,if locked then "LV "..item.unlockLevel.."  /  LOCKED" elseif perks then item.tag else item.cooldown.."s  /  ACTIVE",94,12+pad,w-102,19,13,tint,mono)
 		words(tile,string.upper(item.title),94,32+pad,w-103,34,21,color,display)
 		local stat=if perks then item.stat.."  "..item.detail else item.tag
 		words(tile,if using then "EQUIPPED" else stat,94,66+pad,w-102,23,14,if using then tint elseif selected then ink else fog,Theme.Bold)
@@ -2061,8 +2071,10 @@ function Menu:buildEquipment(host,perks)
 	words(panel,if perks then info.stat.."   "..string.upper(info.detail) else info.cooldown.."s   COOLDOWN",26,256,382,32,19,info.color,Theme.Bold)
 	description(panel,info.about,304,83,18,paper)
 	description(panel,info.how,393,78,16,fog)
-	local caption=if active then (if perks then "REMOVE PERK" else "EQUIPPED") elseif perks then "EQUIP PERK" else "EQUIP GADGET"
+	local locked=perks and level<info.unlockLevel
+	local caption=if locked then "UNLOCK AT LEVEL "..info.unlockLevel elseif active then (if perks then "REMOVE PERK" else "EQUIPPED") elseif perks then "EQUIP PERK" else "EQUIP GADGET"
 	action(self,panel,22,479,390,55,caption,function()
+		if locked then return end
 		if perks then
 			Config.values.talent=if active then "none" else pick
 			self.ctx.online:saveOptions()
@@ -2070,7 +2082,7 @@ function Menu:buildEquipment(host,perks)
 		elseif not active then
 			self:equip_utility(pick)
 		end
-	end,if active then "tile" else "hot",19)
+	end,if active or locked then "tile" else "hot",19)
 end
 
 function Menu:equipmentPage(host,profile)
@@ -2101,10 +2113,12 @@ function Menu:equipmentPage(host,profile)
 				local note=if locked then "Unlock at level "..level elseif count==0 then "Stock" else count.." mods"
 				words(tile,note,124,y+33,w-132,22,14,if locked then accent else fog,Theme.Body)
 			end
+			local perkLevel=Gadgets.required(entry.talent)
+			if perkLevel>accountLevel(self.ctx.online) then requiredLevel=math.max(requiredLevel,perkLevel) end
 			local spec=Utility.LIST[entry.gadget]
 			if spec then self:gear_icon(tile,entry.gadget,nil,20,274,76,51) end
 			words(tile,if spec then spec.title else "Gadget",124,274,w-132,24,16,paper,Theme.Bold)
-			words(tile,perkTitle(entry.talent),124,299,w-132,24,15,accent,Theme.Body)
+			words(tile,perkTitle(entry.talent)..(if perkLevel>accountLevel(self.ctx.online) then "  /  LV "..perkLevel else ""),124,299,w-132,24,15,accent,Theme.Body)
 		else
 			words(tile,"EMPTY SLOT",12,126,w-24,38,22,fog,display,"center")
 			local text=words(tile,"Save your current weapons, attachments, gadget and perk here.",28,170,w-56,92,16,fog,Theme.Body,"center")

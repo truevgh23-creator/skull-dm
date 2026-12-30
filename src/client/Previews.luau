@@ -200,6 +200,18 @@ local function gadget(kind: string)
 	elseif kind == "stim" then
 		Guns.syringe(root).node.visible = true
 		root.cf = CFrame.Angles(0, 0, rad(18))
+	elseif kind=="impulse" then
+		local glow=C(.42,.69,1)
+		for i=0,3 do
+			local tilt=CFrame.Angles(0,0,math.pi*i/4)
+			Node.box(root,V(.095,.215,.146),Vector3.zero,dark).cf=tilt
+			Node.box(root,V(.04,.253,.055),Vector3.zero,steel).cf=tilt
+			Node.box(root,V(.023,.265,.032),Vector3.zero,glow).cf=tilt
+		end
+		Node.box(root,V(.216,.04,.166),Vector3.zero,glow)
+		Node.box(root,V(.09,.09,.19),Vector3.zero,steel)
+		Node.box(root,V(.055,.055,.194),Vector3.zero,glow)
+		root.cf=CFrame.Angles(rad(13),rad(24),rad(-20))
 	elseif kind=="blink" then
  Node.box(root,V(.135,.19,.135),Vector3.zero,dark)
  for _,y in {-.08,0,.08} do Node.box(root,V(.15,.021,.15),V(0,y,0),C(.2,.94,1)) end
@@ -218,16 +230,8 @@ local function gadget(kind: string)
 		Node.box(root, V(0.02, 0.17, 0.05), V(-0.098, 0.08, 0), steel)
 		root.cf = CFrame.Angles(0, rad(20), rad(-22))
 	else
-		local cyan = C(0.25, 0.86, 1)
-		Node.box(root, V(0.36, 0.038, 0.04), Vector3.zero, steel)
-		Node.box(root, V(0.13, 0.085, 0.08), V(-0.1, 0, 0), dark)
-		for _, sign in { -1, 1 } do
-			Node.box(root, V(0.024, 0.09, 0.09), V(-0.1 + sign * 0.038, 0, 0), cyan)
-			local claw = Node.box(root, V(0.19, 0.035, 0.05), V(0.115, sign * 0.06, 0), steel)
-			claw.cf *= CFrame.Angles(0, 0, rad(-42 * sign))
-			local tip = Node.box(root, V(0.09, 0.032, 0.05), V(0.01, sign * 0.102, 0), cyan)
-			tip.cf *= CFrame.Angles(0, 0, rad(30 * sign))
-		end
+		Guns.hookLauncher(root).visible=true
+		root.cf=CFrame.Angles(0,rad(-70),rad(-12))
 	end
 	return root
 end
@@ -241,7 +245,7 @@ local v=viewport(parts,1,{-14,.12})
  return v
 end
 function Previews.icon(kind: string, mods, aspect: number, silhouette: boolean?)
-	local gun = not require(script.Parent.GadgetRules).extra[kind] and kind ~= "dart" and kind ~= "blink" and kind ~= "grapple" and kind ~= "flash" and kind ~= "stim" and kind ~= "potion"
+	local gun = not require(script.Parent.GadgetRules).extra[kind] and kind ~= "dart" and kind ~= "impulse" and kind ~= "blink" and kind ~= "grapple" and kind ~= "flash" and kind ~= "stim" and kind ~= "potion"
 	local root = if gun then Armory.model(kind, mods or {}, if silhouette then 1 else nil) else gadget(kind)
 	local list = collect(root, function(node) return node.role ~= "hand", true end)
 	local white = C(1, 1, 1)
