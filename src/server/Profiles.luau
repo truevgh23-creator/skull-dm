@@ -136,9 +136,10 @@ local function merge(profile, data)
 		profile.weaponXP[gun] = math.clamp(math.floor(xp or 0),0,Mods.threshold(#Mods.track(gun)))
 	end
 	for _, key in (if type(data.mods_owned) == "table" then data.mods_owned else {}) do
-		local gun, mod = string.match(tostring(key), "^(%a+):(%a+)$")
-		if gun and Arsenal.valid(gun) and Mods.fits(gun, mod) then
-			profile.mods_owned[key] = true
+		local gun, mod = string.match(tostring(key), "^(%w+):(%w+)$")
+		if gun and Arsenal.valid(gun) then
+			local replacement = Mods.replacements[gun] and Mods.replacements[gun][mod]
+			if Mods.fits(gun, replacement or mod) then profile.mods_owned[Mods.key(gun,replacement or mod)] = true end
 		end
 	end
 	local fullGrant = data.weaponXP == nil and workspace:GetAttribute("AllGuns")

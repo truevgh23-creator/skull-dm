@@ -41,7 +41,7 @@ Guns.AIMED = {
 
 -- пистолет: пока не стреляешь, бежишь с ним в правой как обычный человек - руки согнуты и
 -- качаются в противоход ногам, ствол вперёд-вниз. Стреляешь или целишься - обе руки вперёд
-Guns.PISTOL = { revolver = true }
+Guns.PISTOL = { revolver = true, fiveseven = true }
 Guns.PISTOL_PIVOT = V(0.02, 0.43, 0.02) -- вокруг плеч руки ходят вверх и вниз за взглядом
 Guns.PISTOL_RELOAD = V(0.1, 0.44, -0.4)
 
@@ -203,7 +203,12 @@ local function corners(node, cf: CFrame, out)
 	end
 end
 
-function Guns.keep_out(parts, model, shoulder: number?)
+function Guns.keep_out(parts, model, shoulder: number?, reload: number?)
+	-- During reload the off-hand carries parts through the belt. Those parts
+	-- must never push the receiver away from the torso.
+	local weight = 1 - Mathx.smoothstep(0,.82,reload or 0)
+	if weight <= 0 then return end
+	local held = parts.node.cf
 	local points = {}
 	corners(parts.node, CFrame.identity, points)
 	local boxes = solids(model)
@@ -228,7 +233,7 @@ function Guns.keep_out(parts, model, shoulder: number?)
 				if math.abs(q.X) < half.X and math.abs(q.Y) < half.Y and math.abs(q.Z) < half.Z then
 					local out_front = q.Z + half.Z
 					local out_side = half.X - math.abs(q.X)
-					if out_front <= out_side then
+					if (shoulder and shoulder >= .75) or out_front <= out_side then
 						forward = math.max(forward, out_front)
 					else
 						local need = if q.X < 0 then -out_side else out_side
@@ -251,6 +256,7 @@ function Guns.keep_out(parts, model, shoulder: number?)
 		end
 		parts.node.cf += total
 	end
+	if weight < 1 then parts.node.cf = held:Lerp(parts.node.cf,weight) end
 end
 
 -- Задирает ствол вокруг затыльника: приклад стоит на месте, дуло прыгает вверх
@@ -286,14 +292,14 @@ local FLOURISH = {
 		{ 0.44, V(0.6, -0.1, -0.2), V(-0.02, 0.11, 0.02) }, { 0.61, V(0.4, 0, 0.1), V(0, 0.07, 0) },
 		{ 0.65, V(0.8, 0, 0.1), V(0, 0.14, 0.01) }, { 0.73, V(0.2, 0, -0.1), V(0, 0.04, 0) },
 		{ 0.80, V(0.2, 0.25, -0.55), V(0.02, 0.03, 0.04) }, { 0.86, V(0.2, 0.25, -0.55), V(0.02, 0.03, 0.05) },
-		{ 0.89, V(-0.18, -0.05, 0.25), V(0, -0.01, -0.07) }, { 0.95, V(0.07, 0, -0.06), Z }, { 1, Z, Z },
+		{ 0.916, V(-0.12, -0.05, 0.16), V(0, -0.01, -0.04) }, { 0.95, V(0.07, 0, -0.06), Z }, { 1, Z, Z },
 	},
 	smg = {
 		{ 0, Z, Z }, { 0.06, Z, Z }, { 0.16, V(0.2, 0.2, -0.5), V(0, 0.02, 0.02) },
 		{ 0.24, V(0.75, 0.1, 0.2), V(0, 0.09, 0.04) }, { 0.30, V(0.95, 0.1, 0.4), V(0, 0.11, 0.05) },
 		{ 0.42, V(0.45, -0.2, -0.4), V(0, 0.06, 0) }, { 0.60, V(0.4, -0.1, -0.2), V(0, 0.06, 0) },
 		{ 0.64, V(0.75, 0, -0.05), V(0, 0.12, 0) }, { 0.72, V(0.3, 0.05, 0.1), V(0, 0.05, 0) },
-		{ 0.78, V(0.25, 0.1, 0.5), V(0, 0.04, 0) }, { 0.81, V(-0.12, -0.1, -0.4), V(0, -0.01, -0.05) },
+		{ 0.78, V(0.25, 0.1, 0.5), V(0, 0.04, 0) }, { 0.835, V(-0.09, -0.1, -0.26), V(0, -0.01, -0.03) },
 		{ 0.90, V(0.08, 0, 0.08), Z }, { 1, Z, Z },
 	},
 	revolver = {
@@ -341,7 +347,7 @@ function Guns.flourish(kind: string, t: number): (Vector3, Vector3, number)
 	local list = FLOURISH[kind]
 	local twirl = 0
 	if kind == "revolver" then
-		local k = Mathx.smoothstep(0.21, 0.41, t)
+		local k = Mathx.smoothstep(0.135, 0.40, t)
 		twirl = if k < 1 then -2 * math.pi * k else 0
 	end
 	if not list or t <= 0 then
@@ -351,14 +357,15 @@ function Guns.flourish(kind: string, t: number): (Vector3, Vector3, number)
 		if t <= list[i][1] then
 			local a, b = list[i - 1], list[i]
 			local k = Mathx.smoothstep(a[1], b[1], t)
-			return a[2]:Lerp(b[2], k), a[3]:Lerp(b[3], k), twirl
+			local scale = .44
+			return a[2]:Lerp(b[2], k)*scale, a[3]:Lerp(b[3], k)*scale, twirl
 		end
 	end
 	return Z, Z, twirl
 end
 
 -- Пистолет прокручивают на пальце: крутится ствол, а кисти остаются на месте
-local TWIRL_AT = V(0, -0.075, 0.04)
+local TWIRL_AT = V(0, -0.045, 0.031)
 -- выдвижной щит: раскрывается из середины, k 0..1
 function Guns.deploy(plate, k: number)
 	plate.visible = k > 0.03
@@ -577,8 +584,8 @@ end
 function Guns.shotgun(parent, skin: Color3)
 	local node = Node.new(parent)
 	local steel = C(0.16, 0.16, 0.18)
-	local wood = finishArt.walnut
-	local gold = finishArt.bronze
+	local polymer = finishArt.rubber
+	local gold = finishArt.iron
 	receiver(node, 0.115, 0.14, 0.3, 0, 0, C(0.29, 0.28, 0.27))
 	box(node, V(.12,.007,.127), V(0, -0.043, 0), gold, "accent")
 	local barrel = box(node, V(0.07, 0.07, 0.6), V(0, 0.04, -0.44), steel)
@@ -587,21 +594,28 @@ function Guns.shotgun(parent, skin: Color3)
 		box(node, V(0.079, 0.079, 0.05), V(0, 0.04, -0.72), gold, "accent"),
 		box(node, V(0.02, 0.035, 0.03), V(0, 0.095, -0.72), gold, "accent"),
 	}
-	local stock = box(node, V(0.085, 0.13, 0.24), V(0, -0.05, 0.25), wood, "wood")
-	stock.cf = stock.cf * Mathx.rotX(-0.18)
-	box(node, V(0.07, 0.11, 0.08), V(0, -0.09, 0.12), wood, "wood")
-	local pump = box(node,V(.105,.095,.19),Guns.PUMP_POS,wood,"wood")
-	for i=-2,2 do panel(pump,.109,.063,.009,-.004,i*.029,steel,.17) end
-	panel(pump,.111,.017,.182,-.046,0,steel)
+	-- SPAS-12: vented heat shield, skeleton butt and ribbed sliding fore-end.
+	local stock = Node.new(node)
+	panel(stock,.065,.102,.045,-.012,.154,steel)
+	panel(stock,.048,.024,.219,.022,.261,steel,.14)
+	panel(stock,.038,.018,.218,-.052,.26,steel,.35)
+	panel(stock,.081,.153,.022,-.057,.365,polymer)
+	panel(stock,.026,.017,.089,-.125,.332,steel,-.18)
+	for i=0,5 do pin(stock,.054,.031-i*.004,.193+i*.029,polymer) end
+	panel(node,.065,.144,.078,-.119,.133,polymer,-.31,"wood")
+	panel(node,.104,.063,.425,.048,-.36,finishArt.iron)
+	for row=0,1 do
+		for i=0,9 do panel(node,.108,.016,.023,.032+row*.03,-.546+i*.041,polymer) end
+	end
+	local pump = box(node,V(.117,.084,.216),Guns.PUMP_POS,polymer,"wood")
+	for i=-4,4 do panel(pump,.124,.076,.01,-.004,i*.022,steel,.13) end
+	panel(pump,.114,.017,.202,-.044,0,steel)
 	panel(node,.066,.092,.03,.004,-.574,steel)
 	panel(node,.059,.059,.029,-.035,-.61,finishArt.iron)
 	panel(node,.049,.01,.405,.078,-.375,finishArt.carbon)
 	panel(node,.025,.014,.108,-.106,.037,steel)
 	panel(node,.022,.052,.014,-.085,-.013,steel)
 	panel(node,.016,.039,.012,-.084,.044,gold,.3)
-	panel(stock,.09,.062,.157,.008,.017,finishArt.bronze)
-	panel(stock,.092,.144,.024,0,.119,steel)
-	panel(stock,.071,.021,.129,.061,.025,steel)
 	pin(node,.121,-.015,.104)
 	pin(node,.121,-.015,-.112)
 	local right = Guns.hand(node, Guns.RIGHT_HAND, skin, "trigger", 0.035, -0.066)
@@ -687,101 +701,88 @@ function Guns.smg(parent, skin: Color3)
 	return parts
 end
 
--- Desert Eagle: толстый затвор, треугольный ствол, большая рукоятка
--- Desert Eagle: массивный неподвижный ствол с треугольным верхом и планкой,
--- сзади отдельный затвор с насечками, курок, квадратная скоба и толстая рукоятка
--- Desert Eagle. Узнаётся по силуэту: длинный неподвижный ствол с треугольной крышей выступает
--- над короткой рамой, позади затвор с косой насечкой и курком, большая квадратная скоба.
--- Светлый верх и чёрный низ, чтобы всё это читалось и со спины, и издали
+-- Five-shot cylinder and removable loader share a local axis.
 function Guns.revolver(parent, skin: Color3)
+	local n = Node.new(parent)
+	local steel, rubber, silver = finishArt.iron, finishArt.rubber, finishArt.nickel
+	local brass = finishArt.bronze
+	panel(n,.072,.097,.104,.035,.092,steel)
+	panel(n,.078,.153,.079,-.097,.098,rubber,-.36,"wood")
+	for i=0,3 do panel(n,.081,.009,.074,-.068-i*.024,.087+i*.008,steel,-.36) end
+	pin(n,.084,-.116,.104,brass)
+	panel(n,.055,.015,.103,-.057,.015,silver)
+	panel(n,.03,.046,.016,-.038,-.029,steel)
+	panel(n,.018,.041,.014,-.029,.028,rubber,.37)
+	panel(n,.034,.062,.027,.077,.136,rubber,.47)
+	panel(n,.077,.018,.243,.099,.009,silver)
+	panel(n,.061,.022,.187,-.019,-.029,steel)
+	panel(n,.069,.101,.296,.049,-.244,silver)
+	panel(n,.072,.027,.245,.021,-.231,steel)
+	panel(n,.05,.016,.274,.104,-.245,steel)
+	panel(n,.076,.077,.053,.069,-.375,silver)
+	panel(n,.047,.047,.005,.069,-.403,rubber)
+	for j=1,3 do panel(n,.079,.023,.009,.078,-.354-.012*j,rubber,.23) end
+	panel(n,.015,.027,.021,.124,-.328,brass)
+	for _,s in {-1,1} do box(n,V(.013,.029,.023),V(.019*s,.121,.112),rubber) end
+	local center = V(0,.041,-.027)
+	local drum = group(n,center)
+	local loader = group(n,center)
+	loader.visible = false
+	for i=0,4 do
+		local spin = Mathx.rotZ(i*math.pi*.4)
+		local face = panel(drum,.114,.038,.132,0,0,silver)
+		face.cf *= spin
+		local flute = panel(drum,.024,.011,.086,0,0,steel)
+		flute.cf *= spin*CFrame.new(0,.055,-.008)
+		local p = spin*V(0,.033,0)
+		box(drum,V(.023,.023,.006),p+V(0,0,.066),brass,"shell")
+		box(loader,V(.022,.022,.067),p,brass,"shell")
+	end
+	panel(loader,.096,.096,.024,0,.045,rubber)
+	panel(loader,.04,.04,.035,0,.071,steel)
+	local right,left = V(.004,-.099,.103),V(-.048,-.095,.055)
+	return {node=n, cylinder=drum, cylinderAt=center, loader=loader, muzzle=V(0,.069,-.407),
+		left_rest=left, right_rest=right, left_hand=Guns.hand(n,left,skin,"cup"),
+		right_hand=Guns.hand(n,right,skin,"trigger",.036,-.049)}
+end
+
+function Guns.fiveseven(parent, skin: Color3)
 	local node = Node.new(parent)
-	local silver = C(0.66, 0.68, 0.73)
-	local light = C(.775,.79,.815)
-	local shade = C(0.42, 0.44, 0.5)
-	local frame = C(0.13, 0.13, 0.15)
-	local rubber = C(0.07, 0.07, 0.08)
-	local dark = C(0.03, 0.03, 0.04)
-	local gold = C(.68,.505,.28)
-
-	-- ствол: скошенные щёки дают тот самый треугольный профиль
-	box(node, V(0.076, 0.052, 0.21), V(0, 0.051, -0.165), silver)
-	box(node,V(.074,.026,.199),V(0,.026,-.168),shade)
-	for _,side in {-1,1} do
-		local bevel = box(node,V(.017,.018,.196),V(.03*side,.019,-.168),silver)
-		bevel.cf *= Mathx.rotZ(side*.785)
-		box(node,V(.008,.015,.056),V(.037*side,.003,.039),shade)
+	local frame, dark = finishArt.sand, finishArt.rubber
+	local steel, bronze = finishArt.iron, finishArt.bronze
+	-- Two-tone polymer frame, full-length slide and recessed controls.
+	panel(node,.069,.046,.346,.001,-.043,frame,0,"wood")
+	panel(node,.062,.032,.136,-.022,-.131,frame)
+	for i=0,2 do panel(node,.068,.011,.014,-.037,-.167+i*.029,dark) end
+	panel(node,.021,.014,.101,-.078,-.018,frame)
+	panel(node,.021,.052,.016,-.053,-.067,frame,.16)
+	panel(node,.014,.039,.014,-.041,-.015,dark,.31)
+	panel(node,.064,.175,.094,-.095,.079,frame,-.26,"wood")
+	local pad = panel(node,.069,.124,.076,-.101,.079,bronze,-.26,"mod")
+	for i=-3,3 do panel(pad,.071,.005,.056,i*.014,0,frame,.18) end
+	pin(node,.073,-.005,.046,dark)
+	panel(node,.074,.016,.047,.004,-.027,dark,.24)
+	panel(node,.046,.046,.25,.059,-.097,steel)
+	panel(node,.031,.031,.004,.059,-.223,dark)
+	local slide = group(node,V(0,.055,.045))
+	panel(slide,.072,.062,.347,0,-.082,dark)
+	panel(slide,.051,.016,.321,.036,-.074,steel)
+	panel(slide,.075,.026,.076,.011,-.085,steel)
+	for i=0,5 do panel(slide,.075,.038,.007,0,.005+i*.014,steel,.24) end
+	for _,s in {-1,1} do
+		box(slide,V(.015,.023,.018),V(.019*s,.053,.071),dark)
+		box(slide,V(.007,.007,.004),V(.019*s,.057,.082),finishArt.nickel,"accent")
 	end
-	for _, x in { -1, 1 } do
-		local cheek = box(node, V(0.03, 0.034, 0.21), V(0.022 * x, 0.085, -0.165), light)
-		cheek.cf = cheek.cf * Mathx.rotZ(0.62 * x)
-		box(node, V(.004,.007,.164), V(.039*x,.045,-.165), shade)
-	end
-	-- планка с зубьями, высокая мушка
-	box(node, V(0.026, 0.016, 0.21), V(0, 0.101, -0.165), shade)
-	for i = 0, 3 do
-		box(node, V(0.034, 0.008, 0.012), V(0, 0.111, -0.195 + i * 0.03), dark)
-	end
-	box(node, V(0.014, 0.032, 0.03), V(0, 0.123, -0.25), dark)
-	box(node, V(0.012, 0.01, 0.006), V(0, 0.136, -0.233), gold, "accent")
-	-- дульный срез: крупный канал и газоотвод под ним
-	box(node, V(.079,.067,.018), V(0,.052,-.275), silver)
-	box(node, V(.044,.044,.006), V(0,.067,-.286), dark)
-	box(node, V(0.024, 0.014, 0.006), V(0, 0.033, -0.286), dark)
-	-- патронник виден, когда затвор отъезжает
-	box(node, V(0.044, 0.044, 0.1), V(0, 0.054, -0.005), shade)
-
-	-- рама короче ствола, спереди скошена
-	box(node, V(0.066, 0.036, 0.17), V(0, 0.008, -0.13), frame, "wood")
-	local chin = box(node, V(0.064, 0.03, 0.032), V(0, 0.015, -0.217), frame, "wood")
-	chin.cf = chin.cf * Mathx.rotX(-0.75)
-	box(node, V(0.07, 0.044, 0.19), V(0, -0.002, 0.042), frame, "wood")
-	box(node, V(0.07, 0.008, 0.08), V(0, 0.008, -0.13), gold, "accent")
-	-- большая квадратная скоба с крючком
-	box(node, V(0.022, 0.014, 0.1), V(0, -0.082, -0.024), frame, "wood")
-	box(node, V(0.022, 0.062, 0.016), V(0, -0.05, -0.07), frame, "wood")
-	local trigger = box(node, V(0.014, 0.044, 0.014), V(0, -0.044, -0.014), gold, "accent")
-	trigger.cf = trigger.cf * Mathx.rotX(0.3)
-
-	-- рукоятка с наклоном назад, накладки и медальон
-	local grip = box(node, V(0.062, 0.175, 0.092), V(0, -0.098, 0.078), frame, "wood")
-	grip.cf = grip.cf * Mathx.rotX(-0.26)
-	local gripPad = box(node, V(0.072, 0.13, 0.068), V(0, -0.104, 0.08), rubber, "mod")
-	gripPad.cf = gripPad.cf * Mathx.rotX(-0.26)
-	local medal = box(node, V(0.078, 0.014, 0.014), V(0, -0.08, 0.074), gold, "accent")
-	medal.cf = medal.cf * Mathx.rotX(-0.26)
-	-- хвостовик рамы под курком
-	box(node, V(0.046, 0.018, 0.052), V(0, -0.008, 0.152), frame, "wood")
-
-	-- затвор: ходит назад при выстреле, курок едет вместе с ним
-	local slide = group(node, V(0, 0.055, 0.045))
-	box(slide, V(0.082, 0.064, 0.21), Vector3.zero, silver)
-	box(slide, V(0.05, 0.024, 0.21), V(0, 0.042, 0), light)
-	for i = 0, 6 do
-		local cut = box(slide,V(.085,.05,.005), V(0,-.002,.021+i*.011), shade)
-		cut.cf = cut.cf * Mathx.rotX(0.42)
-	end
-	box(slide, V(0.004, 0.028, 0.062), V(0.042, 0.016, -0.05), dark)
-	-- целик с прорезью: в неё видно мушку
-	for _, x in { -0.019, 0.019 } do
-		box(slide, V(0.018, 0.026, 0.022), V(x, 0.066, 0.086), dark)
-	end
-	for i=0,3 do
-		panel(gripPad,.074,.005,.046,-.013-i*.012,0,frame)
-	end
-	pin(gripPad,.078,-.052,0,shade)
-	panel(slide,.087,.009,.041,.016,-.05,shade)
-	panel(slide,.084,.006,.083,-.018,-.033,shade)
-	local hammer = box(slide, V(0.024, 0.05, 0.024), V(0, 0.022, 0.114), dark)
-	hammer.cf = hammer.cf * Mathx.rotX(0.5)
-
+	panel(slide,.012,.021,.021,.049,-.224,dark)
+	panel(slide,.009,.009,.005,.056,-.212,bronze,0,"accent")
 	local parts = { slide = slide, slide_pos = V(0, 0.055, 0.045), port = V(0.06, 0.095, 0.0) }
 	parts.handle = box(node, V(0.001, 0.001, 0.001), V(0, 0.055, 0.045), dark)
 	finish(parts, node, V(0, -0.104, 0.08), V(0.046, 0.158, 0.062), dark,
-		V(0, 0.055, 0.045), V(-0.032, -0.15, 0.108), V(0.006, -0.112, 0.116), V(0, 0.072, -0.29), skin,
+		V(0, 0.055, 0.045), V(-0.032, -0.15, 0.108), V(0.006, -0.112, 0.116), V(0, .059, -.226), skin,
 		{ left = { "cup" }, right = { "trigger", 0.028, -0.082 } })
 	-- пятка магазина ездит вместе с ним: видно, что выбросил и вставил
 	parts.mag.cf *= Mathx.rotX(-.26)
-	box(parts.mag,V(.063,.013,.088),V(0,-.081,0),rubber)
+	box(parts.mag,V(.067,.016,.089),V(0,-.081,0),dark)
 	return parts
 end
 
@@ -914,7 +915,8 @@ local ANCHORS = {
 	shotgun = { top = V(0, 0.072, 0.02), tip = V(0, 0.04, -0.745), laser = V(-0.064, 0.0, -0.5), tube = V(0, -0.035, -0.62) },
 	smg = { top = V(0, 0.102, 0.0), tip = V(0, 0.02, -0.415), grip = V(0, -0.088, -0.24), hand = V(0, -0.12, -0.24),
 		laser = V(-0.058, 0.0, -0.21) },
-	revolver = { tip = V(0, 0.072, -0.286), laser = V(0, -0.03, -0.17) },
+	revolver = { top=V(0,.111,-.19), tip=V(0,.069,-.404), laser=V(0,-.013,-.225) },
+	fiveseven = { top=V(0,.1,.015), tip=V(0,.059,-.222), laser=V(0,-.051,-.138) },
 	lmg = { tip = V(0, 0.02, -0.865), grip = V(0, -0.11, -0.39), hand = V(0, -0.14, -0.39), laser = V(-0.075, 0.0, -0.33) },
 	sniper = { tip = V(0, 0.038, -1.1), laser = V(-0.055, 0.0, -0.44) },
 }
@@ -927,10 +929,11 @@ local function strip(parts)
 	for _, node in parts.hidden or {} do
 		node.visible = true
 	end
-	parts.optic = nil
+	parts.optic = parts.scopeAxis
 	parts.added, parts.hidden, parts.beam, parts.emitter = {}, {}, nil, nil
 	parts.base = parts.base or { muzzle = parts.muzzle, left = parts.left_rest, mag = parts.mag_size_block }
 	parts.muzzle, parts.left_rest, parts.mag_size_block = parts.base.muzzle, parts.base.left, parts.base.mag
+	if parts.originalTips then parts.muzzles = parts.originalTips end
 end
 
 function Guns.attach(parts, gun: string, equipped)
@@ -959,7 +962,7 @@ function Guns.attach(parts, gun: string, equipped)
 		end
 	end
 
-	-- прицел: у пулемёта стоит на крышке и ездит с ней, у дигла на планке ствола
+	-- прицел: у пулемёта стоит на крышке и ездит с ней, у пистолета на планке ствола
 	if equipped.grip == "wrap" then
 		local function band(parent, center, size, angle)
 			for i = -2, 2 do
@@ -972,7 +975,7 @@ function Guns.attach(parts, gun: string, equipped)
 		elseif gun == "bow" then
 			band(node, Vector3.zero, V(.05,.014,.056), 0)
 		elseif parts.guns and parts.grip then
-			for _, side in parts.guns do band(side, parts.grip, V(.055,.014,.069), -.2) end
+			for _, side in parts.barrels or parts.guns do band(side, parts.grip, V(.055,.014,.069), -.2) end
 		else
 			local center = if gun == "revolver" then V(0,-.106,.084) else parts.right_rest or Guns.RIGHT_HAND
 			band(node, center, V(.061,.014,.078), -.28)
@@ -1048,17 +1051,23 @@ function Guns.attach(parts, gun: string, equipped)
 					table.insert(parts.hidden,child)
 				end
 			end
-		elseif gun == "revolver" then
-			top = V(0,.109,-.13)
 		end
-		local dot = sight == "reddot"
+		local dot = sight == "reddot" or sight == "holo"
 		local mid = top + V(0, if dot then .065 else .076, -.01)
 		parts.optic = mid + (if parent == node then Vector3.zero else parts.cover_pos)
 		add(parent,V(.068,.021,.096),top+V(0,.008,0),BLACKOUT,"mod")
 		for _, x in {-.036,.036} do
 			add(parent,V(.006,.013,.046),top+V(x,.009,.006),RUBBER,"accent")
 		end
-		if dot then
+		if sight == "holo" then
+			add(parent,V(.085,.021,.081),top+V(0,.026,0),RUBBER,"mod")
+			for _,side in {-1,1} do
+				add(parent,V(.012,.078,.049),mid+V(side*.045,.004,0),BLACKOUT,"mod")
+				neon(parent,V(.005,.013,.012),mid+V(side*.05,-.015,.014),RED)
+			end
+			add(parent,V(.099,.011,.05),mid+V(0,.041,0),BLACKOUT,"mod")
+			add(parent,V(.08,.063,.005),mid,C(.18,.62,.84),"glass").alpha=.91
+		elseif dot then
 			add(parent,V(.078,.014,.078),top+V(0,.0255,0),RUBBER,"mod")
 			for _, side in {-1,1} do
 				add(parent,V(.009,.066,.023),mid+V(side*.038,.0005,0),BLACKOUT,"mod")
@@ -1070,6 +1079,10 @@ function Guns.attach(parts, gun: string, equipped)
 		else
 			add(parent,V(.047,.021,.099),top+V(0,.029,0),BLACKOUT,"mod")
 			sleeve(parent,mid,.038,.142,.009,BLACKOUT)
+			if sight == "prism3" then
+				sleeve(parent,mid+V(0,0,-.126),.047,.07,.012,RUBBER)
+				add(parent,V(.051,.031,.069),mid+V(0,-.044,-.1),BLACKOUT,"mod")
+			end
 			for _, side in {-1,1} do
 				sleeve(parent,mid+V(0,0,side*.084),.041,.026,.015,RUBBER)
 			end
@@ -1079,13 +1092,29 @@ function Guns.attach(parts, gun: string, equipped)
 	end
 
 	local muzzle = equipped.muzzle
-	if muzzle then
+	if gun == "duals" and muzzle then
+		parts.originalTips = parts.originalTips or parts.muzzles
+		parts.muzzles = {}
+		local length = if muzzle == "ported" then .045 else .079
+		for i,body in parts.barrels do
+			for _,side in {-1,1} do
+				sleeve(body,V(.03*side,.042,-.337-length/2),.024,length,.009,BLACKOUT)
+			end
+			if muzzle == "ported" then add(body,V(.13,.009,.038),V(0,.071,-.36),TAPE,"accent") end
+			parts.muzzles[i] = parts.originalTips[i]-V(0,0,length)
+		end
+		parts.muzzle = parts.muzzles[1]
+	elseif muzzle then
 		local tip = at.tip
 		local length = 0.0
-		if muzzle == "comp" or muzzle == "silencer" then
+		if muzzle == "comp" or muzzle == "brake" or muzzle == "silencer" then
 			add(node,V(.043,.043,.012),tip+V(0,0,-.002),RUBBER,"mod")
 		end
-		if muzzle == "comp" then
+		if muzzle == "brake" then
+			length = .082
+			add(node,V(.05,.05,.077),tip+V(0,0,-.037),BLACKOUT,"mod")
+			for i=0,2 do add(node,V(.085,.059,.011),tip+V(0,0,-.013-i*.031),RUBBER,"mod") end
+		elseif muzzle == "comp" then
 			length = 0.1
 			sleeve(node,tip+V(0,0,-.05),.023,.1,.012,BLACKOUT)
 			for _, z in {-.03,-.065} do
@@ -1112,7 +1141,7 @@ function Guns.attach(parts, gun: string, equipped)
 				add(node, piece.size, piece.cf.Position + V(0, 0, -length), piece.color, piece.role)
 			end
 			add(node, V(thick * 1.36, thick * 1.36, 0.034), V(0, tip.Y, from - 0.03), BLACKOUT, "accent")
-		elseif muzzle == "choke" then
+		elseif muzzle == "choke" or muzzle == "ported" then
 			length = 0.085
 			if gun == "doublebarrel" then
 				for _, x in {-.025,.025} do
@@ -1122,11 +1151,25 @@ function Guns.attach(parts, gun: string, equipped)
 				sleeve(node,tip+V(0,0,-.0425),.032,.085,.012,BLACKOUT)
 			end
 		end
+		if muzzle == "ported" then
+			local twin = gun == "doublebarrel"
+			for _,side in {-1,1} do
+				add(if twin then parts.barrels else node,V(.024,.043,.058),
+					if twin then V(.052*side,.058,-.598) else tip+V(.041*side,0,-.053),RUBBER,"mod")
+			end
+		end
 		parts.muzzle = tip + V(0, 0, -length - .003)
 	end
 
 	local mag = equipped.mag
-	if mag == "extmag" then
+	if mag == "coupler" then
+		for _,holder in parts.mags or {parts.magInsert or parts.mag} do
+			local y = -(parts.mag_size_block or V(0,.13,0)).Y/2
+			add(holder,V(.065,.023,.082),V(0,y,0),TAPE,"accent")
+			for _,s in {-1,1} do add(holder,V(.013,.039,.028),V(s*.021,y-.021,0),RUBBER,"mod") end
+			add(holder,V(.054,.012,.028),V(0,y-.041,0),RUBBER,"mod")
+		end
+	elseif mag == "extmag" then
 		if gun == "rifle" then
 			local ext=add(parts.mag,V(.061,.115,.095),V(0,-.17,-.041),BLACKOUT)
 			ext.cf *= Mathx.rotX(.23)
@@ -1137,7 +1180,7 @@ function Guns.attach(parts, gun: string, equipped)
 			add(parts.mag, V(0.05, 0.11, 0.075), V(0, -0.19, 0), C(0.1, 0.11, 0.12))
 			add(parts.mag, V(0.058, 0.02, 0.083), V(0, -0.14, 0), TAPE, "accent")
 			parts.mag_size_block = V(0.05, 0.38, 0.075)
-		elseif gun == "revolver" then
+		elseif gun == "fiveseven" then
 			add(parts.mag, V(0.044, 0.08, 0.06), V(0, -0.135, 0.004), C(0.09, 0.09, 0.1))
 			add(parts.mag, V(0.074, 0.02, 0.108), V(0, -0.18, 0.004), TAPE, "accent")
 			parts.mag_size_block = V(0.046, 0.25, 0.062)
@@ -1168,7 +1211,7 @@ function Guns.attach(parts, gun: string, equipped)
 			-- второй магазин, примотанный сбоку
 			add(parts.mag, size, V(size.X + 0.008, 0.03, 0), C(0.1, 0.1, 0.11))
 			add(parts.mag, V(size.X * 2 + 0.02, 0.04, size.Z + 0.012), V(size.X / 2 + 0.004, 0.02, 0), TAPE, "accent")
-		elseif gun == "revolver" then
+		elseif gun == "fiveseven" then
 			add(parts.mag, V(0.078, 0.024, 0.11), V(0, -0.108, 0.004), TAPE, "accent")
 		elseif gun == "lmg" then
 			add(parts.mag, V(0.02, 0.035, 0.11), V(-0.096, 0.03, 0), TAPE, "accent")
@@ -1210,7 +1253,13 @@ function Guns.attach(parts, gun: string, equipped)
 			Guns.reshape(parts.left_hand, table.unpack(parts.left_style))
 		end
 	end
-	if grip == "vgrip" then
+	if grip == "angled" or grip == "stop" then
+		local angled = grip == "angled"
+		add(node,V(.046,.032,.107),at.grip+V(0,.041,0),BLACKOUT,"mod")
+		local stop = add(node,V(.038,if angled then .105 else .056,.039),at.grip+V(0,.01,-.025),RUBBER,"mod")
+		stop.cf *= Mathx.rotX(if angled then -.69 else .16)
+		parts.left_rest = at.hand + V(0,.023,0)
+	elseif grip == "vgrip" then
 		add(node, V(0.055, 0.02, 0.1), at.grip + V(0, 0.048, 0), BLACKOUT)
 		add(node, V(0.038, 0.1, 0.044), at.grip + V(0, -0.012, 0), BLACKOUT, "accent")
 		add(node, V(0.046, 0.016, 0.052), at.grip + V(0, -0.068, 0), RUBBER, "mod")
@@ -1234,7 +1283,11 @@ function Guns.attach(parts, gun: string, equipped)
 
 	local stock = equipped.stock
 	local start = #parts.added
-	if stock == "lightstock" then
+	if stock == "fieldstock" then
+		local rear = if at.stock then at.stock[2] else ({rifle=.47, shotgun=.365, lmg=.505, sniper=.52, smg=.328})[gun]
+		add(node,V(.084,.115,.043),V(0,-.024,rear-.025),BLACKOUT,"mod")
+		add(node,V(.093,.024,.051),V(0,-.041,rear-.027),TAPE,"accent")
+	elseif stock == "lightstock" then
 		for _, block in parts.stock do
 			block.visible = false
 			table.insert(parts.hidden, block)
@@ -1264,7 +1317,7 @@ function Guns.attach(parts, gun: string, equipped)
 	elseif stock == "heavystock" then
 		if at.stock then
 			local _, back, high, low = table.unpack(at.stock)
-			add(node, V(0.074, 0.032, 0.15), V(0, high + 0.028, back - 0.13), BLACKOUT, "accent")
+			add(node, V(0.074, 0.032, 0.15), V(0, high + 0.024, back - 0.13), BLACKOUT, "accent")
 			add(node, V(0.098, high - low + 0.085, 0.045), V(0, (high + low) / 2, back + 0.02), RUBBER, "mod")
 		elseif gun == "rifle" then
 			add(node, V(0.074, 0.034, 0.16), V(0, 0.045, 0.36), BLACKOUT, "accent")
@@ -1332,5 +1385,10 @@ function Guns.potion(parent, skin: Color3)
 end
 
 require(script.Parent.Arms)(Guns, { ANCHORS = ANCHORS, FLOURISH = FLOURISH, receiver = receiver, vents = vents, finishArt = finishArt, panel = panel, pin = pin })
+
+Guns.REST.fiveseven, Guns.AIMED.fiveseven = Guns.REST.revolver, Guns.AIMED.revolver
+Guns.SIGHTS.fiveseven = {iron=V(0,.122,.115), optic=V(0,.165,.005), near=.4, far=.5}
+Guns.BODY_KICK.fiveseven = .87
+Guns.TOSS.fiveseven, Guns.DROP_AT.fiveseven = Guns.TOSS.revolver, Guns.DROP_AT.revolver
 
 return Guns

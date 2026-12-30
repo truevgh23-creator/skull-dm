@@ -122,7 +122,7 @@ function Wall:jump()
 	self.player.body.vel = out + UP * (JUMP_UP + math.max(0, math.sin(self.player.pitch)) * 1.6)
  self.wind=.28 self.windAt=self.player.body.pos
 	self.player.air_speed = out.Magnitude
-	self.player.jumpLimit = out.Magnitude
+	self.player.jumpLimit = nil
 	self.player.jumps_used = 1
 	self.kick.pitch_scale = Mathx.randf_range(0.93, 1.07)
 	self.kick:play()

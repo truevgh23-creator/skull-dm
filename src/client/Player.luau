@@ -18,7 +18,7 @@ local move_toward, smoothstep, rotY = Mathx.move_toward, Mathx.smoothstep, Mathx
 local SPEED = 6.3
 local SPRINT_SPEED = 9.4
 local LEAN_DISTANCE = 0.45
-local LEAN_RATE = 26
+local LEAN_RATE = 21
 local SLIDE_SPEED = 12.0
 local SLIDE_END_SPEED = 6.3
 local SLIDE_TIME = 1.1
@@ -337,6 +337,7 @@ function Player:die()
 	self.lean = 0
 	self.lean_x = 0
 	self.slide_blend = 0
+	self.height = STAND_HEIGHT
 	self.crouch_blend = 0
 	self.sprinting = false
 	self.weapon:on_death()
@@ -358,6 +359,7 @@ function Player:respawn(pos: Vector3?, yaw: number?)
 	self.body.pos = self.spawn
 	self.body.vel = Vector3.zero
 	self.body.on_floor = true
+	self.height = STAND_HEIGHT
 	if not Perks.KEEP_AFTER_DEATH then
 		self.perks:reset()
 		self.weapon:grow_mags()
@@ -591,10 +593,7 @@ function Player:step(delta: number)
 	end
 	self.jump_key_was = jump_key
 	if self.jump_buffer > 0 and utility:pulling() then
-		-- Detach without banking grapple speed.
-		local before = Mathx.flat(body.vel).Magnitude
 		utility:release(true)
-		self:jump_momentum(before)
 		self.jump_buffer = 0
 	elseif self.jump_buffer > 0 and wall:can_jump() and not on_floor then
 		if self:spend_stamina() then
@@ -707,10 +706,7 @@ function Player:step(delta: number)
 	self:climb(delta, direction)
 	utility:drive(delta, direction)
 
-	self.slide_blend,self.slideV = Mathx.damp(self.slide_blend,self.slideV,if self.sliding then 1 else 0,25,delta)
-	self.crouch_blend,self.crouchV = Mathx.damp(self.crouch_blend,self.crouchV,if self.crouching then 1 else 0,32,delta)
-	self.pivot_y = lerp(lerp(CAMERA_HEIGHT, CROUCH_CAMERA_HEIGHT, smoothstep(0, 1, self.crouch_blend)), SLIDE_CAMERA_HEIGHT, self.slide_blend)
-
+	self:blend_stance(delta)
 	self:update_lean(delta)
 
 	if wall.riding then
@@ -879,17 +875,32 @@ function Player:update_stance(delta: number, direction: Vector3)
 	end
 end
 
+function Player:blend_stance(delta)
+	self.slide_blend,self.slideV = Mathx.damp(self.slide_blend,self.slideV,if self.sliding then 1 else 0,
+		if self.sliding then 24 else 15,delta)
+	self.crouch_blend,self.crouchV = Mathx.damp(self.crouch_blend,self.crouchV,if self.crouching then 1 else 0,16,delta)
+	local low = lerp(STAND_HEIGHT,CROUCH_HEIGHT,self.crouch_blend)
+	local height = if self.sliding then SLIDE_HEIGHT else lerp(low,SLIDE_HEIGHT,self.slide_blend)
+	-- A low beam can enter the capsule while we are still rising.
+	if height > self.height and not self:can_fit(height) then
+		self:crouch()
+		self.want_stand = true
+		self.crouch_blend,self.crouchV = 1,0
+		height = min(self.height,CROUCH_HEIGHT)
+	end
+	self.height = height
+	self.pivot_y = lerp(lerp(CAMERA_HEIGHT,CROUCH_CAMERA_HEIGHT,self.crouch_blend),SLIDE_CAMERA_HEIGHT,self.slide_blend)
+end
+
 function Player:crouch()
 	self.crouching = true
 	self.crouch_held = 0
 	self.want_stand = false
-	self.height = CROUCH_HEIGHT
 end
 
 function Player:stand_up()
 	self.crouching = false
 	self.want_stand = false
-	self.height = STAND_HEIGHT
 end
 
 function Player:finish_slide(hold: boolean)
@@ -897,6 +908,8 @@ function Player:finish_slide(hold: boolean)
 	if (hold or not standing) and self:can_fit(CROUCH_HEIGHT) then
 		self:end_slide()
 		self:crouch()
+		-- Transfer the seated pose without briefly lifting the torso.
+		self.crouch_blend,self.crouchV = max(self.crouch_blend,self.slide_blend),0
 		if hold then
 			self.crouch_held = CROUCH_HOLD + 1
 		else
@@ -926,6 +939,7 @@ function Player:jump(direction: Vector3)
 	local body = self.body
 	local flat = Vector2.new(body.vel.X, body.vel.Z).Magnitude
 	local from_slide = self.sliding
+	local floorJump = body.on_floor and self.jumps_used == 0
 	self.mantle, self.mantle_wait = nil, 0.15
 	if self.sliding then
 		self:end_slide()
@@ -967,20 +981,21 @@ function Player:jump(direction: Vector3)
 		self.air_speed = max(base, min(MAX_CARRY, base + SLIDE_JUMP))
 		vx, vz = self.slide_dir.X * self.air_speed, self.slide_dir.Z * self.air_speed
 	end
-	-- Если игрок сошёл со стены и нажал прыжок позже окна отталкивания,
-	-- сохраняем импульс и здесь. Следующий обычный прыжок снова тратит скорость.
-	if self.wall.flight and not self.jumpLimit then
+	-- Air steering may change heading, but cannot undo the last floor penalty
+	-- or eat momentum gained from a wall, launch pad or grapple.
+	if not floorJump then
+		local speed = max(flat, min(self.air_speed, self.jumpLimit or self.air_speed))
 		local travel = V(vx,0,vz)
-		if travel.Magnitude < flat then
-			local keep = if travel.Magnitude > .01 then travel.Unit*flat else Mathx.flat(body.vel)
+		if travel.Magnitude > .01 then
+			local keep = travel.Unit * speed
 			vx,vz = keep.X,keep.Z
+		elseif flat > .01 then
+			vx,vz = body.vel.X,body.vel.Z
 		end
-		self.air_speed = max(self.air_speed,flat)
-	elseif self.jumps_used > 0 and not self.jumpLimit then
-		self.jumpLimit = self.air_speed
+		self.air_speed = speed
 	end
 	body.vel = V(vx, up, vz)
-	self:jump_momentum(flat)
+	if floorJump then self:jump_momentum(flat) end
 	self.jump_audio.pitch_scale = if self.jumps_used == 0 then 1 else 1.5
 	self.jump_audio:play()
 	if self.jumps_used == 1 then self.model:acrobat("flip") end
@@ -1045,7 +1060,6 @@ function Player:end_slide()
 	self.shift_from_slide = true
 	self.slide_cooldown = if self.admin.slide then 0 else SLIDE_COOLDOWN
 	self.since_slide = 0
-	self.height = STAND_HEIGHT
 	self.slide_audio:stop()
 end
 

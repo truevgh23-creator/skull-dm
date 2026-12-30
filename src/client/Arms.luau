@@ -259,10 +259,10 @@ return function(Guns, kit)
 
 	local HALF = 0.27 -- от середины до каждого пистолета
 
-	local function handgun(node, x: number, skin: Color3, uzi: boolean)
+	local function uziModel(node, x: number, skin: Color3)
 		local gun = group(node, V(x, 0, 0))
 		local slide, mag
-		if uzi then
+		do
 			-- Chunkier receiver, extended barrel shroud and reinforced magazine.
 			-- Keep the grip anchored so both hands follow the existing animations.
 			local bronze, shell = art.bronze, C(.205,.244,.268)
@@ -296,29 +296,6 @@ return function(Guns, kit)
 			panel(mag,.043,.19,.053,0,0,STEEL)
 			panel(mag,.046,.115,.011,-.029,0,DARK)
 			panel(mag,.055,.021,.064,-.096,0,bronze)
-		else
-			box(gun,V(.054,.039,.19),V(0,.009,-.035),BLACK)
-			box(gun,V(.046,.019,.082),V(0,-.014,-.094),STEEL)
-			slide = group(gun,V(0,.05,-.035))
-			box(slide,V(.062,.042,.234),Vector3.zero,STEEL)
-			box(slide,V(.043,.014,.225),V(0,.024,0),SILVER)
-			for _,side in {-1,1} do
-				turn(box(slide,V(.014,.014,.226),V(.022*side,.021,0),SILVER),rotZ(.785))
-				box(slide,V(.012,.018,.02),V(.018*side,.037,.096),BLACK)
-			end
-			vents(slide,.065,.003,.042,.017,.031,4)
-			panel(slide,.065,.009,.079,.001,-.049,BLACK)
-			panel(slide,.067,.004,.046,.001,-.059,art.nickel)
-			panel(gun,.055,.083,.045,-.061,.037,art.rubber,-.25)
-			pin(gun,.06,-.047,.034,art.bronze)
-			for i=1,3 do panel(gun,.057,.004,.029,-.059-i*.01,.037+i*.002,STEEL,-.25) end
-			box(slide,V(.011,.013,.012),V(0,.036,-.104),GOLD,"accent")
-			box(gun,V(.039,.039,.025),V(0,.052,-.157),GOLD,"accent")
-			box(gun,V(.027,.027,.004),V(0,.052,-.171),BLACK)
-			turn(box(gun,V(.051,.122,.063),V(0,-.052,.035),DARK,"wood"),rotX(-.25))
-			mag = group(gun,V(0,-.11,.05))
-			turn(box(mag,V(.034,.074,.044),V(0,.01,0),STEEL),rotX(-.25))
-			box(mag,V(.057,.022,.069),V(0,-.025,.008),GOLD,"accent")
 		end
 		box(gun,V(.019,.011,.072),V(0,-.047,-.034),BLACK)
 		turn(box(gun,V(.019,.04,.01),V(0,-.03,-.069),BLACK),rotX(.18))
@@ -327,33 +304,56 @@ return function(Guns, kit)
 		return gun, slide, mag, hand
 	end
 
-	local function akimbo(parent, skin: Color3, uzi: boolean)
+	function Guns.uzis(parent, skin: Color3)
 		local node = Node.new(parent)
-		local right, right_slide, right_mag, right_hand = handgun(node, HALF, skin, uzi)
-		local left, left_slide, left_mag, left_hand = handgun(node, -HALF, skin, uzi)
-		local reach = if uzi then -.241 else -0.17
-		local height = if uzi then .035 else 0.052
+		local right, right_slide, right_mag, right_hand = uziModel(node, HALF, skin)
+		local left, left_slide, left_mag, left_hand = uziModel(node, -HALF, skin)
+		local reach = -.241
+		local height = .035
 		return {
 			node = node, guns = { right, left }, gun_x = { HALF, -HALF }, slides = { right_slide, left_slide },
 			slide_pos = right_slide.cf.Position, mags = { right_mag, left_mag }, mag = right_mag, mag_pos = right_mag.cf.Position,
-			mag_size_block = if uzi then V(.043,.19,.053) else V(0.036, 0.09, 0.05),
+			mag_size_block = V(.043,.19,.053),
 			left_hand = left_hand, right_hand = right_hand, grip = V(0, -0.062, 0.042),
 			left_rest = V(-HALF, -0.062, 0.042), right_rest = V(HALF, -0.062, 0.042),
 			handle = Node.new(node), handle_pos = Vector3.zero, port = V(HALF + 0.04, height, 0),
 			muzzle = V(HALF, height, reach), muzzles = { V(HALF, height, reach), V(-HALF, height, reach) },
-			stock = {}, nose = {}, ext = { at = V(0, if uzi then -.141 else -0.06, 0), size = if uzi then V(.043,.08,.053) else V(0.032, 0.06, 0.042) },
+			stock = {}, nose = {}, ext = { at = V(0, -.141, 0), size = V(.043,.08,.053) },
 		}
 	end
 
 	function Guns.duals(parent, skin: Color3)
-		return akimbo(parent, skin, false)
+		local node = Node.new(parent)
+		local grip = V(0,-.071,.074)
+		local parts = {node=node, guns={}, barrels={}, gun_x={HALF,-HALF}, grip=grip, muzzles={}}
+		for i,x in parts.gun_x do
+			local gun = group(node,V(x,0,0))
+			local body = Node.new(gun)
+			parts.guns[i],parts.barrels[i] = gun,body
+			receiver(body,.124,.091,.143,.013,0,STEEL)
+			panel(body,.069,.154,.078,-.069,.082,WOOD,-.46,"wood")
+			panel(body,.076,.031,.083,-.129,.111,DARK,-.46)
+			panel(body,.061,.055,.166,-.016,-.146,WOOD,0,"wood")
+			panel(body,.023,.014,.101,-.071,-.001,BLACK)
+			panel(body,.02,.044,.014,-.049,-.045,BLACK)
+			pin(body,.129,.013,.024,GOLD)
+			for _,side in {-1,1} do
+				for j=0,3 do
+					local tube = box(body,V(.056,.023,.267),V(side*.03,.042,-.203),DARK)
+					tube.cf *= rotZ(j*math.pi/4)
+				end
+				box(body,V(.041,.041,.005),V(side*.03,.042,-.338),BLACK)
+			end
+			panel(body,.127,.013,.034,.071,-.29,BRASS,0,"accent")
+			panel(body,.012,.014,.219,.069,-.182,STEEL)
+			local hand = Guns.hand(gun,grip,skin,"trigger",.032,-.049)
+			if i==1 then parts.right_hand=hand else parts.left_hand=hand end
+			parts.muzzles[i]=V(x,.042,-.342)
+		end
+		parts.left_rest,parts.right_rest = grip-V(HALF,0,0),grip+V(HALF,0,0)
+		parts.muzzle = parts.muzzles[1]
+		return parts
 	end
-
-	function Guns.uzis(parent, skin: Color3)
-		return akimbo(parent, skin, true)
-	end
-
-	-- Дробовики ---------------------------------------------------------------
 
 	function Guns.doublebarrel(parent, skin: Color3)
 		local node = Node.new(parent)
@@ -406,22 +406,24 @@ return function(Guns, kit)
 
 	function Guns.autoshotgun(parent, skin: Color3)
 		local node = Node.new(parent)
-		local body = C(0.14, 0.14, 0.15)
-		receiver(node, 0.108, 0.135, 0.42, 0.008, 0.02, STEEL)
-		box(node, V(0.03, 0.022, 0.3), V(0, 0.132, -0.02), body)
-		for _, z in { -0.14, 0.1 } do
-			box(node, V(0.026, 0.05, 0.03), V(0, 0.1, z), body)
+		-- AA-12: continuous polymer shell, raised sight towers and drum feed.
+		local body = C(.19,.21,.205)
+		receiver(node,.114,.15,.46,.012,.002,body)
+		panel(node,.112,.129,.245,.01,-.317,body)
+		panel(node,.102,.018,.624,.086,-.111,DARK)
+		panel(node,.118,.016,.363,-.032,-.24,BLACK)
+		panel(node,.117,.037,.113,.029,.036,art.iron)
+		for _,z in {-.4,.165} do
+			panel(node,.039,.061,.043,.115,z,BLACK)
+			for _,side in {-1,1} do box(node,V(.01,.026,.026),V(.018*side,.151,z),STEEL) end
 		end
-		local barrel = box(node, V(0.05, 0.05, 0.3), V(0, 0.028, -0.37), DARK)
-		box(node, V(0.082, 0.082, 0.2), V(0, 0.028, -0.29), body, "mod")
-		for i = 0, 2 do
-			box(node, V(0.088, 0.03, 0.024), V(0, 0.028, -0.23 - i * 0.055), BLACK, "mod")
-		end
-		local nose = { box(node, V(0.066, 0.066, 0.036), V(0, 0.028, -0.52), art.copper, "accent") }
-		box(node, V(0.112, 0.016, 0.3), V(0, 0.05, 0.03), art.copper, "accent")
-		local stock = box(node, V(0.082, 0.12, 0.2), V(0, -0.006, 0.32), body, "mod")
-		local plate = box(node, V(0.092, 0.165, 0.03), V(0, -0.022, 0.43), BLACK)
-		pistol_grip(node, V(0, -0.118, 0.155), BLACK)
+		panel(node,.065,.049,.097,.119,-.02,DARK)
+		local barrel = panel(node,.067,.067,.108,.028,-.483,STEEL)
+		local nose = {panel(node,.078,.078,.028,.028,-.524,BLACK)}
+		for j=0,6 do panel(node,.117,.033,.011,.033,-.409+.027*j,DARK,.24) end
+		local stock = panel(node,.109,.147,.207,.01,.329,body)
+		local plate = panel(node,.115,.161,.026,.008,.439,BLACK)
+		pistol_grip(node,V(0,-.118,.155),BLACK)
 		-- барабан
 		local mag = group(node, V(0, -0.145, -0.055))
 		for i=0,3 do
@@ -432,12 +434,12 @@ return function(Guns, kit)
 		box(mag,V(.132,.031,.031),Vector3.zero,art.copper,"accent")
 		box(node,V(.079,.04,.18),V(0,-.031,-.289),BLACK,"mod")
 		box(node,V(.046,.046,.15),V(0,-.033,-.44),STEEL)
-		box(stock,V(.087,.043,.135),V(0,.06,.002),DARK,"mod")
+		box(stock,V(.111,.029,.153),V(0,.054,.002),DARK,"mod")
 		box(mag, V(0.06, 0.05, 0.075), V(0, 0.085, 0), body)
 		panel(node,.09,.06,.048,.028,-.405,DARK)
 		panel(node,.112,.053,.095,-.032,.137,art.carbon)
-		panel(stock,.087,.046,.149,-.009,0,art.iron)
-		panel(stock,.091,.012,.096,-.01,.018,BLACK)
+		panel(stock,.112,.046,.149,-.009,0,art.iron)
+		panel(stock,.114,.012,.096,-.01,.018,BLACK)
 		panel(node,.113,.009,.227,-.035,-.044,BLACK)
 		for j=0,5 do
 			local a=j*math.pi/3
@@ -447,7 +449,7 @@ return function(Guns, kit)
 		pin(node,.114,.014,-.151)
 		return done({ mag = mag, mag_size_block = V(0.095, 0.17, 0.15), barrel = barrel, nose = nose, stock = { stock, plate },
 			port = V(0.065, 0.04, 0.0), muzzle = V(0, 0.028, -0.55), handle_pos = V(-0.066, 0.05, 0.0),
-			left_rest = V(0, -0.06, -0.28), ext = { at = V(0, -0.105, 0), size = V(0.11, 0.07, 0.12) } },
+			left_rest = V(0, -0.106, -0.28), ext = { at = V(0, -0.105, 0), size = V(0.11, 0.07, 0.12) } },
 			node, skin, { left = { "under", 0.042, 0.047 }, right = { "trigger", 0.026, -0.04 } })
 	end
 
@@ -967,4 +969,5 @@ return function(Guns, kit)
 		Guns.TOSS[id], Guns.DROP_AT[id] = rifle_toss, rifle_at
 	end
 	Guns.TOSS.vector, Guns.DROP_AT.vector = Guns.TOSS.smg, Guns.DROP_AT.smg
+	require(script.Parent.Firearms)(Guns, kit, done, group, pistol_grip)
 end

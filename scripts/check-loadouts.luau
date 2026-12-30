@@ -36,16 +36,16 @@ for _, gun in arsenal.ORDER do
 		end
 		local spec = mods.spec(gun,equipped)
 		guns.attach(parts,gun,equipped)
-		assert((parts.optic ~= nil) == (spec.sight ~= nil),gun)
+		assert((parts.optic ~= nil) == (spec.sight ~= nil or spec.zoom ~= nil),gun)
 		for _, part in parts.added do
 			local s = part.size
 			assert(s.X > 0 and s.Y > 0 and s.Z > 0,gun)
 		end
 		if parts.optic then
-			local eye = parts.optic + V.new(0,0,if spec.sight == "scope" then .225 else .19)
+			local eye = parts.optic + V.new(0,0,if spec.sight == "scope" or spec.zoom then .225 else .19)
 			parts.node:walk(CF.identity,V.new(1,1,1),true,function(part,cf,_,visible)
 				if visible and part.alpha < .8 and through(part,cf,eye) then
-					local key = gun .. " " .. spec.sight .. " " .. tostring(cf.Position) .. " " .. tostring(part.size)
+					local key = gun .. " " .. tostring(spec.sight) .. " " .. tostring(cf.Position) .. " " .. tostring(part.size)
 					blocked[key] = true
 				end
 			end)

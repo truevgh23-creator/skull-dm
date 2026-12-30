@@ -32,6 +32,23 @@ for _,fps in {30,60,120} do
 	assert(not climb(1.3,true,1/fps),"Climbed under ceiling")
 end
 
+for _,fps in {30,60,120} do
+	local p = fixture()
+	p.slide_blend,p.crouch_blend = 0,0
+	p:crouch()
+	p:blend_stance(1/fps)
+	assert(p.height > 1.18 and p.height < 1.9)
+	for _=1,fps do p:blend_stance(1/fps) end
+	assert(math.abs(p.height-1.18)<.001)
+	p:stand_up()
+	p:blend_stance(1/fps)
+	assert(p.height > 1.18 and p.height < 1.9)
+	p.world:add(CF.new(0,1.52,0),V.new(4,.2,4))
+	for _=1,fps do p:blend_stance(1/fps) end
+	assert(p.height<1.42 and p.crouching and p.want_stand)
+end
+print("Gradual crouch and interrupted rise passed")
+
 local function slide(direction)
 	local p=fixture()
 	p.world:add(CF.new(1,1,0),V.new(1,8,16))
@@ -63,6 +80,7 @@ local function jumper()
 	local p = fixture()
 	p.body.vel = forward*9.4
 	p.jumps_used = 0
+	p.body.on_floor = true
 	p.utility.poisoned = function() return false end
 	p.utility.speed_mult = function() return 1 end
 	p.jump_audio = {play=function() end}
@@ -74,11 +92,11 @@ for _,direction in {forward,V.zero,V.new(1,0,0)} do
 	local p = jumper()
 	p:jump(forward)
 	assert(math.abs(p.air_speed-9.4)<.001 and p.body.vel.Y==7)
+	p.body.on_floor = false
 	for i=1,3 do
 		p.body.vel = mathx.flat(p.body.vel)
 		p:jump(direction)
-		local limit = 9.4*.85^i
-		assert(mathx.flat(p.body.vel).Magnitude<=limit+.001 and p.air_speed<=limit+.001)
+		assert(math.abs(mathx.flat(p.body.vel).Magnitude-9.4)<.001 and math.abs(p.air_speed-9.4)<.001)
 		assert(p.body.vel.Y==6.5)
 	end
 end
@@ -87,6 +105,15 @@ hop:jump(forward)
 hop.jumps_used = 0
 hop:jump(forward)
 assert(math.abs(hop.air_speed-9.4*.85)<.001 and hop.body.vel.Y==7)
+
+for i=2,5 do
+	hop.body.on_floor = false
+	hop:jump(forward)
+	assert(math.abs(hop.air_speed-9.4*.85^(i-1))<.001)
+	hop.body.on_floor,hop.jumps_used = true,0
+	hop:jump(forward)
+	assert(math.abs(hop.air_speed-9.4*.85^i)<.001)
+end
 
 for _,fps in {30,60,120} do
 	local p = fixture()
@@ -110,6 +137,7 @@ print("Jump momentum, rapid hops and lean reversals passed")
 -- Rotate the camera through a full turn while holding the same movement input.
 local function ride(side, speed)
 	local p = jumper()
+	p.body.on_floor = false
 	p.pitch,p.jumpLimit = 0,3
 	p.body.vel,p.body.real = forward*speed,forward*speed
 	p.world:add(CF.new(side,1,0),V.new(1,8,120))
@@ -138,9 +166,9 @@ for _,side in {-1,1} do
 			wall:jump()
 			local out = mathx.flat(p.body.vel)
 			assert(out.Magnitude>=before-.001 and out:Dot(wall.normal)>0)
-			assert(math.abs(p.jumpLimit-out.Magnitude)<.001)
+			assert(not p.jumpLimit)
 			p:jump(out.Unit)
-			assert(math.abs(mathx.flat(p.body.vel).Magnitude-out.Magnitude*.85)<.002)
+			assert(math.abs(mathx.flat(p.body.vel).Magnitude-out.Magnitude)<.002)
 		end
 	end
 	local p,wall = ride(side,14)

@@ -103,9 +103,16 @@ local function shoot()
 	match:shot(shooter,"rifle",{target.pos},{{2,0,1,0,target.pos}},{})
 end
 shoot()
-assert(target.hp==1 and target.alive)
+assert(target.hp==1 and target.alive and not table.find(events,"damageNumber"))
 wall.off=true
 shoot()
 assert(target.hp==0 and not target.alive)
+assert(table.find(events,"damageNumber")<table.find(events,"death"))
 assert(table.find(events,"death")<table.find(events,"profile"))
+target.hp,target.shield,target.alive = 100,100,true
+shooter.loadout,shooter.tokens = {"fiveseven"},{fiveseven=5}
+for i=1,5 do
+	match:shot(shooter,"fiveseven",{target.pos},{{2,1,0,0,target.pos}},{})
+	assert(target.alive==(i<5))
+end
 print("Server line of sight, same-tick damage and confirmation order passed")

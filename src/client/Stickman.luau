@@ -627,7 +627,7 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 	local lobby = self.lobbyRest or 0
 	local hip_y = GROUND + LEG - 0.04 + min(amount, 1) * (0.015 - BOUNCE * compression)
 	hip_y = lerp(hip_y, GROUND + LEG - 0.075, ar) - ld * (1 - ar) + inhale * 0.006
-	local bend = smoothstep(0, 1, cr) * (1 - sl)
+	local bend = cr
 	hip_y = lerp(hip_y, GROUND + CROUCH_HIP + 0.028 - 0.026 * amount * compression - ld * 0.3, bend)
 	hip_y = lerp(hip_y, GROUND + 0.84 + 0.06 * over, climb)
 	hip_y = lerp(hip_y, GROUND + LEG - 0.14, wl)
@@ -639,9 +639,7 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 	tilt_axis = if tilt_axis.Magnitude > 1e-6 then tilt_axis.Unit else RIGHT
 	local legDrive = lerp(0.38 * smoothstep(0.7, 1, amount), 1, run)
 	local lean_angle = lerp(RUN_LEAN, SPRINT_LEAN, run) * min(amount, 1)
-	if dir.Z > 0.5 then
-		lean_angle *= 0.3
-	end
+	lean_angle *= 1 - .7*smoothstep(.25,.75,dir.Z)
 	lean_angle = lerp(lean_angle, 0, sl)
 	local roll_step = stance * lerp(0.012, 0.032, run) * dip * amount
 	-- Сначала садимся на опорную ногу, затем выводим вторую вперёд.

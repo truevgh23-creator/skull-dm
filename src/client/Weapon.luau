@@ -91,7 +91,8 @@ local RELOADS = {
 		{ 0.06, "release" }, { 0.16, "back" }, { 0.24, "out" }, { 0.30, "drop" }, { 0.42, "cloth" },
 		{ 0.64, "insert" }, { 0.81, "slap" },
 	},
-	revolver = {
+	revolver = { { .11,"release" }, { .43,"cover_open" }, { .51,"ejectDrum" }, { .68,"d_in" }, { .86,"cover_close" } },
+	fiveseven = {
 		{ 0.08, "release" }, { 0.16, "d_out" }, { 0.19, "drop" }, { 0.40, "cloth" },
 		{ 0.62, "d_in" }, { 0.84, "d_slide" },
 	},
@@ -104,7 +105,7 @@ local RELOADS = {
 		{ 0.05, "bolt_up" }, { 0.11, "bolt_back" }, { 0.30, "clip_in" }, { 0.45, "push" }, { 0.55, "push" },
 		{ 0.65, "push" }, { 0.75, "clip_out" }, { 0.84, "bolt_fwd" }, { 0.92, "bolt_down" },
 	},
-	duals = { { 0.08, "release" }, { 0.12, "d_out" }, { 0.30, "drop" }, { 0.36, "cloth" }, { 0.48, "d_in" }, { 0.86, "d_slide" } },
+	uzis = { { 0.08, "release" }, { 0.12, "d_out" }, { 0.30, "drop" }, { 0.36, "cloth" }, { 0.48, "d_in" }, { 0.86, "d_slide" } },
 	doublebarrel = { { 0.06, "cover_open" }, { 0.16, "drop" }, { 0.40, "cloth" }, { 0.76, "shell" }, { 0.85, "cover_close" } },
 	minigun = {
 		{ 0.08, "release" }, { 0.18, "box_out" }, { 0.26, "drop" }, { 0.46, "cloth" }, { 0.66, "box_in" },
@@ -120,7 +121,8 @@ local RELOADS = {
 	katana = {},
 }
 RELOADS.vector = RELOADS.smg
-RELOADS.uzis = RELOADS.duals
+RELOADS.duals = { { .13,"cloth" }, { .24,"release" }, { .55,"cloth" }, { .74,"cover_close" } }
+RELOADS.mp5, RELOADS.mp7 = RELOADS.smg, RELOADS.smg
 
 -- толчок камеры на каждый шаг перезарядки
 local STEP_KICK = {
@@ -144,8 +146,11 @@ local FEEL = {
 }
 do
 	-- новые стволы: назад, вверх, дрожь, возврат и наклон на перезарядке
-	local plain = V(0.3, 0.3, 0.5)
+	local plain = V(0.28, 0.24, 0.4)
 	for id, f in {
+		awp = {.18,.29,.45,7,plain}, badger = {.14,.32,1.3,17,plain}, val = {.06,.12,1,24,plain},
+		mp7 = {.065,.11,.95,24,plain}, mp5 = {.072,.12,.8,23,plain}, fal = {.16,.27,.87,13,plain},
+		fiveseven = {.09,.42,.55,16,V(.36,.15,-.48)},
 		ak = { 0.15, 0.3, 1.5, 17, plain }, burst = { 0.11, 0.17, 0.8, 22, plain }, vector = { 0.05, 0.07, 1.8, 28, V(0.3, 0.45, 0.75) },
 		duals = { 0.0, 0.0, 0.6, 14, Vector3.zero }, uzis = { 0.0, 0.0, 1.2, 24, Vector3.zero },
 		doublebarrel = { 0.22, 0.42, 1.0, 11, V(0.25, 0.1, 0.25) }, autoshotgun = { 0.14, 0.2, 1.4, 16, plain },
@@ -393,7 +398,7 @@ function Weapon:build_sounds()
 		shell = Sounds.clicks(0.15, { { 0.0, 0.9, 420, 60 }, { 0.06, 0.8, 2000, 130 } }, 0.15),
 		-- пистолет-пулемёт
 		slap = Sounds.foley(0.2, { { 0.0, 1.0, 1700, 90 }, { 0.015, 0.8, 4000, 140 }, { 0.05, 0.4, 900, 60 } }, 0.1),
-		-- Desert Eagle
+		-- Five-seveN
 		d_out = Sounds.foley(0.2, { { 0.0, 0.8, 1200, 80 }, { 0.035, 0.45, 600, 60 } }, 0.2),
 		d_in = Sounds.foley(0.22, { { 0.0, 0.8, 700, 70 }, { 0.035, 1.2, 240, 40 }, { 0.04, 0.6, 2100, 120 } }, 0.0),
 		d_slide = Sounds.foley(0.24, { { 0.0, 1.1, 1500, 60 }, { 0.022, 0.9, 3400, 100 }, { 0.065, 0.5, 900, 50 } }, 0.0),
@@ -494,9 +499,9 @@ function Weapon:view_model(view: CFrame, root: CFrame)
 		return
 	end
 	local line = Guns.SIGHTS[item.kind] or Guns.SIGHTS.rifle
-	local optic = spec.sight == "reddot" or spec.sight == "scope"
-	local point = if optic then item.parts.optic or line.optic else line.iron
-	local distance = if optic then (if spec.sight == "scope" then .225 else .19) else line.near
+	local optic = spec.sight ~= nil or spec.zoom ~= nil
+	local point = if optic then item.parts.optic or item.parts.scopeAxis or line.optic else line.iron
+	local distance = if optic then (if spec.sight == "scope" or spec.zoom then .225 else .19) else line.near
 	-- отдача бьёт назад и чуть задирает ствол вокруг линии прицела: точка прицела остаётся в центре
 	local feel = FEEL[item.kind] or FEEL.rifle
 	local held = CFrame.new(0, if optic then 0 else -(.045 + .075 * distance), -distance + feel.back * .18 * self.gun_kick + .025 * self.sg_kick)
@@ -509,6 +514,10 @@ function Weapon:view_model(view: CFrame, root: CFrame)
 	node.cf = self.third_cf:Lerp(model.upper:world(root):ToObjectSpace(view * held), k)
 	self.placed, self.placed_item = true, item
 	self:pose_arms()
+	if item.kind=="revolver" and self.twirl and self.twirl~=0 then
+		item.parts.left_hand.cf = CFrame.new(self.left_pos)
+		Guns.twirl(item.parts,self.twirl)
+	end
 end
 
 -- Камера «как в игре» по текущим настройкам, без качания: для примерки в меню
@@ -730,7 +739,7 @@ function Weapon:step(delta: number)
 	if self.reload_left > 0 then
 		local total = if self.item.kind == "shotgun" then self.sg_total else self:spec().reload
 		local passed = total - self.reload_left
-		self.reload_blend = smoothstep(0, 0.18, passed) * smoothstep(0, 0.16, self.reload_left)
+		self.reload_blend = smoothstep(0, min(.27,total*.21), passed) * smoothstep(0, min(.28,total*.22), self.reload_left)
 	end
 	-- с парными и луком на перезарядке не отворачиваемся: руки работают перед собой и за плечом
 	local square = Guns.AKIMBO[self.item.kind] or self.item.kind == "bow"
@@ -768,7 +777,7 @@ function Weapon:step(delta: number)
 	self.full_hint -= delta
 	self.lobby_blend = move_toward(self.lobby_blend, if self.lobby ~= "" then 1 else 0, delta * 3)
 	model.lobbyRest = if self.lobby ~= "" then 1 else 0
-	local engaged = self.lobby == "" and (firing or self.aiming or player.lean ~= 0 or player.sliding or player.crouching or wall.riding or self.rest < 1.2)
+	local engaged = self.lobby == "" and (self.reload_left > 0 or firing or self.aiming or player.lean ~= 0 or player.sliding or player.crouching or wall.riding or self.rest < 1.2)
 	self.engaged = engaged
 	player.model.compact = self.lobby == ""
 	-- пистолет: руки выпрямляются мгновенно, опускаются не спеша
@@ -827,7 +836,7 @@ function Weapon:update_reload(delta: number, firing: boolean)
 	end
 	local wants = Input.held("reload") and item.ammo < item.mag_size
 	-- пустой магазин: сначала доиграть помпу или затвор
-	if item.ammo == 0 and (item.kind ~= "shotgun" or self.pump_time > 0.6) and (item.kind ~= "sniper" or self.pump_time > 0.85) then
+	if item.ammo == 0 and (item.kind ~= "shotgun" or self.pump_time > 0.6) and ((item.kind ~= "sniper" and item.kind ~= "awp") or self.pump_time > 0.85) then
 		wants = true
 	end
 	-- после ракеты или болта сначала видно отдачу, потом руки берутся за новый
@@ -1031,7 +1040,7 @@ function Weapon:update_pump(delta: number)
 	local player = self.player
 	self.pump_time += delta * player.perks:more("firerate", Perks.STEP.firerate)
 	self.bolt_jolt *= math.exp(-16 * delta)
-	if self.item.kind == "sniper" then
+	if self.item.kind == "sniper" or self.item.kind == "awp" then
 		if self.pump_event >= 9 then
 			return
 		end
@@ -1158,7 +1167,7 @@ function Weapon:shake_camera(delta: number)
 	local extra = values.fov - FOV_NORMAL
 	local spec = self.specs[self.item.kind]
 	local aim_fov = (if spec then spec.fov else FOV_AIM) + extra * 0.5
-	local first = spec ~= nil and (values.aim_view == 1 or spec.sight == "scope") and self.item.kind ~= "potion"
+	local first = spec ~= nil and (values.aim_view == 1 or spec.sight == "scope" or spec.zoom ~= nil) and self.item.kind ~= "potion"
 	local mode = if first then 1 else 0
 	if not self.viewMode or zoom == 0 then
 		self.viewMode,self.modeSpeed = mode,0
@@ -1172,8 +1181,8 @@ function Weapon:shake_camera(delta: number)
 		aim_fov += THIRD_AIM_WIDER
 	end
 	-- оптика от первого лица приближает по-настоящему
-	if first and spec.sight == "scope" then
-		aim_fov = math.deg(2 * math.atan(math.tan(rad(values.fov) / 2) / 2))
+	if first and (spec.sight == "scope" or spec.zoom) then
+		aim_fov = math.deg(2 * math.atan(math.tan(rad(values.fov) / 2) / (spec.zoom or 2)))
 	else
 		aim_fov = lerp(aim_fov, min(aim_fov * 0.9, values.fov * 0.8), slide)
 	end
@@ -1419,7 +1428,7 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 	end
 	local player = self.player
 	local model = player.model
-	self.right_pos = Guns.RIGHT_HAND
+	self.right_pos = item.parts.right_rest or Guns.RIGHT_HAND
 	self.left_pos = item.parts.left_rest
 	local shotgun = item.kind == "shotgun"
 	local feel = FEEL[item.kind] or FEEL.rifle
@@ -1428,7 +1437,10 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 	local pistol = Guns.PISTOL[item.kind]
 	-- сверх наведения на прицел: отдача, затвор, дыхание
 	local angles = Vector3.zero
-	if player.sprinting and pistol then
+	local mp7 = item.kind == "mp7"
+	local oneHand = Stance.mp7Carry(model,mp7 and player.sprinting and self.reload_left<=0,delta)
+	if mp7 then model.carry = oneHand end
+	if player.sprinting and (pistol or mp7) then
 		local hand, turn = Guns.pistol_carry(model.phase, 1, true)
 		angles = turn
 		position = hand - euler(turn.X, turn.Y, turn.Z):VectorToWorldSpace(item.parts.right_rest)
@@ -1444,7 +1456,7 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		if Stance.longGun[item.kind] then
 			target = target:Lerp(Guns.shoulder(item.kind), self.third_aim)
 			local stride = math.min(self.walk,1) * (1-self.draw_k) * (1-self.ads_k)
-			position = position:Lerp(V(.172,.35,-.347),stride)
+			position = Stance.lowReady(position,stride,self.draw_k)
 			angles = V(.035,.36,-.055)*stride
 		end
 		position = position:Lerp(target, self.ads_k)
@@ -1465,19 +1477,19 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		end
 		angles += V(0, 0, randf_range(-0.15, 0.15) * feel.jitter * self.gun_kick)
 		-- пока передёргиваешь затвор, винтовка чуть заваливается набок
-		if item.kind == "sniper" and self.pump_time < 0.95 then
+		if (item.kind == "sniper" or item.kind == "awp") and self.pump_time < 0.95 then
 			local tip = smoothstep(0.16, 0.3, self.pump_time) * (1 - smoothstep(0.76, 0.94, self.pump_time))
 			angles += V(0.13 * tip, 0.12 * tip, -0.45 * tip)
 			position += V(-0.02 * tip, 0.015 * tip, 0.03 * tip)
 		end
-		if item.kind == "sniper" then
+		if item.kind == "sniper" or item.kind == "awp" then
 			position += V(0, 0, self.bolt_jolt.X)
 			angles += V(self.bolt_jolt.Y, 0, self.bolt_jolt.Z)
 		end
 		local calm = model.calm
 		local inhale = sin(model.breath - 0.7)
-		local free = if engaged then 0.25 else 1
-		position += V(sin(model.idle_time * 0.85) * 0.016, inhale * 0.022, 0) * calm * free
+		local free = 1 - .75*self.draw_k
+		position += V(0, inhale * 0.012, 0) * calm * free
 		if pistol then
 			-- камера за левым плечом: пистолет переезжает влево, иначе прячется за головой
 			local leftward = math.clamp(-self.side_now / math.max(Config.values.cam_side, 0.1), 0, 1) * self.draw_k
@@ -1522,15 +1534,13 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 	end
 	if pistol then
 		-- не стреляешь и не целишься: пистолет в опущенной правой, руки работают при беге
-		local k = if player.sprinting then 0 else smoothstep(0, 1, self.draw_k)
+		local k = if player.sprinting then self.reload_blend else smoothstep(0, 1, self.draw_k)
 		if k < 1 and self.lobby_blend < 0.5 then
 			local hand, turn = Guns.pistol_carry(model.phase, self.walk, player.sprinting)
 			local low = euler(turn.X, turn.Y, turn.Z)
 			basis = low:Lerp(basis, k)
 			position = (hand - low:VectorToWorldSpace(item.parts.right_rest)):Lerp(position, k)
-			if self.reload_left <= 0 then
-				model.carry = 1 - k
-			end
+			model.carry = (1-k)*(1-self.reload_blend)
 		end
 	end
 	-- лук и стрелу достают, не убирая его с прицела
@@ -1541,10 +1551,10 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		local held = if Guns.AKIMBO[kind] then rest_pos
 			-- трубу сдвигают назад, чтобы рука доставала до дула
 			elseif kind == "rpg" then rest_pos + V(-0.05, -0.04, 0.3)
-			elseif pistol then Guns.PISTOL_RELOAD else rest_pos + V(-0.08, 0.03, 0.02)
+			elseif pistol then Guns.PISTOL_RELOAD else rest_pos + V(-0.08, 0.045, -0.115)
 		position = position:Lerp(held, self.reload_blend)
 	end
-	position += V(0, self.mag_bump * 0.05, 0)
+	position += V(0, self.mag_bump * 0.021, 0)
 	local wall = player.wall
 	if wall.side > 0 then
 		position = V(lerp(position.X, -position.X, wall.blend), position.Y, position.Z)
@@ -1557,7 +1567,7 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		twirl = spin
 	end
 	item.parts.node.cf = Stance.carryTransition(model,item.parts.node,player.sprinting,basis + position,
-		delta,if firing or self.reload_left>0 then 1 else self.ads_k)
+		delta,if firing then 1 else max(self.ads_k,self.reload_blend))
 	if model.flipFold and model.flipFold > 0 and Stance.longGun[kind] then
 		item.parts.node.cf = Guns.fold_pose(item.parts.node.cf, model.flipFold)
 	end
@@ -1570,17 +1580,17 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		Guns.climb(item.parts, feel.up * self.gun_kick + 0.6 * self.sg_kick)
 	end
 	if kind ~= "katana" and kind ~= "bow" and not item.parts.guns then
-		local seat = if Stance.longGun[kind] then self.third_aim * (1-self.reload_blend) else 0
-		Guns.keep_out(item.parts, model, seat)
+		local seat = if Stance.longGun[kind] then max(self.third_aim, (1-self.walk)*(1-self.draw_k)) * (1-self.reload_blend) else 0
+		Guns.keep_out(item.parts, model, seat, self.reload_blend)
 	end
 	self.third_cf = item.parts.node.cf
 	if Stance.has(kind) then
 		self:pose_special()
 	elseif shotgun then
 		self:pose_shotgun()
-	elseif item.kind == "revolver" then
-		self:pose_deagle()
-	elseif item.kind == "smg" or item.kind == "vector" then
+	elseif item.kind == "fiveseven" then
+		self:pose_pistol()
+	elseif item.kind == "smg" or item.kind == "vector" or item.kind == "mp5" or item.kind == "mp7" then
 		self:pose_smg()
 	elseif item.kind == "lmg" then
 		self:pose_lmg()
@@ -1588,11 +1598,20 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		self:pose_kar()
 	else
 		self:pose_rifle()
+		if kind == "awp" and self.reload_left <= 0 then
+			local t = self.pump_time
+			local pull = smoothstep(.29,.47,t) - smoothstep(.55,.65,t)
+			local lift = smoothstep(.19,.28,t) - smoothstep(.65,.76,t)
+			local at = item.parts.handle_pos + V(0,.04*lift,.13*pull)
+			item.parts.handle.cf = CFrame.new(at)
+			self.right_pos = self.right_pos:Lerp(at+V(.041,0,0),smoothstep(.15,.27,t)-smoothstep(.73,.88,t))
+		end
 	end
 	Stance.glow(item.parts, self:stance())
 	self:pose_arms()
 	self:pose_laser()
 	self:pose_trail()
+	self.twirl = twirl
 	if twirl ~= 0 then
 		Guns.twirl(item.parts, twirl)
 	end
@@ -1732,15 +1751,6 @@ local function keys(t: number, list): Vector3
 	return list[#list][2]
 end
 
--- Новый магазин по дороге к оружию подбрасывают с переворотом и ловят
-local function flip(t: number, from: number, to: number, height: number): (Vector3, CFrame)
-	local k = smoothstep(from, to, t)
-	if k <= 0 or k >= 1 then
-		return Vector3.zero, CFrame.identity
-	end
-	return V(0, math.sin(math.pi * k) * height, 0), rotX(-2 * math.pi * k)
-end
-
 function Weapon:pose_rifle()
 	local parts = self.item.parts
 	self.left_pos = parts.left_rest
@@ -1763,13 +1773,13 @@ function Weapon:pose_rifle()
 			{ 0.60, under + V(-0.04, -0.1, 0) }, { 0.65, under }, { 0.71, under },
 			{ 0.79, grip }, { 0.86, grip + pull }, { 0.89, grip }, { 0.92, grip }, { 1.0, parts.left_rest } })
 		if t > 0.17 and t < 0.65 then
-			local hop, turn = flip(t, 0.49, 0.63, 0.17)
+			local hop, turn = V(0,0,.047)*sin(math.pi*smoothstep(.49,.65,t)), rotX(-.32*(1-smoothstep(.48,.65,t)))
 			mag_at = self.left_pos + V(0, 0.1, 0) + hop
 			mag_turn = turn
 		end
 		mag_shown = t < 0.28 or t > 0.45
 		if t > 0.79 and t < 0.89 then
-			handle_at += pull * clamp((t - 0.79) / 0.07, 0, 1)
+			handle_at += pull * (smoothstep(.79,.86,t)-smoothstep(.86,.89,t))
 		end
 	end
 	parts.mag.cf = CFrame.new(mag_at) * mag_turn
@@ -1800,13 +1810,13 @@ function Weapon:pose_smg()
 			{ 0.43, belt }, { 0.5, belt }, { 0.6, under + V(0, -0.12, 0) }, { 0.66, under }, { 0.72, under },
 			{ 0.78, pulled + V(0, 0.15, 0.02) }, { 0.81, notch + V(0, -0.02, -0.02) }, { 0.9, notch }, { 1.0, parts.left_rest } })
 		if t > 0.22 and t < 0.66 then
-			local hop, turn = flip(t, 0.50, 0.64, 0.16)
+			local hop, turn = V(0,0,.05)*sin(math.pi*smoothstep(.5,.66,t)), rotX(-.38*(1-smoothstep(.5,.66,t)))
 			mag_at = left + V(0, 0.11, 0) + hop
 			mag_turn = turn
 		end
 		mag_shown = t < 0.3 or t > 0.48
 		if t >= 0.1 and t < 0.81 then
-			handle_at += V(0, if t >= 0.16 then 0.012 else 0, 0.1 * clamp((t - 0.1) / 0.06, 0, 1))
+			handle_at += V(0,.012,.1) * (smoothstep(.1,.16,t)-smoothstep(.78,.81,t))
 		end
 	end
 	self.left_pos, self.right_pos = left, parts.right_rest
@@ -1816,7 +1826,7 @@ function Weapon:pose_smg()
 	parts.left_hand.cf = CFrame.new(left)
 end
 
-function Weapon:pose_deagle()
+function Weapon:pose_pistol()
 	local parts = self.item.parts
 	local left, mag_at = parts.left_rest, parts.mag_pos
 	local mag_shown = true
@@ -1838,13 +1848,13 @@ function Weapon:pose_deagle()
 		end
 		mag_shown = t < 0.19 or t > 0.42
 		if t > 0.42 and t < 0.66 then
-			local hop, turn = flip(t, 0.44, 0.59, 0.19)
-			mag_at = left + V(0, 0.1, -0.015) + hop
+			local hop, turn = V(0,0,.04)*sin(math.pi*smoothstep(.44,.62,t)), rotX(-.36*(1-smoothstep(.44,.62,t)))
+			mag_at = (left + V(0, 0.13, -0.03) + hop):Lerp(parts.mag_pos,smoothstep(.57,.62,t))
 			mag_turn = turn
 		end
 		slide = if self.item.ammo == 0 then 0.085 else 0
 		if t > 0.8 then
-			slide = if t < 0.86 then max(slide, 0.1 * clamp((t - 0.8) / 0.05, 0, 1)) else 0
+			slide = max(slide,.1*smoothstep(.8,.86,t)) * (1-smoothstep(.86,.9,t))
 		end
 	end
 	self.left_pos, self.right_pos = left, parts.right_rest
@@ -1881,7 +1891,7 @@ function Weapon:pose_lmg()
 		belt_shown = t < 0.2 or t > 0.66
 		cover = smoothstep(0.06, 0.14, t) * (1 - smoothstep(0.76, 0.8, t))
 		if t > 0.89 and t < 0.95 then
-			handle_at += V(0, 0, 0.16 * clamp((t - 0.89) / 0.04, 0, 1))
+			handle_at += V(0, 0, 0.16 * (smoothstep(.89,.93,t)-smoothstep(.93,.95,t)))
 		end
 	end
 	self.left_pos, self.right_pos = left, right
@@ -2005,6 +2015,16 @@ end
 function Weapon:reload_step(step: string)
 	local player = self.player
 	local parts = self.item.parts
+	if step == "ejectDrum" then
+		local origin = parts.cylinder:world(player:model_world())
+		for i=1,self.item.mag_size-self.item.ammo do
+			local angle = i*TAU/5
+			local out = V(.033*sin(angle),.033*math.cos(angle),.085)
+			Fx.drop(V(.022,.022,.065),origin*CFrame.new(out),player.body.real*.6 +
+				origin:VectorToWorldSpace(out*16),BRASS,false,2,self.shell_audio)
+		end
+		return
+	end
 	if step == "drop" and self.item.kind == "doublebarrel" then
 		-- из стволов вылетают две пустые гильзы
 		local pivot = self:pivot()
@@ -2041,7 +2061,7 @@ function Weapon:reload_step(step: string)
 	if self.reload_sounds[step] then
 		play(self.reload_audio, self.reload_sounds[step])
 	end
-	self.cam_kick += STEP_KICK[step] or Vector3.zero
+	self.cam_kick += (STEP_KICK[step] or Vector3.zero)*.56
 	if step == "insert" or step == "d_in" or step == "box_in" or step == "slap" then
 		self.mag_bump = 1
 	elseif step == "forward" or step == "push" or step == "cover_close" then
@@ -2350,10 +2370,9 @@ function Weapon:shoot_bullet()
 	end
 
 	self:recoil(id, spec)
-	if id ~= "sniper" and parts.port then
+	if id ~= "sniper" and id ~= "awp" and parts.port then
 		-- у Kar98k гильза вылетает позже, когда передёргиваешь затвор
-		self:eject(if id == "revolver" then 1.4 elseif id == "smg" or id == "vector" or id == "uzis" then 0.8 else 1,
-			id == "revolver" or self.shots % 3 == 1)
+		self:eject(if Arsenal.category(id) == "small" then .8 else 1, self.shots % 3 == 1)
 	end
 	if parts.guns then
 		parts.port = port
@@ -2378,7 +2397,14 @@ function Weapon:shoot_pellets()
 	local angle = self:pellet_angle()
 	local turn = Mathx.randf() * TAU
 	local spec = self.specs[id]
-	local muzzle = self:clear_muzzle(self.aim_info, self:muzzle(self.item.parts.muzzle))
+	local parts = self.item.parts
+	local muzzleAt = parts.muzzle
+	if parts.guns then
+		self.side = 3-self.side
+		self.kicks[self.side] = 1
+		muzzleAt = parts.guns[self.side].cf * (parts.muzzles[self.side] - V(parts.gun_x[self.side],0,0))
+	end
+	local muzzle = self:clear_muzzle(self.aim_info, self:muzzle(muzzleAt))
 	local hits, order, points = {}, {}, {}
 	local crates, crate_at = {}, nil
 	for i = 0, spec.pellets - 1 do
@@ -2707,8 +2733,10 @@ function Weapon:hit(target, damage: number, head: boolean, point: Vector3, heavy
 	end
 	local had_shield = target.shield > 0
 	if target.dummy then
+  local dealt = min(target.hp, damage)
   target:take_damage(damage)
   if self.player.rangeHud then
+   self.player.rangeHud:damageNumber(target.id, target.pos, 0, dealt, head)
    self.player.rangeHud:say((if head then "HEAD   " else "HIT   ")..math.round(damage).." DMG")
    if target.hp==0 then
     self.player.rangeHud:kill_confirm("Training dummy",head)
@@ -2765,7 +2793,7 @@ function Weapon:next_kick(id: string): Vector2
 	local n = self.shots
 	local perks = self.player.perks
 	local kick
-	if id == "ak" then
+	if id == "ak" or id == "badger" then
 		-- брыкается: сразу высоко вверх, потом широко водит из стороны в сторону
 		kick = if n < 3 then Vector2.new(0.12, 0.85) elseif n < 9 then Vector2.new(0.34, 0.52)
 			else Vector2.new(sin((n - 9) * 0.5) * 0.55, 0.2)
@@ -2773,8 +2801,8 @@ function Weapon:next_kick(id: string): Vector2
 		kick = Vector2.new(0.04, 0.36)
 	elseif id == "vector" then
 		kick = Vector2.new((if n % 2 == 0 then 0.1 else -0.1), if n < 8 then 0.17 else 0.07)
-	elseif id == "duals" then
-		kick = Vector2.new((if self.side == 1 then 0.2 else -0.2), 0.62)
+	elseif id == "fiveseven" or id == "fal" then
+		kick = Vector2.new(randf_range(-.12,.12), if id == "fal" then 1.65 else .84)
 	elseif id == "uzis" then
 		kick = Vector2.new((if self.side == 1 then 0.22 else -0.22) + randf_range(-0.1, 0.1), 0.13)
 	elseif id == "minigun" then
@@ -2787,7 +2815,7 @@ function Weapon:next_kick(id: string): Vector2
 		kick = Vector2.new(randf_range(-0.2, 0.2), 1.5)
 	elseif id == "bow" then
 		kick = Vector2.new(0, 0.45)
-	elseif id == "smg" then
+	elseif id == "smg" or id == "mp7" or id == "mp5" or id == "val" then
 		-- мелко дрожит влево-вправо и чуть лезет вверх: цель с прицела не сходит
 		local side = if n % 2 == 0 then 1 else -1
 		kick = Vector2.new(side * 0.14, if n < 6 then 0.24 else 0.09)
@@ -2796,7 +2824,7 @@ function Weapon:next_kick(id: string): Vector2
 		kick = if n < 4 then Vector2.new(0.04, 0.5) else Vector2.new(sin((n - 4) * 0.22) * 0.24, 0.06)
 	elseif id == "revolver" then
 		kick = Vector2.new(randf_range(-0.6, 0.6), randf_range(3.6, 4.2))
-	elseif id == "sniper" then
+	elseif id == "sniper" or id == "awp" then
 		kick = Vector2.new(randf_range(-0.4, 0.4), randf_range(4.0, 4.6))
 	else
 		-- штурмовая: короткий подъём в начале, потом почти стоит с лёгким покачиванием

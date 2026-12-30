@@ -133,6 +133,7 @@ function Others:arm(actor)
 		local gun = Guns[kind](actor.model.upper, Stickman.SKIN)
 		if i < 4 then
 			Guns.attach(gun, kind, Mods.clean(kind, actor.mods[i]))
+			gun.reloadTime = Mods.spec(kind, actor.mods[i]).reload
 		end
 		gun.node.nohit = true
 		gun.node.visible = i == 1
@@ -518,7 +519,7 @@ function Others:pose_reload(actor, gun, kind: string): Vector3?
 	if not gun.mag or not marks then
 		return nil
 	end
-	local turn = if kind == "revolver" then CFrame.Angles(-0.26, 0, 0) else CFrame.identity
+	local turn = if kind == "fiveseven" then CFrame.Angles(-0.26, 0, 0) else CFrame.identity
 	if t <= 0 then
 		gun.mag.visible = true
 		gun.mag.cf = CFrame.new(gun.mag_pos) * turn
@@ -575,6 +576,7 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 	local rest = if slot == 4 then POTION_POS else (Guns.REST[kind] or Guns.REST.rifle)
 	local position = rest
 	local pistol = slot ~= 4 and Guns.PISTOL[kind]
+	if gun.right_rest then right = gun.right_rest end
 	local angles = V(pitch, 0, 0)
 	if slot == 4 then
 		right, left = Guns.POTION_RIGHT, Guns.POTION_LEFT
@@ -582,7 +584,7 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 		if gun.left_hand then
 			gun.left_hand.cf = CFrame.new(left)
 		end
-	elseif sprinting and pistol then
+	elseif sprinting and (pistol or kind=="mp7") then
 		local hand, turn = Guns.pistol_carry(model.phase, 1, true)
 		angles = turn
 		position = hand - euler(turn.X, turn.Y, turn.Z):VectorToWorldSpace(gun.right_rest)
@@ -591,11 +593,11 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 	else
 		if Stance.longGun[kind] then
 			local stride = state.walk * (1-actor.draw_k)
-			position = rest:Lerp(V(.172,.35,-.347),stride):Lerp(Guns.shoulder(kind),actor.draw_k)
+			position = Stance.lowReady(rest,stride,actor.draw_k):Lerp(Guns.shoulder(kind),actor.draw_k)
 			angles += V(.035,.36,-.055)*stride
 		end
 		local calm = model.calm
-		position += V(sin(model.idle_time * 0.85) * 0.016, sin(model.breath - 0.7) * 0.022, 0) * calm
+		position += V(0, sin(model.breath - 0.7) * 0.012, 0) * calm
 		position += V(0, 0, 0.14 * actor.kick - (if pistol then 0 else 0.07 * math.max(pitch, 0)))
 		angles += V(0.22 * actor.kick, 0, 0)
 		if pistol then
@@ -623,7 +625,8 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 	end
 	local chest, poles = Stance.body(if slot == 4 then "potion" else kind, state)
 	model.chest_goal, model.poles = chest or Stickman.CHEST_TURN, poles
-	model.carry = 0
+	local carry = Stance.mp7Carry(model,kind=="mp7" and sprinting and actor.reload_t==0,delta)
+	model.carry = if kind=="mp7" then carry else 0
 	if pistol then
 		local k = if sprinting then 0 else actor.draw_k
 		if k < 1 then
@@ -638,7 +641,7 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 	end
 	if actor.reload > 0 and slot ~= 4 and kind ~= "bow" then
 		basis = basis:Lerp(if gun.guns then euler(pitch * 0.1, 0, 0) else euler(0.3 + pitch * 0.1, 0.3, 0.5), actor.reload)
-		position = position:Lerp(if pistol then Guns.PISTOL_RELOAD elseif gun.guns then rest else rest + V(-0.08, 0.03, 0.02), actor.reload)
+		position = position:Lerp(if pistol then Guns.PISTOL_RELOAD elseif gun.guns then rest else rest + V(-0.08, 0.045, -0.115), actor.reload)
 	end
 	actor.twirl = 0
 	if gun.right_hand and gun.right_rest and not gun.guns then
@@ -660,7 +663,7 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 	end
 	if special then
 		if kind ~= "katana" and kind ~= "bow" and not gun.guns then
-			Guns.keep_out(gun, model, if not sprinting and Stance.longGun[kind] then actor.draw_k * (1-actor.reload) else 0)
+			Guns.keep_out(gun, model, if not sprinting and Stance.longGun[kind] then max(actor.draw_k,1-state.walk) * (1-actor.reload) else 0, actor.reload)
 		end
 		state.belt = gun.node.cf:PointToObjectSpace(V(-0.2, 0.03, -0.14))
 		if kind == "bow" then
@@ -673,7 +676,7 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 			gun.right_hand.cf = CFrame.new(right)
 		end
 	elseif slot ~= 4 then
-		Guns.keep_out(gun, model, if not sprinting and Stance.longGun[kind] then actor.draw_k * (1-actor.reload) else 0)
+		Guns.keep_out(gun, model, if not sprinting and Stance.longGun[kind] then max(actor.draw_k,1-state.walk) * (1-actor.reload) else 0, actor.reload)
 		local thrown = self:pose_reload(actor, gun, kind)
 		if thrown then
 			left = thrown
@@ -818,16 +821,19 @@ function Others:update_actor(actor, delta: number, time: number)
 	end
 	actor.seen_at = time
 	actor.pos, actor.pitch, actor.model_yaw, actor.flags, actor.slot, actor.velocity = pos, pitch, model_yaw, flags, slot, velocity
-	actor.lean_x = lean
-	actor.slide,actor.slideV = Mathx.damp(actor.slide,actor.slideV,has(flags, Net.SLIDE),25,delta)
-	actor.crouch,actor.crouchV = Mathx.damp(actor.crouch,actor.crouchV,has(flags, Net.CROUCH),32,delta)
+	actor.lean_x,actor.leanV = Mathx.damp(actor.lean_x,actor.leanV,lean,40,delta)
+	actor.slide,actor.slideV = Mathx.damp(actor.slide,actor.slideV,has(flags, Net.SLIDE),if has(flags, Net.SLIDE)==1 then 24 else 15,delta)
+	if has(flags, Net.CROUCH)==1 and actor.slide > actor.crouch then
+		actor.crouch,actor.crouchV = actor.slide,0
+	end
+	actor.crouch,actor.crouchV = Mathx.damp(actor.crouch,actor.crouchV,has(flags, Net.CROUCH),16,delta)
 	actor.air,actor.airV = Mathx.damp(actor.air,actor.airV,has(flags, Net.AIR),34,delta)
 	actor.wall = move_toward(actor.wall, has(flags, Net.WALL), delta * 8)
-	actor.reload = move_toward(actor.reload, has(flags, Net.RELOAD), delta * 6)
+	actor.reload,actor.reloadV = Mathx.damp(actor.reload,actor.reloadV,has(flags, Net.RELOAD),24,delta)
 	-- доля перезарядки: чужая идёт по тем же ключам, что и своя
 	local spec = Arsenal.GUNS[actor.loadout[actor.slot] or actor.loadout[1]]
 	if spec and actor.slot ~= 4 and has(flags, Net.RELOAD) > 0 then
-		actor.reload_t = min(actor.reload_t + delta / spec.reload, 1)
+		actor.reload_t = min(actor.reload_t + delta / (actor.guns[actor.slot].reloadTime or spec.reload), 1)
 		if actor.reload_t > 0.8 then
 			actor.empty = false
 		end
@@ -864,7 +870,7 @@ function Others:update_actor(actor, delta: number, time: number)
 	local trick = if bit32.band(flags, Net.ROLL) ~= 0 then "roll" elseif bit32.band(flags, Net.FLIP) ~= 0 then "flip" else nil
 	if trick and trick ~= actor.trick then model:acrobat(trick) end
 	actor.trick = trick
-	model:animate(delta, loc, lean, actor.slide, actor.air, 0, 0, actor.crouch, actor.wall, actor.wall_side, 0.45)
+	model:animate(delta, loc, actor.lean_x, actor.slide, actor.air, 0, 0, actor.crouch, actor.wall, actor.wall_side, 0.45)
 	actor.pose_yaw = yaw
 	self:pose_gun(actor, pitch, delta)
 	if actor.twirl ~= 0 then
@@ -970,7 +976,7 @@ function Others:fire(id: number, kind: string, points)
 		return
 	end
 	local me = self.player.body.pos + V(0, 0.6, 0)
-	local silenced = actor.mods[slot] and actor.mods[slot].muzzle == "silencer"
+	local silenced = (gun and gun.suppressed) or actor.mods[slot] and actor.mods[slot].muzzle == "silencer"
 	local fire = gun and gun.fire
 	for _, point in points do
 		if fire == "beam" then
@@ -1007,7 +1013,7 @@ function Others:fire(id: number, kind: string, points)
 		return
 	end
 	if fire ~= "flame" then
-		Fx.flash(muzzle, if shotgun or kind == "sniper" then 0.2 else 0.09, C(1, 0.75, 0.25), 0.04)
+		Fx.flash(muzzle, if shotgun or kind == "sniper" or kind == "awp" then 0.2 else 0.09, C(1, 0.75, 0.25), 0.04)
 	end
 	local audio = if shotgun then actor.boom_audio else actor.shot_audio
 	if shotgun then
