@@ -28,8 +28,8 @@ local Crates = require(script.Parent.Crates)
 local Finale = require(script.Parent.Finale)
 
 local STEP = 1 / 60 -- физика ровно 60 раз в секунду, как в Godot
-local MOUSE_SENS = 0.003
-local TOUCH_LOOK = 1.5 -- провести пальцем короче, чем проехать мышью
+local MOUSE_SENS = .0028 -- radians per mouse delta unit at 1x
+local TOUCH_LOOK = .0045 -- radians per virtual touch pixel at 1x
 
 local me = Players.LocalPlayer
 local gui = me:WaitForChild("PlayerGui")
@@ -184,43 +184,18 @@ flash.viewer = function()
 	return cf.Position / Mathx.S, cf.LookVector
 end
 
--- Мышь читается один раз за кадр, прямо перед тем как поставить камеру: так лаг минимальный
-local moved = Vector2.zero -- запас на случай, если GetMouseDelta ничего не вернул
-UIS.InputChanged:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseMovement and Input.captured() then
-		moved += Vector2.new(input.Delta.X, input.Delta.Y)
-	end
-end)
-
--- Источник движения мыши должен быть один: если складывать GetMouseDelta и события,
--- одно и то же движение применяется дважды и камеру «заносит»
-local has_delta = false
-
 local touch = Touch.new(hud, weapon)
 hud.touch = touch
 
-local function look()
-	local delta = UIS:GetMouseDelta()
-	if delta ~= Vector2.zero then
-		has_delta = true
-	elseif not has_delta then
-		delta = moved
-	end
-	moved = Vector2.zero
+-- Mouse delta already covers one rendered frame. Never mix it with event
+-- deltas, time scaling or UI scaling. Touch keeps its screen-space units.
+local function look(captured: boolean)
 	local finger = touch:take_look()
-	if touch.on then
-		delta = finger * TOUCH_LOOK
-	end
-	if not Input.captured() then
-		return
-	end
-	-- как в Godot: чувствительность считается в «виртуальных» пикселях окна 1152x648
-	local sens = MOUSE_SENS * Config.values.sens / hud.canvas.k
-	sens *= 1 + (Config.values.aim_sens - 1) * weapon.ads_k
-	-- у снайперки приближение сильнее: мышь в прицеле замедляется вместе с ним
-	if weapon.ads > 0 and weapon.cam_fov < 46 then
-		sens *= weapon.cam_fov / 46
-	end
+	if not captured then return end
+	local delta = if touch.on then finger else UIS:GetMouseDelta()
+	if delta == Vector2.zero then return end
+	local base = if touch.on then TOUCH_LOOK / hud.canvas.k else MOUSE_SENS
+	local sens = base * Config.values.sens * weapon:look_scale()
 	local up = if Config.values.invert_y then -1 else 1
 	player.yaw -= delta.X * sens
 	local pitch = math.clamp(player.pitch - delta.Y * sens * up, -1.2, 0.9)
@@ -404,7 +379,7 @@ local function frame(delta: number)
 		else Enum.MouseBehavior.Default
 	UIS.MouseIconEnabled = not (captured or cinema)
 	camera.CameraType = Enum.CameraType.Scriptable
-	look()
+	look(captured)
 	touch:update()
 
 	-- матч общий: меню на M ничего не останавливает
@@ -438,7 +413,7 @@ local function frame(delta: number)
 		view, fov = finale:step(delta)
 	end
 	player.model.root.visible = not menu:hides_player() and not finale.active
-	weapon:view_model(view, CFrame.new(pos) * turn)
+	weapon:view_model(view, CFrame.new(pos) * turn, alpha)
 	local body = CFrame.new(pos) * turn
 	player.model.root:render(body, me_folder)
 	ghosts:update(delta, if player.dead then nil else player.utility:trail(), player.model, pos, view.Position)

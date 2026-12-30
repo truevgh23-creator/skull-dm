@@ -640,16 +640,20 @@ function Hud:stamina(c)
 	local denied = math.clamp(player.stamina_denied * 4, 0, 1)
 	local wait = player:slide_wait()
 	local k = if self:fingers() then 1.22 else 1
-	local y = self.staminaY
+	-- Keep the optic clear. Show spent charges below it while aiming.
+	local aimed = Mathx.smoothstep(.35,.95,self.weapon.fp)
+	local y = self.staminaY + 92*aimed
 	local idle = player.stamina >= count and wait == 0 and not player.sliding and denied == 0
-	local alpha = if idle then 0.82 else 1
+	local opacity = if idle then 1-aimed else 1
+	if opacity<=0 then return end
+	local alpha = if idle then .82*opacity else 1
 	local energy = Theme.Highlight:Lerp(Theme.Critical, denied)
 	local step = 66 / count
 	local width = (step - 2) * k
 	for i = 1, count do
 		local x = (-32 + (i - 1) * step) * k
 		local fill = math.clamp(player.stamina - (i - 1), 0, 1)
-		c:rect(x, y - 2 * k, width, 4 * k, Theme.Text, 0.17, "round")
+		c:rect(x, y - 2 * k, width, 4 * k, Theme.Text, .17*opacity, "round")
 		if fill > 0 then
 			local tint = if fill >= 0.999 then Theme.Text:Lerp(Theme.Critical, denied) else energy
 			c:rect(x, y - 2 * k, width * fill, 4 * k, tint, alpha, "round")
@@ -658,9 +662,9 @@ function Hud:stamina(c)
 
 	-- Полная синяя шкала означает, что подкат доступен.
 	local ready = 1 - wait
-	c:rect(-32 * k, y + 4 * k, 64 * k, 2 * k, Theme.Shield, 0.22, "round")
+	c:rect(-32 * k, y + 4 * k, 64 * k, 2 * k, Theme.Shield, .22*opacity, "round")
 	if ready > 0 then
-		c:rect(-32 * k, y + 4 * k, 64 * k * ready, 2 * k, Theme.Shield, if idle then 0.86 else 1, "round")
+		c:rect(-32 * k, y + 4 * k, 64 * k * ready, 2 * k, Theme.Shield, if idle then .86*opacity else 1, "round")
 	end
 end
 

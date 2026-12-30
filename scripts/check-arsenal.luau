@@ -49,14 +49,26 @@ for _,kind in Arsenal.ORDER do
 	model:animate(1/60,V.zero,0)
 	w:pose_gun(false,1/60,false)
 	if Stance.longGun[kind] then assert(parts.node.cf.X<.2,kind) end
-	if kind=="awp" then
-		w.fp=1
-		w:view_model(CF.identity,CF.identity)
-		local axis = parts.node:world(CF.identity)*parts.scopeAxis
-		assert(math.abs(axis.X)+math.abs(axis.Y)<.001 and axis.Z<0)
-		w.fp=0
-		w:view_model(CF.identity,CF.identity)
+	-- Every optic stays on the crosshair during lean and visual recoil.
+	local tilted=CF.new(-.45,.78,0)*CF.Angles(.1,.18,.1)
+	local function checkOptic()
+		w.fp,w.sightKick=1,1
+		w:view_model(tilted,CF.identity)
+		local point=assert(parts.optic or parts.scopeAxis,kind)
+		local axis=tilted:PointToObjectSpace(parts.node:world(CF.identity)*point)
+		assert(math.abs(axis.X)+math.abs(axis.Y)<.001 and axis.Z<0,kind)
+		w.fp,w.sightKick=0,0
+		w:view_model(tilted,CF.identity)
 	end
+	if spec.zoom then checkOptic() end
+	for _,sight in Mods.options(kind,"sight") do
+		local equipped = {sight=sight}
+		Guns.attach(parts,kind,equipped)
+		w.specs[kind] = Mods.spec(kind,equipped)
+		checkOptic()
+	end
+	Guns.attach(parts,kind,{})
+	w.specs[kind] = spec
 	if kind=="mp7" then
 		player.sprinting = true
 		for _=1,20 do w:pose_gun(false,1/60,false) end

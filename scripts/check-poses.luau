@@ -232,3 +232,96 @@ for _,fps in {30,60,120} do
 	end
 end
 print("Roll, early touchdown, sprint to slide and interruptions passed")
+
+
+-- Both shoulders, incl. opposite-side peeks, must clear the avatar and
+-- restore the saved shoulder. The eye still respects a wall on the left.
+player.world=load("World").new()
+player.body.pos=V.zero
+player.pitch,player.yaw,player.lean,player.lean_x=0,0,0,0
+weapon.ads,weapon.ads_k,weapon.reload_left=0,0,0
+spec.ads,spec.reload=.22,1.6
+local function advance(seconds,held,fps)
+	for i=1,math.ceil(seconds*fps) do
+		weapon:update_aim(1/fps,held)
+		weapon:shake_camera(1/fps)
+	end
+end
+for _,shoulder in {-1,1} do
+	values.cam_shoulder,values.aim_view=shoulder,2
+	for _,lean in {-1,1} do
+		player.lean,player.lean_x=lean,.45*lean
+		advance(.65,true,60)
+		local cam=weapon:camera_cframe()
+		assert(cam.X*lean>.91 and weapon.fp==0)
+		player.lean,player.lean_x=0,0
+		advance(.65,false,60)
+		assert(math.abs(weapon:camera_cframe().X-.9*shoulder)<.001)
+	end
+end
+player.lean,player.lean_x=-1,-.45
+player.world:add(CF.new(-.85,.7,0),V.new(.1,2,4))
+advance(.5,true,60)
+assert(math.abs(weapon:camera_cframe().X+.6)<.001)
+player.world=load("World").new()
+for _,fps in {30,60,120} do
+	for _,forced in {true,false} do
+		spec.sight=if forced then "scope" else nil
+		values.aim_view=if forced then 2 else 1
+		advance(.8,true,fps)
+		assert(weapon.fp==1 and math.abs(weapon:camera_cframe().X+.45)<.001)
+		weapon:start_reload()
+		advance(.12,true,fps)
+		assert(not weapon.aiming and weapon.fp<.12)
+		advance(.32,true,fps)
+		assert(weapon.fp==0 and weapon.ads==0 and weapon:camera_cframe().Z>1.8)
+		weapon:stop_reload()
+		advance(.7,false,fps)
+		assert(weapon.fp==0)
+		advance(.7,true,fps)
+		weapon:start_reload()
+		advance(.4,true,fps)
+		weapon:stop_reload()
+		advance(.7,true,fps)
+		assert(weapon.fp==1 and values.aim_view==(if forced then 2 else 1))
+	end
+end
+print("Lean clearance, shoulder restore, scoped reload and held aim passed")
+
+
+-- Screen displacement at the reticle stays constant through optical zoom.
+-- Sample between simulation ticks, including a quick release and re-aim.
+values.aim_sens,values.aim_view=1,1
+player.lean,player.lean_x=0,0
+local function projection(fov)
+	return math.tan(math.rad(fov)*.5)
+end
+for _,base in {65,80,95} do
+	values.fov=base
+	for _,power in {1,2,3,5} do
+		spec.sight=nil
+		spec.zoom=if power>1 then power else nil
+		advance(1,false,60)
+		for _,held in {true,false,true} do
+			for i=1,(if held then 44 else 6) do
+				weapon:update_aim(1/60,held)
+				weapon:shake_camera(1/60)
+				for _,alpha in {0,.25,.5,.75,1} do
+					local _,fov=weapon:render_camera(weapon:pivot(),alpha)
+					local scale=weapon:look_scale()
+					assert(math.abs(scale*projection(base)/projection(fov)-1)<1e-5)
+				end
+			end
+		end
+		local steady=weapon:look_scale()
+		if spec.zoom then assert(math.abs(steady-1/power)<1e-5) end
+		values.aim_sens=.72
+		assert(math.abs(weapon:look_scale()-steady*.72)<1e-6)
+		values.aim_sens=1
+	end
+end
+player.sprinting=true
+advance(1,false,60)
+weapon:render_camera(weapon:pivot(),1)
+assert(weapon:look_scale()==1)
+print("Linear aim sensitivity, zoom reversals, scopes and sprint passed")

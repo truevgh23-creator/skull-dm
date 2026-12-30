@@ -454,13 +454,25 @@ end
 
 -- Прицеливание от первого лица: перед самой отрисовкой ствол ставится у глаза, линией прицела
 -- Align the optic in camera space after all body and camera animation.
-function Weapon:view_model(view: CFrame, root: CFrame)
+function Weapon:view_model(view: CFrame, root: CFrame, alpha: number?)
 	local player = self.player
 	local model = player.model
 	local item = self.item
 	local spec = self.specs[item.kind]
-	local k = if self.lobby == "" and not player.dead and spec then self.fp else 0
-	model:first_person(k > 0.5, item.kind == "bow" and not self.launcher.visible)
+	local playing = self.lobby == "" and not player.dead
+	local t = alpha or 1
+	local k = if playing and spec then lerp(self.prevFP or self.fp,self.fp,t) else 0
+	-- Fade the local helmet and vest only when they cross the sightline.
+	local fade = smoothstep(.26,.65,k)
+	local crossing = max(smoothstep(0,.2,abs(player.lean or 0)),smoothstep(0,.25,k))
+	if playing and crossing>0 and k<.65 then
+		local head = model.head:world(root):PointToWorldSpace(V(0,.15,0))
+		local eye = view:PointToObjectSpace(head)
+		if eye.Z<.2 then
+			fade = max(fade,crossing*(1-smoothstep(.22,.41,math.sqrt(eye.X*eye.X+eye.Y*eye.Y))))
+		end
+	end
+	model:first_person(k>=.65, item.kind == "bow" and not self.launcher.visible,fade)
 	if self.lobby ~= "" then
 		self.placed = false
 		item.parts.node.visible = false
@@ -495,17 +507,26 @@ function Weapon:view_model(view: CFrame, root: CFrame)
 	local line = Guns.SIGHTS[item.kind] or Guns.SIGHTS.rifle
 	local optic = spec.sight ~= nil or spec.zoom ~= nil
 	local point = if optic then item.parts.optic or item.parts.scopeAxis or line.optic else line.iron
-	local distance = if optic then (if spec.sight == "scope" or spec.zoom then .225 else .19) else line.near
+	local distance = line.near + .035
+	if spec.zoom then
+		distance = .27 + .048 * max(0,spec.zoom-2)
+	elseif optic then
+		distance = if spec.sight=="scope" then .27 else .23
+	end
 	-- отдача бьёт назад и чуть задирает ствол вокруг линии прицела: точка прицела остаётся в центре
 	local feel = FEEL[item.kind] or FEEL.rifle
-	local held = CFrame.new(0, if optic then 0 else -(.045 + .075 * distance), -distance + feel.back * .18 * self.gun_kick + .025 * self.sg_kick)
-		* CFrame.Angles(feel.up * .025 * self.gun_kick + .012 * self.sg_kick, 0, 0) * CFrame.new(-point)
+	local kick = lerp(self.prevSightKick or 0,self.sightKick or 0,t)
+	local drop = if optic then 0 else .024 + .032*distance
+	local held = CFrame.new(0,-drop,-distance + min(.019,feel.back*.12)*kick)
+		* CFrame.Angles(min(.008,feel.up*.018)*kick,0,0) * CFrame.new(-point)
 	-- на перезарядке и при доставании ствол опускается вбок: видно, что с ним делают
 	local away = max(self.reload_blend, if self.equip_left > 0 then self.equip_left / item.equip_time else 0)
 	if away > 0 then
 		held = held:Lerp(CFrame.new(0.1, -0.2, -0.45) * euler(0.3, 0.35, -0.35), min(away, 1))
 	end
-	node.cf = self.third_cf:Lerp(model.upper:world(root):ToObjectSpace(view * held), k)
+	-- Let the camera approach the shoulder before bringing the optic to the eye.
+	local raise = smoothstep(.26,.98,k)
+	node.cf = self.third_cf:Lerp(model.upper:world(root):ToObjectSpace(view * held),raise)
 	self.placed, self.placed_item = true, item
 	self:pose_arms()
 	if item.kind=="revolver" and self.twirl and self.twirl~=0 then
@@ -540,6 +561,8 @@ function Weapon:reset()
 	self.cam_kick = Vector3.zero
 	self.cam_rot = CFrame.identity
 	self.cameraAim,self.cameraSpeed,self.fp,self.third_aim = 0,0,0,0
+	self.prevFP,self.sightKick,self.prevSightKick = 0,0,0
+	self.prevZoom,self.focusFov,self.prevFocusFov = 0,nil,nil
 	self.lastRight,self.lastLook,self.lastOrigin,self.lastPivot = nil,nil,nil,nil
 	self.prevCameraOffset,self.lastCameraOffset,self.cameraPos = nil,nil,nil
 	self.sideLimit,self.rearLimit,self.viewMode,self.aimFov = nil,nil,nil,nil
@@ -633,6 +656,26 @@ function Weapon:scroll(step: number)
 	end
 end
 
+-- Read the current trigger after reload processing, including auto-reload
+-- and interrupted shell loading. Releasing aim mid-reload cancels re-entry.
+function Weapon:update_aim(delta: number, held: boolean)
+	local kind = self.item.kind
+	local canAim = kind ~= "potion" and kind ~= "katana"
+	local loading = self.reload_left > 0
+	self.aiming = held and canAim and not loading
+	local spec = self.specs[kind]
+	local duration = (spec and spec.ads) or .2
+	if loading then
+		duration = .11
+	elseif self.player.sliding and canAim then
+		duration = SLIDE_AIM_TIME
+	elseif not self.aiming then
+		duration *= .6
+	end
+	self.ads = move_toward(self.ads, if self.aiming then 1 else 0, delta/duration)
+	self.ads_k = smoothstep(0,1,self.ads)
+end
+
 function Weapon:step(delta: number)
 	local player = self.player
 	local model = player.model
@@ -645,19 +688,6 @@ function Weapon:step(delta: number)
 	-- у катаны кнопка прицела это выпад, а не прицел
 	local aimDown = Input.aim() and not player.utility:trackingOrb()
 	local aim_key = active and not sprinting and not hooked and aimDown
-	local can_aim = self.item.kind ~= "potion" and self.item.kind ~= "katana"
-	self.aiming = aim_key and can_aim
-	-- вскинуть ствол к глазу стоит времени: у каждой пушки своего, обвесы его меняют
-	local held = self.specs[self.item.kind]
-	local ads_time = if held then held.ads else 0.2
-	if player.sliding and can_aim then
-		-- Каждое нажатие и отпускание меняет направление зума прямо в движении.
-		-- Можно снова приблизить, пока предыдущий переход ещё не закончился.
-		self.ads = Mathx.move_toward(self.ads, if self.aiming then 1 else 0, delta / SLIDE_AIM_TIME)
-	else
-		self.ads = Mathx.move_toward(self.ads, if self.aiming then 1 else 0, delta / (if self.aiming then ads_time else ads_time * 0.6))
-	end
-	self.ads_k = self.ads * self.ads * (3 - 2 * self.ads)
 
 	for i = 1, 5 do
 		local down = Input.number(i)
@@ -706,6 +736,7 @@ function Weapon:step(delta: number)
 
 	self:update_pump(delta)
 	self:update_reload(delta, firing)
+	self:update_aim(delta, aim_key)
 	self:update_drink(delta, active and not hooked and Input.fire())
 
 	local item = self.item
@@ -1094,7 +1125,7 @@ end
 
 -- Critically damp the visual zoom only. Preserve velocity across quick aim reversals.
 function Weapon:step_camera_aim(delta: number): number
-	local target = self.ads_k
+	local target = if (self.reload_left or 0)>0 then 0 else self.ads_k
 	local omega = 34
 	local offset = self.cameraAim - target
 	local slope = self.cameraSpeed + omega * offset
@@ -1107,8 +1138,23 @@ function Weapon:step_camera_aim(delta: number): number
 	return self.cameraAim
 end
 
+-- Match displacement near the center of the image. Only optical zoom
+-- affects sensitivity, never the temporary FOV effects of recoil or sprint.
+function Weapon:look_scale(): number
+	local t = self.lookAlpha or 1
+	local zoom = lerp(self.prevZoom or 0,self.cameraAim,t)
+	if zoom == 0 then return 1 end
+	local values = Config.values
+	local fov = lerp(self.prevFocusFov or values.fov,self.focusFov,t)
+	local ratio = math.tan(rad(fov)*.5) / math.tan(rad(values.fov)*.5)
+	return ratio * lerp(1,values.aim_sens,zoom)
+end
+
 -- Keep mouse rotation current while filling the gaps between physics ticks.
 function Weapon:render_camera(pivot: CFrame, alpha: number): (CFrame, number)
+	-- GetMouseDelta on the next frame corresponds to this displayed zoom,
+	-- including frames between simulation ticks and reversals out of ADS.
+	self.lookAlpha = if self.prevCameraOffset then alpha else 1
 	local view, fov
 	if self.prevCameraOffset then
 		local offset = self.prevCameraOffset:Lerp(self.lastCameraOffset,alpha)
@@ -1157,6 +1203,7 @@ function Weapon:shake_camera(delta: number)
 	end
 	self.cameraPos = player.body.pos
 	self.prevCameraOffset,self.prevCameraRot,self.prevCameraFov = self.lastCameraOffset,self.cam_rot,self.cam_fov
+	self.prevZoom,self.prevFocusFov = self.cameraAim,self.focusFov
 	local zoom = self:step_camera_aim(delta)
 	local model = player.model
 	local wall = player.wall
@@ -1180,7 +1227,10 @@ function Weapon:shake_camera(delta: number)
 		self.viewMode,self.modeSpeed = Mathx.damp(self.viewMode,self.modeSpeed,mode,28,delta)
 	end
 	local aiming = if spec and self.lobby == "" then zoom else 0
+	self.prevFP = self.fp
 	self.fp = aiming*self.viewMode
+	self.prevSightKick = self.sightKick or 0
+	self.sightKick = lerp(self.prevSightKick,min(1.5,(self.gun_kick or 0)+(self.sg_kick or 0)),1-math.exp(-36*delta))
 	self.third_aim = aiming*(1-self.viewMode)
 	if not first and spec then
 		aim_fov += THIRD_AIM_WIDER
@@ -1198,6 +1248,7 @@ function Weapon:shake_camera(delta: number)
 		self.aimFov,self.aimFovSpeed = Mathx.damp(self.aimFov,self.aimFovSpeed,aim_fov,28,delta)
 	end
 	self.fov = lerp(self.fov_wide,self.aimFov,zoom)
+	self.focusFov = lerp(values.fov,self.aimFov,zoom)
 	local lean_x, lean = player.lean_x, player.lean
 	local grounded = player.body.on_floor and not player.sliding
 	self.walk = lerp(self.walk, if grounded then model.stride / model.RUN_STRIDE else 0, 1 - math.exp(-10 * delta))
@@ -1207,16 +1258,21 @@ function Weapon:shake_camera(delta: number)
 	local dip = sin(progress * PI)^2
 	local side = model:stance_side() * sin(progress * PI)
 	self.side_now,self.sideSpeed = Mathx.damp(self.side_now,self.sideSpeed,values.cam_side*values.cam_shoulder,24,delta)
+	-- Lean already has a damped input curve. Carry the camera to the
+	-- peeking shoulder without changing the saved shoulder preference.
 	local shoulder = self.side_now
+	local leanAmount = abs(lean)
+	local peek = clamp(values.cam_side,.55,.88)
+	shoulder = lerp(shoulder,sign(lean)*peek,leanAmount)
 	if sign(self.side_now) == wall.side then
-		shoulder = lerp(self.side_now, -self.side_now * .8, wall.blend)
+		shoulder = lerp(shoulder, -self.side_now * .8, wall.blend)
 	end
 	local pivot_cf = self:pivot()
 	local follow = 1-math.exp(-27*delta)
-	self.bobX = lerp(self.bobX or 0,side*.02*bob + .35*self.reload_blend,follow)
+	self.bobX = lerp(self.bobX or 0,side*.02*bob + .24*clamp(shoulder*2,-1,1)*self.reload_blend,follow)
 	self.bobY = lerp(self.bobY or 0,-dip*.032*bob,follow)
 	local offset = shoulder * (self.frameScale or 1) * lerp(1, THIRD_AIM_SIDE, self.third_aim)
-		+ lean_x * 1.5 + self.bobX
+		+ lean_x * .8 + self.bobX
 	local clear = self:clear_side(offset,pivot_cf)
 	local travel = pivot_cf.Position-(self.lastPivot or pivot_cf.Position)
 	local sideOrbit = (pivot_cf.RightVector-(self.lastRight or pivot_cf.RightVector))*offset
