@@ -103,8 +103,14 @@ return function(Menu, kit)
 		self.toast_left = 3.2
 	end
 
-	function Menu:levelup(level: number, skulls: number, _given)
-		self:toast(`LEVEL {level}!  +{skulls} skulls`)
+	function Menu:levelup(level: number, skulls: number, given)
+		local names={}
+		for _,key in given or {} do
+			local gun=Arsenal.GUNS[string.match(key,"^gun:(%w+)$")]
+			if gun then table.insert(names,gun.title) end
+		end
+		local reward=if #names>0 then "   /   "..table.concat(names,", ") else ""
+		self:toast(`LEVEL {level}!  +{skulls} skulls{reward}`)
 		if self.state == "main" then
 			self.sounds.bought:play()
 		end

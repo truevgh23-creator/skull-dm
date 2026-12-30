@@ -172,10 +172,6 @@ function Match:join(player)
 		-- щедрый режим: при входе у каждого не меньше SkullFloor черепов (атрибут Workspace, 0 выключает)
 		local floor = math.floor(tonumber(workspace:GetAttribute("SkullFloor")) or 0)
 		actor.profile.skulls = math.max(actor.profile.skulls, floor)
-		-- AllGuns открывает оружие, обвесы выдаются за опыт.
-		if workspace:GetAttribute("AllGuns") then
-			Profiles.grant_gear(actor.profile)
-		end
 		if player.UserId == OWNER then
 			Profiles.grant_all(actor.profile)
 			if game:GetService("RunService"):IsStudio() then
@@ -184,7 +180,6 @@ function Match:join(player)
 		end
 		if self.actors[player.UserId] == actor then
 			self:arm(actor)
-			self:send_profile(actor)
 			self.progress:ready(actor)
 		end
 	end)
@@ -1000,18 +995,7 @@ function Match:message(player, what, ...)
 		end
 	elseif what == "leave" then
 		actor.deployed, actor.alive, actor.run = false, false, 0
-	elseif what == "buy" then
-		local id = ...
-		local profile = actor.profile
-		local gun = if Arsenal.valid(id) then Arsenal.GUNS[id] else nil
-		if gun and profile.loaded and not profile.owned[id] and profile.skulls >= gun.price then
-			profile.skulls -= gun.price
-			profile.owned[id] = true
-			profile.dirty = true
-			self.send.to(player, "bought", id)
-			self.profiles:save(player.UserId, profile)
-		end
-		self:send_profile(actor)
+
 	elseif what == "buy_skin" then
 		local kind, i = ...
 		local profile = actor.profile

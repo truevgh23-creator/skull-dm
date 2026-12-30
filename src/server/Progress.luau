@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local client = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("SkullDM")
+local Profiles = require(script.Parent.Profiles)
 local Arsenal = require(client:WaitForChild("Arsenal"))
 local Meta = require(client:WaitForChild("Meta"))
 local Skins = require(client:WaitForChild("Skins"))
@@ -64,11 +65,15 @@ function Progress:roll(actor)
 	end
 end
 
--- наградные скины за уровень: выдаются сами
+-- Automatic weapon and skin rewards, including skipped levels.
 function Progress:grant(actor): { string }
 	local profile = actor.profile
 	local given = {}
-	for _, key in Skins.earned((Meta.level(profile.xp))) do
+	local level = Meta.level(profile.xp)
+	for _, id in Profiles.unlock_weapons(profile,level) do
+		table.insert(given,"gun:"..id)
+	end
+	for _, key in Skins.earned(level) do
 		if not profile.skins[key] then
 			profile.skins[key] = true
 			profile.dirty = true

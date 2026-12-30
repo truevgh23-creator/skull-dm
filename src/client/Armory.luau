@@ -75,13 +75,13 @@ function Armory.model(gun: string, equipped: { [string]: string }, skin: number?
 	return root, parts
 end
 
-local function key_of(gun: string, equipped: { [string]: string }): string
+local function key_of(gun: string, equipped: { [string]: string }, paint: number?): string
 	local names = {}
 	for slot, mod in equipped do
 		table.insert(names, slot .. "=" .. mod)
 	end
 	table.sort(names)
-	return `{gun} {table.concat(names, " ")} {Skins.selected(gun)}`
+	return `{gun} {table.concat(names, " ")} {paint or Skins.selected(gun)}`
 end
 
 function Armory.new(parent: Instance)
@@ -211,8 +211,8 @@ function Armory:hide()
 end
 
 -- В кадре всегда одно оружие. Обновляем его при смене обвеса или скина.
-function Armory:focus(id: string, equipped: { [string]: string })
-	local key = key_of(id, equipped)
+function Armory:focus(id: string, equipped: { [string]: string }, paint: number?)
+	local key = key_of(id, equipped, paint)
 	local previous = self.gun
 	if previous and previous.key == key then return end
 	if previous then
@@ -225,7 +225,7 @@ function Armory:focus(id: string, equipped: { [string]: string })
 	end
 	local holder = Instance.new("Model")
 	holder.Name = id
-	local root = Armory.model(id, equipped)
+	local root = Armory.model(id, equipped, paint)
 	local low, high = Armory.bounds(root)
 	self.gun = {
 		key = key, id = id, root = root, holder = holder, center = (low + high) / 2,

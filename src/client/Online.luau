@@ -188,10 +188,6 @@ function Online:buy_skin(kind: string, index: number)
 	event:FireServer("buy_skin", kind, index)
 end
 
-function Online:buy(id: string)
-	event:FireServer("buy", id)
-end
-
 function Online:equip(slot: number, id: string)
 	event:FireServer("equip", slot, id)
 end
@@ -453,12 +449,6 @@ end
 
 function Online:on_rope(id: number, anchor)
 	self.ctx.others:rope(id, anchor or nil)
-end
-
-function Online:on_bought(id: string)
-	if self.menu then
-		self.menu:bought(id)
-	end
 end
 
 function Online:on_crate(id: number, hp: number)

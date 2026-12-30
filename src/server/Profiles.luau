@@ -1,6 +1,7 @@
 -- Сохранения игроков: черепа в банке, купленное оружие и лодаут. Лежат в DataStore Roblox
 local StarterPlayer = game:GetService("StarterPlayer")
 local client = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("SkullDM")
+local Meta = require(client:WaitForChild("Meta"))
 local Arsenal = require(client:WaitForChild("Arsenal"))
 local Mods = require(client:WaitForChild("Mods"))
 local Gadgets = require(client:WaitForChild("GadgetRules"))
@@ -100,17 +101,22 @@ function Profiles.grant_all(profile)
 	end
 end
 
--- AllGuns grants the weapons. Attachments follow weapon XP.
-function Profiles.grant_gear(profile)
-	for _, gun in Arsenal.ORDER do
-		profile.owned[gun] = true
+-- Account levels grant weapons. Mastery XP only grants attachments and finishes.
+function Profiles.unlock_weapons(profile, level)
+	local unlocked={}
+	for _,id in Arsenal.ORDER do
+		if not profile.owned[id] and level>=Arsenal.GUNS[id].unlockLevel then
+			profile.owned[id]=true
+			profile.dirty=true
+			table.insert(unlocked,id)
+		end
 	end
+	return unlocked
 end
 
 -- Owner playtests use the real progression tracks, including their cosmetic rewards.
 function Profiles.grant_studio_mastery(profile)
 	profile.persistent = false
-	Profiles.grant_gear(profile)
 	for _, gun in Arsenal.ORDER do
 		local track = Mods.track(gun)
 		profile.weaponXP[gun] = Mods.threshold(#track)
@@ -132,6 +138,11 @@ function Profiles.mods_list(profile)
 end
 
 -- Добавляет сохранённое к тому, что уже набралось за эту сессию
+local function number(value): number
+	local n = tonumber(value) or 0
+	return if n == n and n > 0 then math.floor(n) else 0
+end
+
 local function merge(profile, data)
 	if type(data) ~= "table" then
 		return
@@ -147,11 +158,24 @@ local function merge(profile, data)
 			end
 		end
 	end
-	for _, id in (if type(data.owned) == "table" then data.owned else {}) do
-		if Arsenal.valid(id) then
-			profile.owned[id] = true
-		end
+	-- Earlier AllGuns servers persisted a complete inventory, including unearned guns.
+	-- Keep the original snapshot for recovery. Respect individual legacy purchases.
+	local legacy={}
+	for _,id in (if type(data.owned)=="table" then data.owned else {}) do
+		if Arsenal.valid(id) then legacy[id]=true end
 	end
+	local allWeapons=not data.levelWeapons and workspace:GetAttribute("AllGuns")
+	for _,id in Arsenal.ORDER do
+		if not legacy[id] then allWeapons=false break end
+	end
+	profile.previousWeapons=data.previousWeapons
+	if allWeapons then
+		profile.previousWeapons={owned=data.owned,loadout=data.loadout}
+	else
+		for id in legacy do profile.owned[id]=true end
+	end
+	profile.xp=number(data.xp or profile.xp)
+	Profiles.unlock_weapons(profile,Meta.level(profile.xp))
 	local saved = data.loadout
 	if type(saved) == "table" then
 		local picked = Arsenal.loadout(saved)
@@ -219,10 +243,6 @@ local function merge(profile, data)
 	if type(data.settings) == "table" then
 		profile.settings = Config.clean(data.settings)
 	end
-	local function number(value): number
-		local n = tonumber(value) or 0
-		return if n == n and n > 0 then math.floor(n) else 0
-	end
 	local function marks(list): { [string]: boolean }
 		local out = {}
 		for _, key in (if type(list) == "table" then list else {}) do
@@ -231,7 +251,6 @@ local function merge(profile, data)
 		return out
 	end
 	profile.pity += number(data.pity)
-	profile.xp = number(data.xp or profile.xp)
 	if type(data.stats) == "table" then
 		for name in profile.stats do
 			if name == "streak" then
@@ -308,6 +327,7 @@ function Profiles:save(user_id: number, profile, wait: boolean?)
 	local data = {
 		presets=table.clone(profile.presets), revision=(profile.revision or 0)+1,
 		skulls = profile.skulls, owned = Profiles.owned_list(profile),
+		levelWeapons = true, previousWeapons = profile.previousWeapons,
 		loadout = table.clone(profile.loadout),
 		weaponXP = table.clone(profile.weaponXP), previousGrant = profile.previousGrant,
 		mods_owned = Profiles.mods_list(profile), mods = Profiles.mods_copy(profile),

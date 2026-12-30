@@ -1070,6 +1070,11 @@ end
 function Hud:levelup(level: number, skulls: number, given)
 	local names = {}
 	for _, key in given or {} do
+		local gun = Arsenal.GUNS[string.match(key, "^gun:(%w+)$")]
+		if gun then
+			table.insert(names, gun.title)
+			continue
+		end
 		local letter, index = string.match(key, "^([cg])(%d+)$")
 		local list = if letter == "c" then Skins.CHARACTERS else Skins.GUNS
 		local look = list[tonumber(index) or 0]

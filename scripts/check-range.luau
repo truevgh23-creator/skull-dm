@@ -130,7 +130,7 @@ local stop=assert(source:find("return Menu",start,true))
 local callbacks={}
 local function empty() return {} end
 local menu={w=1152,h=648,gear_icon=noop,rebuild=noop,resume=noop}
-local profile={loaded=true,mods={},loadout=arsenal.DEFAULT_LOADOUT,presets={}}
+local profile={loaded=true,mods={},owned={rifle=true,shotgun=true,launcher=true},loadout=arsenal.DEFAULT_LOADOUT,presets={}}
 local sent
 menu.ctx={online={profile=profile,saveOptions=noop,preset=function(_,mode,i) sent=mode..i end},
 	weapon={item={kind="rifle"}},player={utility={reset=noop}},hud={set_visible=noop}}
@@ -185,6 +185,10 @@ assert(menu.confirmSave==nil and sent=="save2")
 menu.nextPreset=nil
 callbacks.LOAD[1]()
 assert(sent=="load2")
+table.clear(callbacks)
+profile.presets["2"].gear={"minigun","rifle","launcher"}
+menu:equipmentPage({},profile)
+assert(not callbacks.LOAD and callbacks.OVERWRITE)
 print("Bench tabs, perk selection, save, overwrite confirmation and load passed")
 
 -- Weapon cards use the chosen target slot. Browsing and locked cards only preview.
