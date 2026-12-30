@@ -135,7 +135,7 @@ function Online.new(ctx)
 			event:FireServer("ability",action,id)
 		elseif ctx.player.rangeHud then
 			local gadget=Config.rangeGadget or Config.values.utility
-			if action=="activate" and (gadget=="glitch" or gadget=="adrenaline") then self:on_ability(gadget)
+			if action=="activate" and Gadgets.extra[gadget] then self:on_ability(gadget)
 			elseif action=="perfect" and Gadgets.perk(Config)=="perfect" then self:on_ability("perfect",id)
 			elseif action=="chain" and Gadgets.perk(Config)=="chain" then self:on_ability("chain",id) end
 		end
@@ -536,13 +536,7 @@ function Online:on_ability(kind,id,talent)
 			u.buffUntil=now+5
 			u.perfectReady=now+Gadgets.perks.perfect.cooldown
 		end
-	elseif kind=="glitch" then
-		local body=p.body
-		local copy=table.clone(body)
-		copy.vel=CFrame.Angles(0,p.yaw,0).LookVector*15
-		for _=1,6 do p.world:move(copy,1/60) end
-		body.pos=copy.pos
-		u.effectUntil=now+2
+
 	elseif kind=="adrenaline" then u.effectUntil=now+3
 	elseif kind=="cleared" then u.effectUntil=nil end
 end

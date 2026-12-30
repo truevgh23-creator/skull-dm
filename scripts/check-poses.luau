@@ -325,3 +325,30 @@ advance(1,false,60)
 weapon:render_camera(weapon:pivot(),1)
 assert(weapon:look_scale()==1)
 print("Linear aim sensitivity, zoom reversals, scopes and sprint passed")
+
+-- The thigh leads the boot. Contact comes before the leg retracts and plants.
+for _,fps in {30,60,120} do
+	local rig=load("Stickman").new()
+	local leg=rig.legs[2]
+	local function pose(t)
+		rig.kickStart=os.clock()-t
+		rig:animate(1/fps,V.zero,0)
+		local knee=leg[1].cf.Position+leg[1].cf.LookVector*(leg[1].size.Z-.04)/2
+		return knee,leg[3].cf.Position
+	end
+	local knee,boot=pose(.155)
+	assert(knee.Y>.22 and boot.Z>-.39 and boot.Y<knee.Y-.4)
+	local impact,heel=pose(.245)
+	assert(heel.Z< -1.08 and heel.Y>-.02 and impact.Y<knee.Y,tostring(heel).." "..tostring(impact))
+	local _,back=pose(.415)
+	assert(back.Z>-.45 and back.Y<0)
+	local previous
+	for frame=0,math.ceil(.58*fps) do
+		local _,foot=pose(frame/fps)
+		if previous then assert((foot-previous).Magnitude<23/fps) end
+		assert(math.abs(leg[1].size.Z-.54)<.002 and math.abs(leg[2].size.Z-.58)<.002)
+		previous=foot
+	end
+	assert(rig.kickStart==nil and previous.Y<-.84)
+end
+print("Kick chamber, strike, retraction and stable limb lengths passed")

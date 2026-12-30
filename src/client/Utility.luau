@@ -232,7 +232,7 @@ function Utility:use()
 	end
 	local kind = Utility.equipped()
 	if Gadgets.extra[kind] then
-		if kind=="glitch" or kind=="adrenaline" then self.request("activate") end
+		self.request("activate")
 		return
 	end
 	if kind == "grapple" then

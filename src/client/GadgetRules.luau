@@ -1,13 +1,10 @@
 -- Shared by Armory, the range, profile migration and authoritative match rules.
 local G = {}
-G.order = {"grapple","flash","stim","blink","dart","adrenaline","glitch"}
+G.order = {"grapple","flash","stim","blink","dart","adrenaline"}
 G.extra = {
 	adrenaline={title="Adrenaline",tag="RUSH",cooldown=65,color=Color3.fromRGB(255,108,105),
 		about="Delay 60% of non-lethal damage for 3s. A kill clears the debt and ends the effect.",
 		how="Activate before a push. Cooldown persists through death."},
-	glitch={title="Glitch",tag="SHIFT",cooldown=40,color=Color3.fromRGB(113,200,255),
-		about="Dash 1.5 m forward and dodge 40% of incoming bullet hits for 2s.",
-		how="Activate to dash along your view direction."},
 }
 
 local mobility, protection, weapons, streak = Color3.fromRGB(104,205,255), Color3.fromRGB(96,225,182), Color3.fromRGB(255,186,93), Color3.fromRGB(255,121,112)

@@ -88,9 +88,8 @@ actor.talent="chain"
 actor.rounds.rifle=3
 m:kill(enemy,actor,nil,{gun="rifle"})
 assert(actor.debt==0 and actor.deferUntil==0 and actor.rounds.rifle==0)
-actor.gadget="glitch"
-use("activate")
-assert(actor.evadeUntil==72 and actor.cooldowns.glitch==110)
+verify("glitch","perfect","grapple","perfect")
+assert(not rules.extra.glitch and not table.find(rules.order,"glitch"))
 actor.rounds.rifle=6
 use("reload","rifle")
 m.time+=actor.reloading.duration*.62
@@ -101,7 +100,7 @@ use("reload","rifle")
 m.time+=actor.reloading.duration*.62
 use("perfect","rifle")
 assert(actor.rounds.rifle==0 and actor.buffUntil==m.time+5 and actor.cooldowns.perfect==m.time+25)
-assert(actor.cooldowns.glitch==110 and actor.gadget=="glitch")
+assert(actor.cooldowns.adrenaline==135 and actor.gadget=="adrenaline")
 actor.hp=50
 m.time+=1
 enemy.hp=100 enemy.alive=true

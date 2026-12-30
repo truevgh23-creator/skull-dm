@@ -280,7 +280,7 @@ end
 
 function Match:spawn(actor)
 	local spot, yaw = self:pick_spawn(actor)
-	actor.debt,actor.deferUntil,actor.evadeUntil,actor.buffUntil=0,0,0,0
+	actor.debt,actor.deferUntil,actor.buffUntil=0,0,0
 	actor.debtSource=nil
 	actor.reloading=nil
 	actor.rounds={}
@@ -461,8 +461,6 @@ function Match:damage(victim, amount: number, attacker, from: Vector3?, how)
 	amount = math.round(amount)
 	local spec=how and Arsenal.GUNS[how.gun]
 	if spec and spec.radius and victim.talent=="lining" then amount=math.round(amount*.75) end
-	local bullet=spec and (not spec.fire or spec.fire=="bullet" or spec.fire=="pellets")
-	if bullet and self.time<(victim.evadeUntil or 0) and math.random()<.4 then return end
 	local incoming = amount
 	amount = self:guard(victim, amount, from)
 	if self.time<(victim.deferUntil or 0) and amount>0 and amount<victim.hp+victim.shield then
@@ -908,7 +906,7 @@ function Match:message(player, what, ...)
 			if actor.talent~="perfect" or reload.tried then return end
 			reload.tried=true
 			if math.abs(t-.62)>Gadgets.window(reload.cap)+.06 then return end
-		elseif action~="activate" or (gadget~="glitch" and gadget~="adrenaline") or poisoned then return end
+		elseif action~="activate" or gadget~="adrenaline" or poisoned then return end
 		local ability=if action=="perfect" then "perfect" else gadget
 		local cd=if action=="perfect" then Gadgets.perks.perfect.cooldown else Gadgets.extra[gadget].cooldown
 		actor.cooldowns=actor.cooldowns or {}
@@ -921,7 +919,7 @@ function Match:message(player, what, ...)
 		elseif gadget=="adrenaline" then
 			actor.deferUntil=now+3
 			actor.debt=0
-		else actor.evadeUntil=now+2 end
+		end
 		self.send.to(player,"ability",ability,id)
 		return
 	end

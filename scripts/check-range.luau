@@ -148,8 +148,8 @@ callbacks.GADGETS[1]()
 table.clear(callbacks)
 menu:bench({})
 assert(#callbacks[""]==#Utility.ORDER)
-callbacks[""][table.find(Utility.ORDER,"glitch")]()
-assert(Utility.equipped()=="glitch")
+callbacks[""][table.find(Utility.ORDER,"adrenaline")]()
+assert(Utility.equipped()=="adrenaline")
 config.values.talent="none"
 callbacks.PERKS[1]()
 table.clear(callbacks)
@@ -157,7 +157,7 @@ menu:bench({})
 local rules=load("GadgetRules")
 assert(#callbacks[""]==#rules.perkOrder)
 callbacks[""][table.find(rules.perkOrder,"perfect")]()
-assert(rules.perk(config)=="perfect" and config.values.talent=="none" and Utility.equipped()=="glitch")
+assert(rules.perk(config)=="perfect" and config.values.talent=="none" and Utility.equipped()=="adrenaline")
 config.rangeTalent,config.rangeGadget=nil,nil
 menu.mountBack=noop
 for _,id in rules.perkOrder do
@@ -186,3 +186,29 @@ menu.nextPreset=nil
 callbacks.LOAD[1]()
 assert(sent=="load2")
 print("Bench tabs, perk selection, save, overwrite confirmation and load passed")
+
+-- Weapon cards use the chosen target slot. Browsing and locked cards only preview.
+local first=assert(source:find("function Menu:pickWeapon",1,true))
+local last=assert(source:find("function Menu:drop_preview",first,true))
+local arsenalMenu={state="main",mod_slot="sight",drop_preview=noop,show_mods=noop,rebuild=noop}
+local changes=0
+local kit={loaded=true,owned={rifle=true,shotgun=true,ak=true,rpg=true},loadout=table.clone(arsenal.DEFAULT_LOADOUT),mods={}}
+arsenalMenu.ctx={weapon={set_loadout=noop},online={profile=kit,equip=function(_,slot,id)
+	assert(kit.loadout[slot]==id and arsenal.fits(slot,id))
+	changes+=1
+end}}
+require("@lune/luau").load(source:sub(first,last-1),{environment={
+	Menu=arsenalMenu,Arsenal=arsenal,Mods=load("Mods")
+}})()
+arsenalMenu:focusSlot(2)
+arsenalMenu:select_gun("ak")
+assert(changes==0)
+arsenalMenu:pickWeapon("ak")
+arsenalMenu:pickWeapon("ak")
+assert(kit.loadout[2]=="ak" and changes==1)
+arsenalMenu:pickWeapon("rifle")
+assert(kit.loadout[1]=="ak" and kit.loadout[2]=="rifle" and changes==2)
+arsenalMenu:pickWeapon("rpg")
+arsenalMenu:pickWeapon("awp")
+assert(kit.loadout[3]=="rpg" and arsenalMenu.mod_gun=="awp" and changes==3)
+print("One-click weapon slots, swaps, heavy and locked previews passed")

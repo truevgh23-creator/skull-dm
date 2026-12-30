@@ -186,19 +186,11 @@ local function gadget(kind: string)
 			return Node.box(root,V(w,h,d),V(x,y,z),c)
 		end
 		local lit=extra.color
-		if kind=="adrenaline" then
-			block(0,0,0,.175,.28,.14,lit)
-			for _,k in {-1,1} do block(0,k*.16,0,.2,.06,.17,dark) end
-			block(0,.21,0,.09,.05,.09,steel)
-			block(0,0,-.077,.12,.038,.02,steel)
-			block(0,0,-.077,.038,.12,.021,steel)
-
-		else
-			for j=-1,1 do
-				block(j*.055,j*.12,0,.32,.099,.16,dark)
-				block(j*.055,j*.12,-.085,.23,.033,.02,lit)
-			end
-		end
+		block(0,0,0,.175,.28,.14,lit)
+		for _,k in {-1,1} do block(0,k*.16,0,.2,.06,.17,dark) end
+		block(0,.21,0,.09,.05,.09,steel)
+		block(0,0,-.077,.12,.038,.02,steel)
+		block(0,0,-.077,.038,.12,.021,steel)
 		root.cf=CFrame.Angles(.16,-.32,-.13)
 	elseif kind == "potion" then
 		Guns.potion(root, Stickman.SKIN)
