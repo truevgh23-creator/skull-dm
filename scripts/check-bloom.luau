@@ -73,14 +73,14 @@ local function arc(x,z,r,axis)
 			local ahead=V(math.cos(angle),0,-math.sin(angle))*dir
 			local start=point(x,if r<7 then 1.85 else 2.1,z)+radial*(r*s+side*1.17)
 			local b={pos=start,vel=ahead*10+up*2,real=ahead*10,on_floor=false,radius=.4,height=1.9}
-			local player={world=world,body=b,perks={more=function()return 1 end}}
+			local player={yaw=0,world=world,body=b,perks={more=function()return 1 end}}
 			local wall=setmetatable({player=player,coyote=0,scrape={play=function()end,stop=function()end}},Wall)
 			wall:try_grab((ahead-radial*side*.17).Unit)
 			for _=1,24 do
 				if not wall.riding then break end
 				wall:move(1/60)
 				world:move(b,1/60)
-				wall:update(1/60,wall.tangent)
+				wall:update(1/60,wall.grabTangent)
 			end
 			if not wall.riding then print("wall fail",x,z,r,side,dir,start) else rides+=1 end
 		end

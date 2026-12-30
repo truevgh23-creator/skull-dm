@@ -1,6 +1,5 @@
 local load = require("./test-runtime")
 local roblox = require("@lune/roblox")
-local fs = require("@lune/fs")
 local V, CF = roblox.Vector3, roblox.CFrame
 math.randomseed(911)
 local skins, cases = load("Skins"),load("Cases")
@@ -28,6 +27,48 @@ for i=19,#skins.CHARACTERS do
 end
 assert(#skins.earned(50) == #skins.earned(29)+3)
 print("Cases, outfits, effects and acrobatics passed")
+-- A single unlocked piece must work on the default agent, including bare-face previews.
+local wardrobe = load("Wardrobe")
+for _,set in load("Sweat") do
+	local index = assert(skins.source("head",set.id))
+	local owned = {[skins.key("character",index)]=true}
+	for slot in set.parts do
+		local wear = skins.valid_wear(owned,1,{[slot]=set.id})
+		assert(wear[slot]==set.id, set.id.."/"..slot)
+		model:wear(skins.look(1,wear))
+	end
+	if set.level then
+		model:wear(skins.look(index))
+		assert(#model.extras==0 and not model.pack, set.id)
+		continue
+	end
+	model:wear(skins.look(index))
+	for frame=1,36 do
+		model:animate(1/60,V.new(0,0,-9),0,0,1)
+		model:reach_arm(2,V.new(.28,.2,-.25-.18*math.sin(frame/6)))
+		local guards=0
+		for _,node in model.extras do
+			if node.jointOffset then
+				local joint=V.new(0,0,node.parent.size.Z/2-.02)
+				assert((node.cf.Position-joint-node.jointOffset).Magnitude<.001,set.id)
+				guards+=1
+			end
+		end
+		assert(guards>=5,set.id)
+	end
+	for _,face in wardrobe.ITEMS.face do
+		model:wear(wardrobe.compose({head=set.id,face=face.id}))
+		local shell,pack = false,false
+		for _,node in model.extras do
+			if node.from=="head" and node.cf.Y<.18 and node.size.Y>.05 and node.cf.Z>-.1 then shell=true end
+			if node.from=="back" then pack=true end
+		end
+		assert(shell and not pack, set.id.."/"..face.id)
+	end
+	model:wear(wardrobe.compose({back=set.id}))
+	assert(model.pack and #model.pack.children>0,set.id)
+end
+print("Independent Sweat pieces and mixed headgear passed")
 local dart = load("Dart")
 assert(math.abs(dart.speed-129.6)<.001)
 local world = load("World").new()
@@ -43,34 +84,6 @@ local decoded=net.unpack(net.pack({row},1,1,1))[1]
 assert(decoded.slot==3 and decoded.spree==5 and decoded.flags==row.flags)
 print("Dart sweep, obstruction and net roundtrip passed")
 local Match=load("Match")
-local city=roblox.Instance.new("Folder")
-for _,file in fs.readDir("map") do
-	if file:match("rbxmx$") then
-		local root=roblox.deserializeModel(fs.readFile("map/"..file))[1]
-		for _,part in root:GetDescendants() do
-			if part:IsA("BasePart") then part.Position=part.CFrame.Position end
-		end
-		root.Parent=city
-	end
-end
-local map=load("Map")(city)
-for arena=1,5 do
-	local match=setmetatable({world=map,time=55,arena=arena,nextEvent=55,actors={},send={all=function() end}},Match)
-	match:step_relic()
-	assert(match.relic,"missing relic on arena "..arena)
-	print(match.relic.site,match.relic.pos)
-	match.time=65
-	match:step_relic()
-	assert(match.relic.phase=="live")
-	match.actors[1]={kind="player",id=9,pos=match.relic.pos+V.new(.1,0,0),alive=true,deployed=true}
-	match:step_relic()
-	assert(match.relic.owner==9 and match.relic.ends==80)
-	match.time=80
-	match:step_relic()
-	assert(not match.relic)
-end
-print("All relic sites and timers passed")
-
 local Profiles = load("Profiles")
 local mods = load("Mods")
 local saved
@@ -82,20 +95,29 @@ profiles.store = {
 local profile = Profiles.blank()
 profile.loaded, profile.dirty, profile.persistent = true,true,true
 profile.weaponXP.rifle = mods.threshold(#mods.track("rifle"))
+profile.mods_owned["duals:quickmag"] = true
+profile.mods_owned["revolver:extmag"] = true
+profile.mods_owned["mp7:laser"] = true
+profile.mods_owned["fal:prism3"] = true
 profile.mods.rifle = {finish="eclipse",sight="scope"}
 profile.mods.shotgun = {finish="eclipse",sight="reddot"}
 profiles:save(7,profile,true)
 local restored = Profiles.blank()
 profiles:load(7,restored,function() end)
+assert(restored.mods_owned["mp7:laser"] and restored.mods_owned["fal:prism3"])
+assert(restored.mods_owned["duals:ported"] and restored.mods_owned["revolver:holo"])
+assert(table.find(mods.track("duals"),"eclipse")==6 and table.find(mods.track("revolver"),"eclipse")==10)
 assert(restored.mods.rifle.finish=="eclipse" and restored.mods.rifle.sight=="scope")
 assert(next(restored.mods.shotgun)==nil)
 assert(restored.weaponXP.rifle==profile.weaponXP.rifle)
 local sent = {}
-local function record(_,event)
+local numbers
+local function record(_,event,...)
+	if event == "damageNumber" then numbers = {...} end
 	sent[event] = (sent[event] or 0)+1
 end
 local match=setmetatable({
-	time=10, nextEvent=100, world=load("World").new(), darts={}, actors={},
+	time=10, world=load("World").new(), darts={}, actors={},
 	send={to=record, all=function() end, others=function() end},
 	progress={on_kill=function() end},drop_skull=function() end,
 },Match)
@@ -118,8 +140,23 @@ assert(not other.stim_at)
 match.time=14
 match:message(other.player,"stim")
 assert(other.stim_at==14)
-match.relic={owner=me.id,ends=29}
-match:damage(other,20,me,me.pos,{gun="rifle"})
+match:damage(other,80,me,me.pos,{gun="rifle", head=true})
+assert(numbers[1]==other.id and numbers[3]==65 and numbers[4]==15 and numbers[5])
+local hud = setmetatable({numbers={}},load("Hud"))
+hud:damageNumber(table.unpack(numbers))
+hud:damageNumber(other.id,other.pos,0,9,true)
+hud:damageNumber(other.id,other.pos,0,7,false)
+assert(#hud.numbers==3)
+local colors = {}
+local g = {k=1,text=function(_,x,y,amount,size,color) colors[amount]=color end}
+local camera = {WorldToViewportPoint=function() return V.new(300,300,1) end}
+hud:drawDamage(g,camera)
+assert(colors["65"].B>colors["65"].R and colors["24"].R>colors["24"].B)
+assert(colors["7"].G>.9)
+for _,n in hud.numbers do n.last-=1 end
+hud:drawDamage(g,camera)
+assert(#hud.numbers==0)
+print("Damage aggregation, shield overflow, headshot colors and expiry passed")
 assert(other.hp==85 and other.shield==0 and sent.crack==1)
 match:damage(me,20,other,other.pos,{gun="rifle"})
 assert(me.shield==80)

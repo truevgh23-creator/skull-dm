@@ -5,12 +5,12 @@ local roblox = require("@lune/roblox")
 local V, CF = roblox.Vector3, roblox.CFrame
 local random = { NextNumber = function() return math.random() end, NextInteger = function(_,a,b) return math.random(a,b) end }
 local client = {WaitForChild=function(_,key) return key end}
-local service = { IsServer = function() return true end, WaitForChild=function() return client end }
+local service = { IsStudio = function() return false end, IsServer = function() return true end, WaitForChild=function() return client end }
 local services = { GetService=function(_,key)
 	if key=="StarterPlayer" then return {WaitForChild=function() return service end} end
 	return service
 end }
-local modules = { Config = { values = {}, clean=function(v) return v end }, ServerBots={}, Perks={STEP={wall=0}},
+local modules = { RunService = service, Config = { values = {}, clean=function(v) return v end }, ServerBots={}, Perks={STEP={wall=0}},
 	Input={held=function() return false end}, Audio={}, Sounds={}, Fx={} }
 local paths = { Progress="server/", Match="server/", Profiles="server/", Net="shared/" }
 local function load(name)
@@ -19,7 +19,7 @@ local function load(name)
 	local env = {
 		Vector3 = V, CFrame = CF, Color3 = roblox.Color3, Enum = roblox.Enum,
 		Random = { new = function() return random end }, Vector2 = roblox.Vector2,
-		Instance=roblox.Instance, game=services, workspace={GetAttribute=function() return true end},
+		Font=roblox.Font or {new=function() return {} end}, Instance=roblox.Instance, game=services, workspace={GetAttribute=function() return true end},
 		task={spawn=function(fn) fn() end},
 		script = { Parent = setmetatable({}, { __index = function(_, k) return k end }) },
 		require = load,

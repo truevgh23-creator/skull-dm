@@ -71,7 +71,6 @@ function Match.new(world, data, send)
 	self.citySpawns = self.spawns
 	self.arena = Arena.BLOOM
 	self.spawns = world.rooms[self.arena].spawns
-	self.nextEvent = 55
  return self
 end
 
@@ -343,7 +342,6 @@ function Match:kill(victim, attacker, from: Vector3?, how)
 			end
 		end
 		attacker.profile.dirty = true
-		self:send_profile(attacker)
 		if attacker.alive then
 			-- килл лечит: первые два полностью, дальше по серии всё слабее, чтобы лидер не катился снежным комом
 			local streak = (attacker.run or 0) + 1
@@ -355,6 +353,8 @@ function Match:kill(victim, attacker, from: Vector3?, how)
 	end
 	self.send.all("death", victim.id, if attacker then attacker.id else 0, victim.pos, from or victim.pos,
 		if how then how.gun else "", how ~= nil and how.head == true, how and how.gun=="revolver" and attacker and attacker.volt==true)
+	-- Send the kill confirmation before serializing inventory and mastery updates.
+	if attacker and attacker ~= victim and attacker.kind == "player" then self:send_profile(attacker) end
 	self.progress:on_kill(attacker, victim, how)
 	if attacker and attacker ~= victim and attacker.kind == "player" and attacker.kills >= Rules.FINALE_KILLS then
 		self:start_finale(attacker)
@@ -367,15 +367,12 @@ function Match:start_finale(winner)
 		return
 	end
 	self.finale = { left = Rules.FINALE_TIME }
-	self.relic = nil
-	self.send.all("relic")
 	self.send.all("finale", winner.id, winner.name, winner.skin, winner.wear)
 	table.clear(self.darts)
 end
 
 function Match:new_match()
 	self.finale = nil
- self.nextEvent=self.time+55
  table.clear(self.bots.bullets)
  local seats={}
  if self.arena~=1 then
@@ -441,10 +438,17 @@ function Match:damage(victim, amount: number, attacker, from: Vector3?, how)
 	if not victim.alive or victim.safe > 0 or amount <= 0 then
 		return
 	end
-	local r = self.relic
-	local empowered = r and attacker and r.owner == attacker.id and self.time < r.ends
-	amount = math.round(amount * (if empowered then 4 else 1))
- amount = self:guard(victim, amount, from)
+
+	amount = math.round(amount)
+	local incoming = amount
+	amount = self:guard(victim, amount, from)
+	if attacker and attacker.kind == "player" and attacker ~= victim then
+		local shield = incoming - amount + min(victim.shield, amount)
+		local health = min(victim.hp, math.max(0, amount - victim.shield))
+		if shield + health > 0 then
+			self.send.to(attacker.player, "damageNumber", victim.id, victim.pos, shield, health, how and how.head)
+		end
+	end
 	if amount <= 0 then
 		return
 	end
@@ -813,7 +817,6 @@ function Match:message(player, what, ...)
 			end
 		end
 		self.send.to(player,"arena",self.arena)
- if self.relic then self.send.to(player,"relic",self.relic,self.relic.ends-self.time) end
  self.send.to(player, "welcome", actor.id, self:roster(), skulls, self.bots.fire, crates, self:score_list())
 		self:send_profile(actor)
 		-- клиент мог начать слушать позже, чем прочиталось сохранение
@@ -1197,54 +1200,8 @@ function Match:snapshot()
 	end
 end
 
-local sites = {
-	{ "MONUMENT", V(0,0,6) }, { "MID CARGO", V(4,100,0) },
-	{ "CORE", V(6,200,0) }, { "SAKURA", V(3.6,300,0) },
-	{ "SITE A", V(1216/35.5,400+96/35.5,-1510/35.5) },
-}
-
-function Match:step_relic()
-	local r = self.relic
-	if not r then
-		if self.time < self.nextEvent then return end
-		self.nextEvent = self.time + math.random(90,135)
-		local site = sites[self.arena]
-		-- Always check the actual floor and standing room, even after map edits.
-		for _, offset in {Vector3.zero,V(1,0,0),V(-1,0,0),V(0,0,1.5),V(0,0,-1.5)} do
-			local p = site[2] + offset
-			local hit = self.world:raycast(p+V(0,2.7,0),p-V(0,3,0))
-			if hit and hit.normal.Y > .8 then
-				local center = hit.position + V(0,1.05,0)
-				if self.world:fits(center,1.9,.45) then
-					self.relic = { pos=center, site=site[1], phase="incoming", ends=self.time+10 }
-					self.send.all("relic",self.relic,10)
-					break
-				end
-			end
-		end
-	elseif self.time >= r.ends then
-		if r.phase == "incoming" then
-			r.phase, r.ends = "live", self.time + 35
-			self.send.all("relic",r,35)
-		else
-			self.relic = nil
-			self.send.all("relic")
-		end
-	elseif r.phase == "live" then
-		for _, actor in self.actors do
-			if actor.kind == "player" and actor.alive and actor.deployed and (actor.pos-r.pos).Magnitude < 1.45
-				and not self.world:raycast(actor.pos,r.pos) then
-				r.owner, r.name, r.phase, r.ends = actor.id, actor.name, "taken", self.time+15
-				self.send.all("relic",r,15)
-				break
-			end
-		end
-	end
-end
-
 function Match:worldStep(dt)
  if self.finale then return end
- self:step_relic()
  for _,a in self.actors do
   local g=a.orb
   if not g then continue end

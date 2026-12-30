@@ -29,40 +29,50 @@ end
 
 World.makeBox = makeBox
 
-local function key(ix: number, iz: number): number
-	return (ix + 1000) * 4096 + iz + 1000
+-- The arenas share X/Z coordinates and are stacked 100 metres apart.
+local HEIGHT = 50
+local function layer(y)
+	return math.floor((y+HEIGHT/2)/HEIGHT)
 end
 
--- cf и size в метрах
+local function key(ix, iy, iz)
+	return (iy*4096 + ix)*4096 + iz
+end
+
 function World:add(cf: CFrame, size: Vector3)
 	local box = makeBox(cf, size)
 	table.insert(self.boxes, box)
-	for ix = math.floor(box.minx / CELL), math.floor(box.maxx / CELL) do
-		for iz = math.floor(box.minz / CELL), math.floor(box.maxz / CELL) do
-			local k = key(ix, iz)
-			local cell = self.grid[k]
-			if not cell then
-				cell = {}
-				self.grid[k] = cell
+	box.order = #self.boxes
+	for iy = layer(box.miny),layer(box.maxy) do
+		for ix = math.floor(box.minx / CELL), math.floor(box.maxx / CELL) do
+			for iz = math.floor(box.minz / CELL), math.floor(box.maxz / CELL) do
+				local k = key(ix,iy,iz)
+				local cell = self.grid[k]
+				if not cell then
+					cell = {}
+					self.grid[k] = cell
+				end
+				table.insert(cell, box)
 			end
-			table.insert(cell, box)
 		end
 	end
 	return box
 end
 
-function World:near(minx, maxx, minz, maxz, out)
+function World:near(minx, maxx, minz, maxz, out, miny, maxy)
 	self.stamp += 1
 	local stamp = self.stamp
 	table.clear(out)
-	for ix = math.floor(minx / CELL), math.floor(maxx / CELL) do
-		for iz = math.floor(minz / CELL), math.floor(maxz / CELL) do
-			local cell = self.grid[key(ix, iz)]
-			if cell then
-				for _, box in cell do
-					if box.stamp ~= stamp then
-						box.stamp = stamp
-						table.insert(out, box)
+	for iy = layer(miny),layer(maxy) do
+		for ix = math.floor(minx / CELL), math.floor(maxx / CELL) do
+			for iz = math.floor(minz / CELL), math.floor(maxz / CELL) do
+				local cell = self.grid[key(ix,iy,iz)]
+				if cell then
+					for _, box in cell do
+						if box.stamp ~= stamp then
+							box.stamp = stamp
+							table.insert(out, box)
+						end
 					end
 				end
 			end
@@ -74,20 +84,19 @@ end
 -- Луч против одного блока. Возвращает долю пути и нормаль грани
 local function rayBox(box, from: Vector3, dir: Vector3): (number?, Vector3?)
 	local o = from - box.c
-	local lo = { o:Dot(box.r), o:Dot(box.u), o:Dot(box.b) }
-	local ld = { dir:Dot(box.r), dir:Dot(box.u), dir:Dot(box.b) }
-	local h = { box.hx, box.hy, box.hz }
-	local axes = { box.r, box.u, box.b }
 	local tin, tout = -math.huge, math.huge
 	local normal = nil
 	for i = 1, 3 do
-		if math.abs(ld[i]) < 1e-9 then
-			if math.abs(lo[i]) > h[i] then
+		local axis = if i==1 then box.r elseif i==2 then box.u else box.b
+		local h = if i==1 then box.hx elseif i==2 then box.hy else box.hz
+		local lo, ld = o:Dot(axis), dir:Dot(axis)
+		if math.abs(ld) < 1e-9 then
+			if math.abs(lo) > h then
 				return nil
 			end
 		else
-			local t1 = (-h[i] - lo[i]) / ld[i]
-			local t2 = (h[i] - lo[i]) / ld[i]
+			local t1 = (-h - lo) / ld
+			local t2 = (h - lo) / ld
 			local sign = -1
 			if t1 > t2 then
 				t1, t2 = t2, t1
@@ -95,7 +104,7 @@ local function rayBox(box, from: Vector3, dir: Vector3): (number?, Vector3?)
 			end
 			if t1 > tin then
 				tin = t1
-				normal = axes[i] * sign
+				normal = axis * sign
 			end
 			tout = math.min(tout, t2)
 			if tin > tout then
@@ -112,7 +121,13 @@ end
 
 World.rayBox = rayBox
 
-local buffer_ = {}
+-- Parametric distance to the next grid plane and between consecutive planes.
+local function crossing(p, d, cell, width)
+	if d == 0 then return math.huge, math.huge, 0 end
+	local step = if d > 0 then 1 else -1
+	local boundary = if step > 0 then cell + 1 else cell
+	return (boundary * width - p)/d, width/math.abs(d), step
+end
 
 -- Луч по миру: from и to в метрах. Боты сюда не входят, они проверяются отдельно
 function World:raycast(from: Vector3, to: Vector3)
@@ -120,17 +135,40 @@ function World:raycast(from: Vector3, to: Vector3)
 	local minx, maxx = math.min(from.X, to.X), math.max(from.X, to.X)
 	local miny, maxy = math.min(from.Y, to.Y), math.max(from.Y, to.Y)
 	local minz, maxz = math.min(from.Z, to.Z), math.max(from.Z, to.Z)
-	local list = self.boxes
-	if (maxx - minx) * (maxz - minz) < 600 then
-		list = self:near(minx, maxx, minz, maxz, buffer_)
-	end
+	local ix,iy,iz = math.floor(from.X/CELL),layer(from.Y),math.floor(from.Z/CELL)
+	local tx,dx,sx = crossing(from.X,dir.X,ix,CELL)
+	local ty,dy,sy = crossing(from.Y+HEIGHT/2,dir.Y,iy,HEIGHT)
+	local tz,dz,sz = crossing(from.Z,dir.Z,iz,CELL)
+	self.stamp += 1
+	local stamp = self.stamp
 	local best, normal, found = 2, nil, nil
-	for _, box in list do
-		if not box.off and box.maxx >= minx and box.minx <= maxx and box.maxy >= miny and box.miny <= maxy and box.maxz >= minz and box.minz <= maxz then
-			local t, n = rayBox(box, from, dir)
-			if t and t < best then
-				best, normal, found = t, n, box
+	-- Walk only the crossed cells. A box may occupy several, but needs one exact test.
+	local steps = math.abs(math.floor(to.X/CELL)-ix) + math.abs(layer(to.Y)-iy) + math.abs(math.floor(to.Z/CELL)-iz)
+	for _ = 0,steps do
+		local cell = self.grid[key(ix,iy,iz)]
+		if cell then
+			for _,box in cell do
+				if box.stamp == stamp or box.off then continue end
+				box.stamp = stamp
+				if box.maxy < miny or box.miny > maxy or box.maxx < minx or box.minx > maxx or box.maxz < minz or box.minz > maxz then continue end
+				local t,n = rayBox(box,from,dir)
+				if t and (t < best or (t == best and box.order < found.order)) then
+					best,normal,found = t,n,box
+				end
 			end
+		end
+		local nextPlane = math.min(tx,ty,tz)
+		if best < nextPlane then break end
+		-- At an edge, visit the cell containing the exact boundary point first.
+		if tx == nextPlane and (sx > 0 or not ((ty == nextPlane and sy > 0) or (tz == nextPlane and sz > 0))) then
+			ix += sx
+			tx += dx
+		elseif ty == nextPlane and (sy > 0 or not (tz == nextPlane and sz > 0)) then
+			iy += sy
+			ty += dy
+		else
+			iz += sz
+			tz += dz
 		end
 	end
 	if not found then
@@ -224,8 +262,8 @@ local around = {}
 
 function World:candidates(pos: Vector3, half: number, radius: number)
 	local reach = radius + 0.05
-	local list = self:near(pos.X - reach, pos.X + reach, pos.Z - reach, pos.Z + reach, around)
 	local miny, maxy = pos.Y - half - reach, pos.Y + half + reach
+	local list = self:near(pos.X - reach, pos.X + reach, pos.Z - reach, pos.Z + reach, around, miny, maxy)
 	local out = {}
 	for _, box in list do
 		if not box.off and box.maxy >= miny and box.miny <= maxy and box.maxx >= pos.X - reach and box.minx <= pos.X + reach and box.maxz >= pos.Z - reach and box.minz <= pos.Z + reach then

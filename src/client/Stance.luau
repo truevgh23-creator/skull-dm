@@ -142,6 +142,47 @@ local function akimbo(parts, s)
 	return left.cf:PointToWorldSpace(parts.grip), right.cf:PointToWorldSpace(parts.grip)
 end
 
+-- The grip stays in the hand. Only the weapon travels along the throw arc.
+local function sawedOffs(parts,s)
+	local t = s.t
+	for i,hand in parts.guns do
+		local side = if i==1 then 1 else -1
+		local kick = s.kick[i] or 0
+		local swing = if s.sprint then sin(s.phase)*side else 0
+		local load = smoothstep(0,.12,t) - smoothstep(.12,.25,t)
+		local toss = smoothstep(.12,.3,t) - smoothstep(.3,.57,t)
+		local dip = smoothstep(.28,.53,t) - smoothstep(.63,.94,t)
+		local snap = smoothstep(.65,.81,t) - smoothstep(.81,1,t)
+		local at = V(side*(.33-.049*load+.16*toss),.04*kick+.1*swing+.105*toss-.43*dip,
+			.086*kick-.18*swing+.12*load+.27*dip)
+		hand.cf = CFrame.new(at)*rotX(.51*kick-.35*load+.29*toss-.84*dip+.18*snap+.22*swing)
+			*rotZ(side*(.38*toss-.15*dip))
+		local gun = parts.barrels[i]
+		local flight = clamp((t-.23)/.25,0,1)
+		gun.visible = t < .48 or t >= .55
+		gun.cf = if t < .48 then CFrame.new(side*flight*1.35,flight*(.96-1.42*flight),-.6*flight)
+			*rotZ(-side*flight*3.1)*rotX(flight*4.4) else CFrame.identity
+	end
+	return parts.guns[2].cf*parts.grip, parts.guns[1].cf*parts.grip
+end
+
+local function magnum(parts,s)
+	local t = s.t
+	local open = smoothstep(.4,.51,t) - smoothstep(.78,.89,t)
+	local center = parts.cylinderAt + V(-.123,-.028,0)*open
+	local index = (5-s.ammo)*math.pi*.4
+	parts.cylinder.cf = CFrame.new(center)*rotZ(index + math.pi*2*smoothstep(.48,.74,t))
+	local seat = center + V(0,0,.117)
+	local hand = keys(t,{
+		{0,parts.left_rest}, {.16,V(-.18,-.18,.07)}, {.32,s.belt},
+		{.46,s.belt}, {.59,seat+V(-.045,-.06,.139)}, {.69,seat}, {.73,seat},
+		{.78,seat+V(-.058,0,.08)}, {.88,V(-.091,.028,-.02)}, {1,parts.left_rest},
+	})
+	parts.loader.visible = t>.45 and t<.755
+	parts.loader.cf = CFrame.new(hand - V(0,0,.042))
+	return hand,parts.right_rest
+end
+
 -- Двустволка переламывается, в казённик кладут два патрона
 local function break_open(parts, s)
 	local t = s.t
@@ -289,7 +330,7 @@ local function bow(parts, s)
 end
 
 local POSES = {
-	duals = akimbo, uzis = akimbo, doublebarrel = break_open, minigun = minigun, rpg = rpg, launcher = drum,
+	revolver = magnum, duals = sawedOffs, uzis = akimbo, doublebarrel = break_open, minigun = minigun, rpg = rpg, launcher = drum,
 	crossbow = crossbow, bow = bow,
 }
 
@@ -300,7 +341,50 @@ local BOW_LOW = { V(-0.45, -0.85, 0.1), V(0.6, -0.75, 0.3) }
 local BOW_RUN = { V(-0.3, -0.6, 0.8), V(0.2, -0.25, 1) }
 
 -- Как стоит тело под ствол: разворот плеч и локти. nil: как с автоматом
+local longGun = { awp=true, badger=true, val=true, fal=true, mp5=true, mp7=true, rifle=true, ak=true, burst=true, smg=true, vector=true, shotgun=true,
+	doublebarrel=true, autoshotgun=true, sniper=true, lmg=true, railgun=true, crossbow=true, launcher=true }
+Stance.longGun = longGun
+local RUN_ARMS = { V(-.57,-.78,.24), V(.77,-.65,.36) }
+local AIM_ARMS = { V(-.39,-.96,.14), V(.71,-.78,.23) }
+
+-- Blend only changes of carry stance. Aim and recoil still update every frame.
+function Stance.carryTransition(model, gun, sprint, target, delta, aiming)
+	if model.carryGun ~= gun then
+		model.carryGun,model.carryFrom = gun,nil
+	elseif model.wasRunning ~= sprint then
+		model.carryFrom,model.carryTime = model.carryPose,0
+	end
+	model.wasRunning = sprint
+	if model.carryFrom then
+		model.carryTime += delta
+		local t = smoothstep(0,.16,model.carryTime)
+		target = model.carryFrom:Lerp(target,t+(1-t)*aiming)
+		if t >= 1 or aiming >= 1 then model.carryFrom = nil end
+	end
+	model.carryPose = target
+	return target
+end
+
+-- Keep the same lateral hold through the last step. Relax vertically.
+function Stance.lowReady(rest, stride, ready)
+	local idle = V(.178,rest.Y,-.333)
+	return idle:Lerp(V(.172,.35,-.347),stride):Lerp(rest,ready)
+end
+
+function Stance.mp7Carry(model,sprint,delta)
+	model.oneHand,model.oneHandV = Mathx.damp(model.oneHand or 0,model.oneHandV,if sprint then 1 else 0,30,delta)
+	return model.oneHand
+end
+
+function Stance.support(sprint: boolean, walk: number, ready: number, ads: number): number
+	return if sprint then 1 else smoothstep(.25, .95, walk) * (1-ready) * (1-ads)
+end
+
 function Stance.body(kind: string, s): (number?, any)
+	if longGun[kind] and s.t==0 then
+		local aim = if s.sprint then 0 else math.max(s.ads or 0,s.ready or 0)
+		return nil, { RUN_ARMS[1]:Lerp(AIM_ARMS[1],aim), RUN_ARMS[2]:Lerp(AIM_ARMS[2],aim) }
+	end
 	if Guns.AKIMBO[kind] then
 		-- плечи прямо, обе руки одинаковые
 		return 0, if s.sprint then AKIMBO_RUN else AKIMBO_POLES

@@ -51,7 +51,7 @@ function Hud.new(parent: Instance, weapon)
 	local cross = Canvas.new(gui, true)
 	cross.root.ZIndex = 3
 	return setmetatable({
-		kills = {}, confirm = nil,
+		kills = {}, numbers = {}, confirm = nil,
 		canvas = canvas, cross = cross, weapon = weapon, shown = "", shown_at = 0,
 		started = os.clock(), note = "", note_left = 0, hidden = false, ring = 0, fps = 60, lines = {},
 		gains = {}, toasts = {}, banner = nil, board = false, touch = nil, zones = {},
@@ -66,6 +66,7 @@ end
 
 -- Короткая подсказка (например, чувствительность)
 function Hud:start_round()
+	table.clear(self.numbers)
 	if not self.goalUntil then self.goalUntil = os.clock() + 3 end
 	self.lastSlot, self.creditUntil = nil, nil
 end
@@ -125,6 +126,46 @@ end
 local function project(g, camera: Camera, point: Vector3): (number, number, boolean)
 	local at = camera:WorldToViewportPoint(point * S)
 	return at.X / g.k, at.Y / g.k, at.Z > 0
+end
+
+-- Merge rapid hits on the same target. Keep shield overflow separate.
+function Hud:damageNumber(id, pos, shield, health, head)
+	local now = os.clock()
+	local function add(amount, zone)
+		if amount <= 0 then return end
+		for _, n in self.numbers do
+			if n.id == id and n.zone == zone and now-n.last < .14 and now-n.start < .36 then
+				n.amount += amount
+				n.last, n.pos = now, pos
+				return
+			end
+		end
+		if #self.numbers >= 24 then table.remove(self.numbers, 1) end
+		table.insert(self.numbers, {id=id, pos=pos, amount=amount, zone=zone, start=now, last=now})
+	end
+	add(shield, "shield")
+	add(health, if head then "head" else "body")
+end
+
+local damageColors = {shield=C(.23,.66,1), head=C(1,.19,.16), body=C(1,.98,.89)}
+function Hud:drawDamage(g, camera)
+	local now = os.clock()
+	for i = #self.numbers, 1, -1 do
+		local n = self.numbers[i]
+		local age, fade = now-n.start, now-n.last
+		if fade > .64 then
+			table.remove(self.numbers,i)
+			continue
+		end
+		local x,y,front = project(g,camera,n.pos + Vector3.new(0,1.05,0))
+		if front then
+			x += if n.zone == "shield" then -30 else 30
+			y -= 14 + 72*age + (if n.zone == "head" then 17 else 0)
+			local size = (if n.zone == "head" then 24 else 20) + 7*math.exp(-18*fade)
+			g:text(x-42,y,tostring(math.round(n.amount)),size,damageColors[n.zone],
+				math.clamp((.64-fade)*4,0,1),"center",84,2,Theme.Bold)
+		end
+	end
 end
 
 -- Палки прицела по настройкам игрока: длина, отступ, толщина, точка, окантовка
@@ -253,7 +294,7 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 	local shotgun = spec ~= nil and spec.fire == "pellets"
 	local first = weapon.fp > 0.6
 	-- метка прицела появляется, когда ствол уже вскинут
-	local optic = if first and spec then spec.sight else nil
+	local optic = if first and spec then (if spec.zoom then "scope" else spec.sight) else nil
 	if weapon.reload_left > 0 then
 		c:actionRing(weapon.reload_t, Color3.fromRGB(255, 242, 207))
 		c:circle(0, 0, 1.65, color)
@@ -266,6 +307,12 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 					c:line(0,0,5*side,5,red,1,2)
 				end
 			else
+				if optic == "holo" then
+					for _,s in {-1,1} do
+						c:line(8*s,-3,8*s,3,red,.93,2)
+						c:line(-3,8*s,3,8*s,red,.93,2)
+					end
+				end
 				c:circle(0,0,3.8,red,.2)
 				c:circle(0,0,1.7,red)
 			end
@@ -935,21 +982,11 @@ end
 
 -- Счёт вверху по центру: лидер и твои киллы из тех, после которых матч кончается
 function Hud:score(g, top: number): number
- local left=(self.eventEnd or 0)-os.clock()
- local range=self.weapon.player.rangeHud
- if range or left>0 then
- local r = self.relic
- local text = "TRAINING    /    T  RETURN"
- if not range and r then
-  local label = if r.owner then (if r.owner == self.ctx.online.me then "YOU" else string.sub(r.name,1,(utf8.offset(r.name,14) or (#r.name+1))-1)) .. "  4× DMG"
-   elseif r.phase == "incoming" then r.site .. "  /  RELIC IN" else r.site .. "  /  RELIC"
-  text = label .. "  " .. math.ceil(left) .. "s"
- end
- g:rect(g.w/2-124,top+6,248,28,Theme.Navy,.92,"tile")
- g:text(g.w/2-124,top+25,text,16,Theme.Accent,1,"center",248,0,Theme.Display)
- top+=35
- if range then return top end
- end
+	if self.weapon.player.rangeHud then
+		g:rect(g.w/2-124,top+6,248,28,Theme.Navy,.92,"tile")
+		g:text(g.w/2-124,top+25,"TRAINING    /    T  RETURN",16,Theme.Accent,1,"center",248,0,Theme.Display)
+		return top+35
+	end
 	local leader, kills = self:leader()
 	local goal = Rules.FINALE_KILLS
 	local online = self.ctx and self.ctx.online
@@ -1224,13 +1261,7 @@ function Hud:draw(delta: number, camera: Camera)
 	end
 
 	self:hurt(g, camera)
-	if self.relic and not self.relic.owner and not player.rangeHud and not player.dead then
-		local pos = self.relic.pos
-		local x,y,front = project(g,camera,pos+Vector3.new(0,1,0))
-		if front then
-			g:text(x-65,y,`RELIC  {math.round((player.body.pos-pos).Magnitude)}m`,14,Theme.Highlight,1,"center",130,2,Theme.Bold)
-		end
-	end
+	self:drawDamage(g, camera)
 	if player.dead then
 		self:death(g)
 		if player.perks.total > 0 and not Perks.KEEP_AFTER_DEATH then

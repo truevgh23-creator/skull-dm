@@ -35,6 +35,17 @@ function M.move_toward(a: number, b: number, d: number): number
 	return a + math.sign(b - a) * d
 end
 
+-- Критически затухающий переход. При смене цели сохраняем текущую скорость.
+function M.damp(value: number, speed: number?, target: number, rate: number, dt: number): (number, number)
+	local offset = value - target
+	local v = speed or 0
+	local step = (v + rate*offset)*dt
+	local decay = math.exp(-rate*dt)
+	local nextOffset, nextSpeed = (offset+step)*decay, (v-rate*step)*decay
+	if math.abs(nextOffset)<.001 and math.abs(nextSpeed)<.035 then return target,0 end
+	return target+nextOffset,nextSpeed
+end
+
 function M.angle_difference(from: number, to: number): number
 	local d = (to - from) % M.TAU
 	if d > math.pi then

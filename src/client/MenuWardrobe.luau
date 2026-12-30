@@ -216,7 +216,7 @@ return function(Menu, kit)
 			end
 		end
 		if self.state == "main" then
-			weapon.lobby = if name == "weapon" then "show" elseif name == "outfit" then "low" else "rest"
+			weapon.lobby = "rest"
 		end
 		self:face_closet()
 		self:preview_skin()
@@ -423,6 +423,13 @@ local function rank(i: number): number
 		end
 		local y = 190 + height + 8
 		if not character then
+			if menu.state == "main" then
+				local width = math.max(1, menu.w - 594)
+				local height = math.floor(menu.h * .5)
+				local view = menu.previews:gun(screen, weapon.item.kind, picked, 554,
+					math.floor((menu.h-height)/2), width, height, PANEL)
+				view.BackgroundTransparency = 1
+			end
 			label(screen, "Show on:", 15, MUTED, 56, y, 80, 30)
 			for i = 1, 2 do
 				menu:button(screen, 140 + (i - 1) * 176, y, 170, 30, weapon.slots[i].title, function()

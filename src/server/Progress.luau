@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local client = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("SkullDM")
+local Arsenal = require(client:WaitForChild("Arsenal"))
 local Meta = require(client:WaitForChild("Meta"))
 local Skins = require(client:WaitForChild("Skins"))
 local Net = require(ReplicatedStorage:WaitForChild("SkullDM"):WaitForChild("Net"))
@@ -224,10 +225,11 @@ function Progress:on_kill(attacker, victim, how)
 	end
 	self:count(attacker, "kills", 1)
 	-- задания на дробовик и автомат принимают любой ствол из этой семьи
-	if how and how.gun then
-		if how.gun == "shotgun" or how.gun == "doublebarrel" or how.gun == "autoshotgun" then
+	if how and Arsenal.valid(how.gun) then
+		local family = Arsenal.category(how.gun)
+		if family == "shotguns" then
 			self:count(attacker, "shotgun", 1)
-		elseif how.gun == "rifle" or how.gun == "ak" or how.gun == "burst" then
+		elseif family == "rifles" or how.gun == "fal" then
 			self:count(attacker, "rifle", 1)
 		end
 	end

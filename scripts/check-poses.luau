@@ -1,0 +1,234 @@
+local load = require("./test-runtime")
+local roblox = require("@lune/roblox")
+local V, CF = roblox.Vector3, roblox.CFrame
+local Weapon, Guns, Stance = load("Weapon"),load("Guns"),load("Stance")
+local model = load("Stickman").new()
+local values = load("Config").values
+values.aim_view,values.cam_distance,values.cam_side,values.cam_shoulder = 2,2.1,.9,1
+values.cam_height,values.fov,values.shake = .05,80,0
+local player = {
+	model=model, body={pos=V.zero,on_floor=true}, wall={blend=0,side=1},
+	world=load("World").new(), utility={boost=0}, pivot_y=.78,
+	pitch=0,yaw=0,slide_blend=0,lean_x=0,lean=0,land=0,
+}
+local spec = {fov=50}
+local weapon=setmetatable({
+	player=player,specs={rifle=spec},item={kind="rifle"},lobby="",ads_k=1,cameraAim=1,cameraSpeed=0,
+	walk=0,fov_wide=80,side_now=.9,reload_blend=0,reload_t=0,
+	cam_kick=V.zero,shake=0,punch=0,roll=0,
+},Weapon)
+for _,side in {-1,1} do
+	values.cam_shoulder=side
+	weapon.side_now=.9*side
+	weapon:shake_camera(1/60)
+	local camera=weapon:camera_cframe()
+	assert(math.abs(camera.X*side-.774)<.001 and math.abs(camera.Z-1.386)<.001 and math.abs(camera.Y-.725)<.001)
+	assert(camera.LookVector:Dot(V.new(0,0,-1))>.999)
+	weapon.ads_k,weapon.cameraAim=0,0
+	weapon:shake_camera(1/60)
+	local hip=weapon:camera_cframe()
+	assert(math.abs(hip.X*side-.9)<.001 and math.abs(hip.Z-2.1)<.001)
+	weapon.ads_k,weapon.cameraAim=1,1
+	player.world:add(CF.new(.75*side,.7,0),V.new(.1,2,3))
+	player.world:add(CF.new(0,.7,1.1),V.new(3,2,.1))
+	weapon:shake_camera(1/60)
+	local blocked=weapon:camera_cframe()
+	assert(math.abs(blocked.X*side-.5)<.001 and math.abs(blocked.Z-.85)<.001)
+	local edge=weapon:render_camera(weapon:pivot(),0)
+	assert(math.abs(edge.X)<=.501 and edge.Z<=.851)
+	player.world=load("World").new()
+	for frame=1,36 do
+		weapon:shake_camera(1/60)
+		local clear=weapon:camera_cframe()
+		assert(clear.Z>=blocked.Z-.0001 and clear.Z-blocked.Z<.1)
+		assert(math.abs(clear.X-blocked.X)<.06)
+		blocked=clear
+	end
+	assert(math.abs(blocked.X*side-.774)<.001 and math.abs(blocked.Z-1.386)<.001)
+end
+spec.sight="scope"
+weapon:shake_camera(1/60)
+assert(weapon.fp>0 and weapon.fp<.2)
+for _=1,36 do weapon:shake_camera(1/60) end
+assert(weapon.fp==1 and weapon:camera_cframe().Z==0)
+spec.sight=nil
+values.aim_view=1
+weapon:shake_camera(1/60)
+assert(weapon.fp==1)
+values.aim_view=2
+for _,fps in {30,60,120} do
+	weapon.ads_k,weapon.cameraAim,weapon.cameraSpeed=0,0,0
+	weapon:shake_camera(1/fps)
+	for _,target in {1,0} do
+		weapon.ads_k=target
+		for i=1,fps do
+			local old=weapon:camera_cframe()
+			local fov=weapon.cam_fov
+			local previous=weapon.cameraAim
+			weapon:shake_camera(1/fps)
+			assert(math.abs(target-weapon.cameraAim)<=math.abs(target-previous))
+			local nextView=weapon:camera_cframe()
+			local pivot=weapon:pivot()
+			local mid,midFov=weapon:render_camera(pivot,.5)
+			if previous~=weapon.cameraAim then
+				assert((mid.Position-old.Position:Lerp(nextView.Position,.5)).Magnitude<.0001)
+				assert(math.abs(midFov-(fov+weapon.cam_fov)*.5)<.0001)
+			end
+			local rotated=pivot*CF.Angles(0,.7,0)
+			assert(weapon:render_camera(rotated,.5).LookVector:Dot(rotated.LookVector)>.999)
+		end
+		assert(weapon.cameraAim==target)
+	end
+	-- Reverse before settling and check that motion stays bounded.
+	for frame=1,fps do
+		weapon.ads_k=if math.floor(frame*10/fps)%2==0 then 1 else 0
+		local previous=weapon.cameraAim
+		weapon:shake_camera(1/fps)
+		assert(math.abs(previous-weapon.cameraAim)*fps<13)
+	end
+end
+print("Zoom interpolation, rapid reversals and mouse rotation passed")
+
+-- Verify fixed-tick interpolation outside ADS, including roll and FOV.
+weapon.ads_k,weapon.cameraAim,weapon.cameraSpeed=0,0,0
+weapon:shake_camera(1/60)
+player.sprinting,player.lean,player.lean_x=true,1,.45
+for _=1,15 do
+	local old,fov=weapon:camera_cframe(),weapon.cam_fov
+	-- Lean is read directly from the player, so save the last sampled offset.
+	local offset=weapon.lastCameraOffset
+	weapon:shake_camera(1/60)
+	for _,alpha in {0,.25,.5,.75,1} do
+		local pivot=weapon:pivot()*CF.Angles(.17,.61,0)
+		local cam,midFov=weapon:render_camera(pivot,alpha)
+		local localView=pivot:ToObjectSpace(cam)
+		assert((localView.Position-offset:Lerp(weapon.lastCameraOffset,alpha)).Magnitude<.0001)
+		assert(localView.UpVector:Dot(old.Rotation:Lerp(weapon.cam_rot,alpha).UpVector)>.99999)
+		assert(math.abs(midFov-(fov+(weapon.cam_fov-fov)*alpha))<.0001)
+	end
+end
+player.sprinting,player.lean,player.lean_x=false,0,0
+
+-- Strafe past a thin pillar behind the right shoulder.
+player.world:add(CF.new(1.7,.8,1.3),V.new(.4,3,.2))
+local shortest,largest,early=3,0,false
+for frame=0,60 do
+	local x=frame*.1
+	player.body.pos=V.new(x,0,0)
+	local last=weapon.arm_length
+	weapon:shake_camera(1/60)
+	if x<.59 and weapon.arm_length<2.08 then early=true end
+	local origin=weapon:pivot():PointToWorldSpace(weapon.arm)
+	assert(not player.world:raycast(origin,weapon:camera_cframe().Position),"camera behind pillar")
+	if origin.X>=1.501 and origin.X<=1.899 then assert(weapon.arm_length<=1.001) end
+	shortest=math.min(shortest,weapon.arm_length)
+	largest=math.max(largest,math.abs(last-weapon.arm_length))
+end
+assert(early and shortest<=1.001 and largest<.5 and math.abs(weapon.arm_length-2.1)<.001)
+player.body.pos=V.new(40,0,0)
+weapon:shake_camera(1/60)
+assert(weapon.prevCameraOffset==nil)
+print("Camera tick interpolation, corner approach and teleport reset passed")
+for _,fps in {30,60,120} do
+	model:acrobat("flip")
+	local last=CF.identity
+	for frame=1,fps do
+		model:animate(1/fps,V.new(0,0,-9),0,0,1)
+		local _,angle=last:ToObjectSpace(model.root.cf):ToAxisAngle()
+		assert(math.abs(angle)<18/fps)
+		last=model.root.cf
+		if frame==math.floor(.28*fps) then
+			assert(model.flipFold>.99 and last.UpVector.Y<-.9)
+			for _,leg in model.legs do
+				assert(leg[1].cf.Y>.08 and leg[3].cf.Y>-.4)
+			end
+		end
+		if not model.trick then
+			assert(frame/fps>=.559 and frame/fps<.56+1.01/fps)
+			break
+		end
+	end
+	assert(model.root.cf==CF.identity and model.flipFold==0)
+end
+print("Shoulder camera, scope, first person and flip timing passed")
+local rifle=Guns.rifle(model.upper,roblox.Color3.new(1,1,1))
+for _,sprinting in {true,false} do
+	local _,poles=Stance.body("rifle",{t=0,sprint=sprinting,ready=1})
+	model.poles=poles
+	for i=1,60 do
+		model:animate(1/60,V.new(0,0,if sprinting then -10 else 0),0)
+		local pos,angles=Guns.sprint_pose(model.phase)
+		rifle.node.cf=if sprinting then load("Mathx").euler(angles.X,angles.Y,angles.Z)+pos
+			else model.upper.cf.Rotation:Inverse()+Guns.shoulder("rifle")
+		Guns.keep_out(rifle,model,if sprinting then 0 else 1)
+		model:hold(rifle.node,rifle.left_rest,rifle.right_rest)
+		local upper,lower=model.arms[2][1].cf,model.arms[2][2].cf
+		local support=Stance.support(sprinting,1,if sprinting then 0 else 1,if sprinting then 0 else 1)
+		model:hold(rifle.node,rifle.left_rest,rifle.right_rest,support)
+		assert(model.arms[2][1].cf==upper and model.arms[2][2].cf==lower)
+		if sprinting then
+			local left=model.arms[1]
+			assert(left[1].cf.LookVector:Dot(left[2].cf.LookVector)<.8)
+		end
+		for _,arm in model.arms do
+			local limit = if i<=8 then .41 else .35
+			assert(arm[1].size.Z<limit and arm[2].size.Z<limit)
+		end
+	end
+end
+print("Rifle sprint and shoulder grip passed")
+
+-- Lobby hands are independent of weapon geometry and disappear on deployment.
+local actor = load("Stickman").new()
+local lobby = setmetatable({
+	player={model=actor}, specs={}, fp=0, launcher={}, hookHand={}, wall_hand={},
+}, Weapon)
+local pair
+for _,kind in load("Arsenal").ORDER do
+	local parts = Guns[kind](actor.upper,roblox.Color3.new(1,1,1))
+	lobby.item = {kind=kind,parts=parts}
+	lobby.lobby = "rest"
+	actor.lobbyRest = 1
+	for _,t in {0,3,8,11,12.99} do
+		actor.idle_time = t
+		actor:animate(1/60,V.zero,0)
+		lobby:view_model(CF.identity,CF.identity)
+		assert(not parts.node.visible and actor.lobbyHands.visible,kind)
+		pair = pair or actor.lobbyHands
+		assert(pair == actor.lobbyHands and #pair.children == 2)
+		for i,hand in pair.children do
+			local side = if i==1 then -1 else 1
+			assert(math.abs(hand.cf.Y-.055)<.03 and hand.cf.X*side>.19,kind)
+			assert(actor.arms[i][1].cf.X*side > .31,kind)
+		end
+	end
+	lobby.lobby = ""
+	lobby:view_model(CF.identity,CF.identity)
+	assert(parts.node.visible and not pair.visible,kind)
+	parts.node:remove()
+end
+print("Unarmed lobby pose and weapon restoration passed")
+
+local mathx = load("Mathx")
+for _,fps in {30,60,120} do
+	for _,mode in {"roll","landing","slide","interrupt"} do
+		local m = load("Stickman").new()
+		local dt,v = 1/fps,V.new(0,0,-10)
+		for _=1,fps do m:animate(dt,v,0) end
+		if mode~="slide" then m:acrobat(if mode=="roll" then "roll" else "flip") end
+		local sl,sv,air,av = 0,0,0,0
+		for i=1,fps do
+			local before,hips = m.root.cf,m.upper.cf.Position
+			if mode=="landing" and i==math.floor(.34*fps) then m:acrobat("roll") end
+			local sliding = mode=="slide" or (mode=="interrupt" and i*dt>.24)
+			sl,sv = mathx.damp(sl,sv,if sliding then 1 else 0,25,dt)
+			air,av = mathx.damp(air,av,if m.trick=="flip" then 1 else 0,34,dt)
+			m:animate(dt,v,0,sl,air)
+			local _,angle = before:ToObjectSpace(m.root.cf):ToAxisAngle()
+			assert(math.abs(angle)*fps<22,mode)
+			assert((m.upper.cf.Position-hips).Magnitude*fps<11,mode)
+		end
+		assert(m.root.cf==CF.identity and m.flipFold==0,mode)
+	end
+end
+print("Roll, early touchdown, sprint to slide and interruptions passed")

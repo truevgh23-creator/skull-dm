@@ -76,7 +76,8 @@ local function hideBranch(node)
 	for _, child in node.children do hideBranch(child) end
 end
 
-function Node:walk(parent_cf: CFrame, scale: Vector3, shown: boolean, fn, rendering: boolean?)
+function Node:walk(parent_cf: CFrame, scale: Vector3, shown: boolean, fn, rendering: boolean?, hitTest: boolean?)
+	if hitTest and (self.nohit or self.cosmetic) then return end
 	if rendering then
 		if not self.visible then hideBranch(self) return end
 		self.rendered = true
@@ -89,7 +90,7 @@ function Node:walk(parent_cf: CFrame, scale: Vector3, shown: boolean, fn, render
 	if #self.children > 0 then
 		local inner = if self.scale then scale * self.scale else scale
 		for _, child in self.children do
-			child:walk(cf, inner, visible, fn, rendering)
+			child:walk(cf, inner, visible, fn, rendering, hitTest)
 		end
 	end
 end

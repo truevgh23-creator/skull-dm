@@ -1,4 +1,3 @@
-local Node = require(script.Parent.Node)
 local Arena=require(script.Parent.Arena)
 local Dart = require(script.Parent.Dart)
 local Fx=require(script.Parent.Fx)
@@ -270,11 +269,6 @@ function Online:step(delta: number)
 		if done then self.darts[id] = nil end
 	end
 	self:sync_settings(delta)
-	if self.crystal then
-		local now = os.clock()
-		local pos = self.ctx.hud.relic.pos + Vector3.new(0,.16*math.sin(3*now),0)
-		self.crystal:render(CFrame.new(pos)*CFrame.Angles(0,now*1.7,0),workspace)
-	end
 	local player, weapon = self.ctx.player, self.ctx.weapon
 	self.send_left -= delta
 	if not self.deployed or self.waiting or player.dead or self.send_left > 0 then
@@ -418,31 +412,8 @@ function Online:on_blink(id,from,dst)
  end
  for _,at in {from,dst} do Fx.lightning(at,Color3.fromRGB(59,201,255),3) end
 end
-function Online:on_relic(r, duration)
-	local hud = self.ctx.hud
-	hud.relic, hud.eventEnd = r, os.clock() + (duration or 0)
-	if self.crystal then self.crystal:destroy() self.crystal = nil end
-	if not r then return end
-	if r.owner then
-		hud:feed(r.name .. " took the relic!  4× DAMAGE", r.owner == self.me)
-		return
-	end
-	local root = Node.new()
-	self.crystal = root
-	local gold = Color3.fromRGB(255,187,49)
-	for i=0,7 do
-		local shard = Node.box(root,Vector3.new(.23,.05,.05),Vector3.zero,gold)
-		shard.cf = CFrame.Angles(0,0,i*math.pi/4)*CFrame.new(0,.41,0)
-		shard.material = Enum.Material.Neon
-	end
-	if r.phase == "live" then
-		local core = Node.box(root,Vector3.new(.34,.34,.34),Vector3.zero,Color3.fromRGB(255,244,171))
-		core.cf = CFrame.Angles(.65,0,.785)
-		core.material = Enum.Material.Neon
-		Fx.flash(r.pos,.9,gold,.4)
-	else
-		hud:feed("Relic incoming at " .. r.site .. " in 10s")
-	end
+function Online:on_damageNumber(id, pos, shield, health, head)
+	self.ctx.hud:damageNumber(id, pos, shield, health, head)
 end
 
 function Online:on_arena(id)

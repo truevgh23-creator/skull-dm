@@ -25,7 +25,8 @@ local randf_range, rotY, euler = Mathx.randf_range, Mathx.rotY, Mathx.euler
 local angle_difference, move_toward = Mathx.angle_difference, Mathx.move_toward
 local min, max, exp, sin, clamp = math.min, math.max, math.exp, math.sin, math.clamp
 
-local DELAY = 0.1 -- картинка чуть в прошлом, зато без рывков
+-- Leave a little over one 20 Hz snapshot between rendering and the server.
+local MIN_DELAY = .06
 local GONE = 0.45
 local BULLET_SPEED = 55.0
 local FALL_SHOWN = 2.4 -- сколько лежит тело игрока
@@ -132,6 +133,7 @@ function Others:arm(actor)
 		local gun = Guns[kind](actor.model.upper, Stickman.SKIN)
 		if i < 4 then
 			Guns.attach(gun, kind, Mods.clean(kind, actor.mods[i]))
+			gun.reloadTime = Mods.spec(kind, actor.mods[i]).reload
 		end
 		gun.node.nohit = true
 		gun.node.visible = i == 1
@@ -241,8 +243,15 @@ end
 
 -- Снимок с сервера
 function Others:snapshot(list, time: number)
-	local sample = self.time - time
-	self.offset = if self.offset then min(self.offset + 0.002, sample) else sample
+	-- Multiple packets can carry the same snapshot. Update timing just once.
+	if not self.lastSnapshot or time > self.lastSnapshot then
+		if not self.lastSnapshot then self.renderTime = nil end
+		local sample = self.time - time
+		self.offset = if self.offset then min(self.offset + .002, sample) else sample
+		local late = max(0, sample-self.offset)
+		self.jitter = max((self.jitter or 0)*.91, min(late,.04))
+		self.lastSnapshot = time
+	end
 	for _, entry in list do
 		local actor = self.actors[entry.id]
 		if not actor then
@@ -429,18 +438,19 @@ function Others:targets()
 end
 
 -- Ближайшее попадание луча по живому бойцу
-function Others:ray(from: Vector3, to: Vector3)
+function Others:ray(from: Vector3, to: Vector3, wallDistance: number?)
 	local dir = to - from
 	local length2 = dir:Dot(dir)
 	if length2 < 1e-8 then
 		return nil
 	end
 	local best, result = 2, nil
- for _,actor in self.training or self.list do
+	local visibleEnd = if wallDistance then min(1,wallDistance/math.sqrt(length2)) else 1
+	for _,actor in self.training or self.list do
 		if not actor.present or actor.dead or actor.hp <= 0 or bit32.band(actor.flags, Net.SAFE) ~= 0 then
 			continue
 		end
-		local t = clamp((actor.pos - from):Dot(dir) / length2, 0, 1)
+		local t = clamp((actor.pos - from):Dot(dir) / length2, 0, visibleEnd)
 		if (from + dir * t - actor.pos).Magnitude > 1.8 then
 			continue
 		end
@@ -473,7 +483,7 @@ local function lerp_angle(a: number, b: number, t: number): number
 	return a + angle_difference(a, b) * t
 end
 
--- Где боец был DELAY секунд назад
+-- Интерполяция по времени сервера.
 local function sample_at(actor, time: number)
 	local samples = actor.samples
 	local count = #samples
@@ -509,7 +519,7 @@ function Others:pose_reload(actor, gun, kind: string): Vector3?
 	if not gun.mag or not marks then
 		return nil
 	end
-	local turn = if kind == "revolver" then CFrame.Angles(-0.26, 0, 0) else CFrame.identity
+	local turn = if kind == "fiveseven" then CFrame.Angles(-0.26, 0, 0) else CFrame.identity
 	if t <= 0 then
 		gun.mag.visible = true
 		gun.mag.cf = CFrame.new(gun.mag_pos) * turn
@@ -542,7 +552,7 @@ function Others:pose_reload(actor, gun, kind: string): Vector3?
 	return hand
 end
 
-function Others:pose_gun(actor, pitch: number)
+function Others:pose_gun(actor, pitch: number, delta: number)
 	local model = actor.model
 	local flags = actor.flags
 	local slot = actor.slot
@@ -566,6 +576,7 @@ function Others:pose_gun(actor, pitch: number)
 	local rest = if slot == 4 then POTION_POS else (Guns.REST[kind] or Guns.REST.rifle)
 	local position = rest
 	local pistol = slot ~= 4 and Guns.PISTOL[kind]
+	if gun.right_rest then right = gun.right_rest end
 	local angles = V(pitch, 0, 0)
 	if slot == 4 then
 		right, left = Guns.POTION_RIGHT, Guns.POTION_LEFT
@@ -573,15 +584,20 @@ function Others:pose_gun(actor, pitch: number)
 		if gun.left_hand then
 			gun.left_hand.cf = CFrame.new(left)
 		end
-	elseif sprinting and pistol then
+	elseif sprinting and (pistol or kind=="mp7") then
 		local hand, turn = Guns.pistol_carry(model.phase, 1, true)
 		angles = turn
 		position = hand - euler(turn.X, turn.Y, turn.Z):VectorToWorldSpace(gun.right_rest)
 	elseif sprinting then
 		position, angles = Guns.sprint_pose(model.phase)
 	else
+		if Stance.longGun[kind] then
+			local stride = state.walk * (1-actor.draw_k)
+			position = Stance.lowReady(rest,stride,actor.draw_k):Lerp(Guns.shoulder(kind),actor.draw_k)
+			angles += V(.035,.36,-.055)*stride
+		end
 		local calm = model.calm
-		position += V(sin(model.idle_time * 0.85) * 0.016, sin(model.breath - 0.7) * 0.022, 0) * calm
+		position += V(0, sin(model.breath - 0.7) * 0.012, 0) * calm
 		position += V(0, 0, 0.14 * actor.kick - (if pistol then 0 else 0.07 * math.max(pitch, 0)))
 		angles += V(0.22 * actor.kick, 0, 0)
 		if pistol then
@@ -609,7 +625,8 @@ function Others:pose_gun(actor, pitch: number)
 	end
 	local chest, poles = Stance.body(if slot == 4 then "potion" else kind, state)
 	model.chest_goal, model.poles = chest or Stickman.CHEST_TURN, poles
-	model.carry = 0
+	local carry = Stance.mp7Carry(model,kind=="mp7" and sprinting and actor.reload_t==0,delta)
+	model.carry = if kind=="mp7" then carry else 0
 	if pistol then
 		local k = if sprinting then 0 else actor.draw_k
 		if k < 1 then
@@ -624,7 +641,7 @@ function Others:pose_gun(actor, pitch: number)
 	end
 	if actor.reload > 0 and slot ~= 4 and kind ~= "bow" then
 		basis = basis:Lerp(if gun.guns then euler(pitch * 0.1, 0, 0) else euler(0.3 + pitch * 0.1, 0.3, 0.5), actor.reload)
-		position = position:Lerp(if pistol then Guns.PISTOL_RELOAD elseif gun.guns then rest else rest + V(-0.08, 0.03, 0.02), actor.reload)
+		position = position:Lerp(if pistol then Guns.PISTOL_RELOAD elseif gun.guns then rest else rest + V(-0.08, 0.045, -0.115), actor.reload)
 	end
 	actor.twirl = 0
 	if gun.right_hand and gun.right_rest and not gun.guns then
@@ -640,10 +657,13 @@ function Others:pose_gun(actor, pitch: number)
 	if side > 0 and wall > 0 then
 		position = V(Mathx.lerp(position.X, -position.X, wall), position.Y, position.Z)
 	end
-	gun.node.cf = basis + position
+	gun.node.cf = Stance.carryTransition(model,gun.node,sprinting,basis + position,delta,actor.reload)
+	if model.flipFold and model.flipFold > 0 and Stance.longGun[kind] then
+		gun.node.cf = Guns.fold_pose(gun.node.cf, model.flipFold)
+	end
 	if special then
 		if kind ~= "katana" and kind ~= "bow" and not gun.guns then
-			Guns.keep_out(gun, model)
+			Guns.keep_out(gun, model, if not sprinting and Stance.longGun[kind] then max(actor.draw_k,1-state.walk) * (1-actor.reload) else 0, actor.reload)
 		end
 		state.belt = gun.node.cf:PointToObjectSpace(V(-0.2, 0.03, -0.14))
 		if kind == "bow" then
@@ -656,7 +676,7 @@ function Others:pose_gun(actor, pitch: number)
 			gun.right_hand.cf = CFrame.new(right)
 		end
 	elseif slot ~= 4 then
-		Guns.keep_out(gun, model)
+		Guns.keep_out(gun, model, if not sprinting and Stance.longGun[kind] then max(actor.draw_k,1-state.walk) * (1-actor.reload) else 0, actor.reload)
 		local thrown = self:pose_reload(actor, gun, kind)
 		if thrown then
 			left = thrown
@@ -703,7 +723,9 @@ function Others:pose_gun(actor, pitch: number)
 			model:reach_arm(2, gun.node.cf:PointToWorldSpace(right))
 			return
 		end
-		model:hold(gun.node, left, right)
+		local support = if Stance.longGun[kind] and actor.reload <= 0
+			then Stance.support(sprinting, state.walk, actor.draw_k, 0) else 0
+		model:hold(gun.node, left, right, support)
 		return
 	end
 	local touch = model.upper.cf:PointToObjectSpace(model:wall_point(side, 0.45))
@@ -799,16 +821,19 @@ function Others:update_actor(actor, delta: number, time: number)
 	end
 	actor.seen_at = time
 	actor.pos, actor.pitch, actor.model_yaw, actor.flags, actor.slot, actor.velocity = pos, pitch, model_yaw, flags, slot, velocity
-	actor.lean_x = lean
-	actor.slide = move_toward(actor.slide, has(flags, Net.SLIDE), delta * 8)
-	actor.crouch = move_toward(actor.crouch, has(flags, Net.CROUCH), delta * 7)
-	actor.air = move_toward(actor.air, has(flags, Net.AIR), delta * 9)
+	actor.lean_x,actor.leanV = Mathx.damp(actor.lean_x,actor.leanV,lean,40,delta)
+	actor.slide,actor.slideV = Mathx.damp(actor.slide,actor.slideV,has(flags, Net.SLIDE),if has(flags, Net.SLIDE)==1 then 24 else 15,delta)
+	if has(flags, Net.CROUCH)==1 and actor.slide > actor.crouch then
+		actor.crouch,actor.crouchV = actor.slide,0
+	end
+	actor.crouch,actor.crouchV = Mathx.damp(actor.crouch,actor.crouchV,has(flags, Net.CROUCH),16,delta)
+	actor.air,actor.airV = Mathx.damp(actor.air,actor.airV,has(flags, Net.AIR),34,delta)
 	actor.wall = move_toward(actor.wall, has(flags, Net.WALL), delta * 8)
-	actor.reload = move_toward(actor.reload, has(flags, Net.RELOAD), delta * 6)
+	actor.reload,actor.reloadV = Mathx.damp(actor.reload,actor.reloadV,has(flags, Net.RELOAD),24,delta)
 	-- доля перезарядки: чужая идёт по тем же ключам, что и своя
 	local spec = Arsenal.GUNS[actor.loadout[actor.slot] or actor.loadout[1]]
 	if spec and actor.slot ~= 4 and has(flags, Net.RELOAD) > 0 then
-		actor.reload_t = min(actor.reload_t + delta / spec.reload, 1)
+		actor.reload_t = min(actor.reload_t + delta / (actor.guns[actor.slot].reloadTime or spec.reload), 1)
 		if actor.reload_t > 0.8 then
 			actor.empty = false
 		end
@@ -845,9 +870,9 @@ function Others:update_actor(actor, delta: number, time: number)
 	local trick = if bit32.band(flags, Net.ROLL) ~= 0 then "roll" elseif bit32.band(flags, Net.FLIP) ~= 0 then "flip" else nil
 	if trick and trick ~= actor.trick then model:acrobat(trick) end
 	actor.trick = trick
-	model:animate(delta, loc, lean, actor.slide, actor.air, 0, 0, actor.crouch, actor.wall, actor.wall_side, 0.45)
+	model:animate(delta, loc, actor.lean_x, actor.slide, actor.air, 0, 0, actor.crouch, actor.wall, actor.wall_side, 0.45)
 	actor.pose_yaw = yaw
-	self:pose_gun(actor, pitch)
+	self:pose_gun(actor, pitch, delta)
 	if actor.twirl ~= 0 then
 		Guns.twirl(actor.guns[actor.slot] or actor.guns[1], actor.twirl)
 	end
@@ -951,7 +976,7 @@ function Others:fire(id: number, kind: string, points)
 		return
 	end
 	local me = self.player.body.pos + V(0, 0.6, 0)
-	local silenced = actor.mods[slot] and actor.mods[slot].muzzle == "silencer"
+	local silenced = (gun and gun.suppressed) or actor.mods[slot] and actor.mods[slot].muzzle == "silencer"
 	local fire = gun and gun.fire
 	for _, point in points do
 		if fire == "beam" then
@@ -988,7 +1013,7 @@ function Others:fire(id: number, kind: string, points)
 		return
 	end
 	if fire ~= "flame" then
-		Fx.flash(muzzle, if shotgun or kind == "sniper" then 0.2 else 0.09, C(1, 0.75, 0.25), 0.04)
+		Fx.flash(muzzle, if shotgun or kind == "sniper" or kind == "awp" then 0.2 else 0.09, C(1, 0.75, 0.25), 0.04)
 	end
 	local audio = if shotgun then actor.boom_audio else actor.shot_audio
 	if shotgun then
@@ -1100,7 +1125,10 @@ end
 function Others:update(delta: number)
 	self.time += delta
 	self.frame_no += 1
-	local time = self.time - (self.offset or 0) - DELAY
+	-- Slow down briefly on jitter instead of rewinding an already displayed target.
+	local goal = self.time - (self.offset or 0) - MIN_DELAY - (self.jitter or 0)
+	local time = if self.renderTime and math.abs(goal-self.renderTime)<GONE then clamp(goal,self.renderTime,self.renderTime+delta*1.15) else goal
+	self.renderTime = time
 	if self.hidden then
 		return
 	end

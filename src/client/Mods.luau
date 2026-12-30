@@ -37,15 +37,15 @@ Mods.LIST = {
 		pro = "40% more range, 12% less kick", con = "30% slower to aim, slower move",
 	},
 	choke = {
-		slot = "muzzle", title = "Choke", guns = { "shotgun", "doublebarrel", "autoshotgun" },
+		slot = "muzzle", title = "Choke", guns = { "shotgun", "doublebarrel", "autoshotgun", "duals" },
 		pro = "tight spread, one shot further", con = "harder to hit point blank",
 	},
 	extmag = {
-		slot = "mag", title = "Extended Mag", guns = { "rifle", "shotgun", "smg", "revolver", "lmg", "sniper", "ak", "burst", "vector", "duals", "uzis", "autoshotgun", "minigun" },
+		slot = "mag", title = "Extended Mag", guns = { "rifle", "shotgun", "smg", "fiveseven", "lmg", "sniper", "ak", "burst", "vector", "uzis", "autoshotgun", "minigun" },
 		pro = "50% more rounds", con = "25% slower reload, slower move",
 	},
 	quickmag = {
-		slot = "mag", title = "Quick Mag", guns = { "rifle", "smg", "revolver", "lmg", "sniper", "ak", "burst", "vector", "duals", "uzis" },
+		slot = "mag", title = "Quick Mag", guns = { "rifle", "smg", "fiveseven", "lmg", "sniper", "ak", "burst", "vector", "uzis" },
 		pro = "30% faster reload", con = "25% fewer rounds",
 	},
 	vgrip = {
@@ -66,8 +66,37 @@ Mods.LIST = {
 	},
 }
 
+local compatibility = {
+	badger = {"reddot","scope","vgrip","laser","extmag","quickmag","lightstock","heavystock"},
+	val = {"reddot","scope","vgrip","laser","extmag","quickmag","lightstock","heavystock"},
+	fal = {"reddot","scope","comp","longbarrel","silencer","vgrip","laser","extmag","quickmag","lightstock","heavystock"},
+	mp7 = {"reddot","comp","silencer","laser","extmag","quickmag","lightstock","heavystock"},
+	mp5 = {"reddot","comp","silencer","longbarrel","vgrip","laser","extmag","quickmag","lightstock","heavystock"},
+	awp = {"silencer","laser","heavystock","lightstock"},
+	fiveseven = {"reddot","comp","silencer","laser"},
+}
+for gun, options in compatibility do
+	for _,id in options do table.insert(Mods.LIST[id].guns,gun) end
+end
+
+-- Keep existing finish thresholds when adding new options.
+local extra = {"holo","prism3","brake","ported","angled","stop","coupler","fieldstock"}
+local function option(id, base, title, pro, con)
+	local source = Mods.LIST[base]
+	Mods.LIST[id] = {slot=source.slot, guns=source.guns, title=title, pro=pro, con=con}
+	table.insert(Mods.ORDER,id)
+end
+option("holo","reddot","Holo","open ring, faster aim","slightly more kick")
+option("prism3","scope","3x Prism","3x zoom","slower aim and strafe")
+option("brake","comp","Side Brake","35% less side kick","15% more climb")
+option("ported","choke","Spreader","wider pellet fan","shorter reach")
+option("angled","vgrip","Angled Grip","faster aim, less climb","more side kick")
+option("stop","vgrip","Hand Stop","tighter hip fire","slower to aim")
+option("coupler","quickmag","Pull Tab","15% faster reload","slower equip")
+option("fieldstock","lightstock","Field Stock","faster aim strafe","slower sprint")
+
 -- насколько оружие управляемо без обвесов (полоска Control)
-local CONTROL = { rifle = 0.55, shotgun = 0.32, smg = 0.62, revolver = 0.24, lmg = 0.38, sniper = 0.2,
+local CONTROL = { awp=.18, mp7=.67, fiveseven=.72, badger=.4, val=.63, fal=.39, mp5=.75, rifle = 0.55, shotgun = 0.32, smg = 0.62, revolver = 0.24, lmg = 0.38, sniper = 0.2,
 	ak = 0.3, burst = 0.58, vector = 0.66, duals = 0.42, uzis = 0.4, doublebarrel = 0.18, autoshotgun = 0.45,
 	minigun = 0.5, railgun = 0.3, flamethrower = 0.9, rpg = 0.25, launcher = 0.4, bow = 0.6, crossbow = 0.55, katana = 1 }
 
@@ -94,15 +123,27 @@ function Mods.options(gun: string, slot: string)
 	return out
 end
 
--- Each compatible attachment gets its own rank. The last three are cosmetic.
+-- Reuse the two former magazine ranks on guns with a fixed chamber count.
+Mods.replacements = {
+	duals = {extmag="choke",quickmag="ported"},
+	revolver = {extmag="holo",quickmag="brake"},
+}
 Mods.FINISH = { kintsugi = "GOLD FAULT", prism = "ICE PRISM", eclipse = "ECLIPSE" }
 local tracks = {}
 for _, gun in Arsenal.ORDER do
 	local track = {}
 	for _, id in Mods.ORDER do
-		if Mods.fits(gun,id) then table.insert(track,id) end
+		local replacement = Mods.replacements[gun] and Mods.replacements[gun][id]
+		if replacement then
+			if not table.find(track,replacement) then table.insert(track,replacement) end
+		elseif not table.find(extra,id) and Mods.fits(gun,id) then
+			table.insert(track,id)
+		end
 	end
 	for _, id in {"kintsugi","prism","eclipse"} do table.insert(track,id) end
+	for _,id in extra do
+		if Mods.fits(gun,id) and not table.find(track,id) then table.insert(track,id) end
+	end
 	tracks[gun] = track
 end
 
@@ -163,12 +204,19 @@ function Mods.spec(gun: string, equipped)
  local mag_bonus = if on.mag then 1 else 0
 	spec.recoil_x, spec.recoil_y = 1, 1
 	spec.spread, spec.hip_spread, spec.reach = 1, 1, 1
-	spec.silenced, spec.laser, spec.sight = false, false, on.sight
+	spec.silenced, spec.laser, spec.sight = base.suppressed == true, false, on.sight
 	spec.control = CONTROL[gun] / (spec.kick or 1)
 	spec.mods = on
 
 	-- ads: сколько секунд вскидывать ствол к прицелу
-	if has(on, "reddot") then
+	if has(on,"holo") then
+		spec.ads *= .92
+		spec.recoil_y *= 1.08
+	elseif has(on,"prism3") then
+		spec.zoom, spec.fov = 3, 28
+		spec.ads *= 1.72
+		spec.aim_move *= .72
+	elseif has(on, "reddot") then
 		spec.fov -= 6
 		spec.ads *= 1.12
 	elseif has(on, "scope") then
@@ -178,7 +226,13 @@ function Mods.spec(gun: string, equipped)
 		spec.ads *= 1.6
 	end
 
-	if has(on, "comp") then
+	if has(on,"brake") then
+		spec.recoil_x *= .65
+		spec.recoil_y *= 1.15
+	elseif has(on,"ported") then
+		spec.spread *= 1.23
+		spec.reach *= .85
+	elseif has(on, "comp") then
 		spec.recoil_y *= 0.72
 		spec.recoil_x *= 1.2
 	elseif has(on, "silencer") then
@@ -204,7 +258,10 @@ function Mods.spec(gun: string, equipped)
 		spec.hip_spread *= 1.1
 	end
 
-	if has(on, "extmag") then
+	if has(on,"coupler") then
+		spec.reload *= .85
+		spec.equip *= 1.12
+	elseif has(on, "extmag") then
 		spec.mag = math.ceil(base.mag * 1.5)
 		spec.mag_bonus = math.ceil(base.mag_bonus * 1.5)
 		spec.reload *= 1.25
@@ -215,7 +272,14 @@ function Mods.spec(gun: string, equipped)
 		spec.reload *= 0.7
 	end
 
-	if has(on, "vgrip") then
+	if has(on,"angled") then
+		spec.ads *= .9
+		spec.recoil_y *= .84
+		spec.recoil_x *= 1.12
+	elseif has(on,"stop") then
+		spec.hip_spread *= .68
+		spec.ads *= 1.08
+	elseif has(on, "vgrip") then
 		spec.recoil_x *= 0.65
 		spec.recoil_y *= 0.94
 		spec.equip *= 1.2
@@ -226,7 +290,10 @@ function Mods.spec(gun: string, equipped)
 		spec.ads *= 0.75
 	end
 
-	if has(on, "lightstock") then
+	if has(on,"fieldstock") then
+		spec.aim_move *= 1.17
+		spec.move *= .96
+	elseif has(on, "lightstock") then
 		spec.move *= 1.06
 		spec.aim_move = math.min(spec.aim_move * 1.08, 1.05)
 		spec.equip *= 0.85

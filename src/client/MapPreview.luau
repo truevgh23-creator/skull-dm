@@ -13,7 +13,7 @@ local shots = {
 return function(parent,world,index,name)
 	local shot = shots[name]
 	local room = world.rooms[index]
-	local root = if index==1 then workspace:FindFirstChild("Map") else room.model
+	local root = if index==1 then world.city else room.model
 	if not root then return end
 	local offset = V(0,if room then room.y else 0,0)
 	local view = Instance.new("ViewportFrame")
@@ -43,7 +43,8 @@ return function(parent,world,index,name)
 	table.sort(candidates,function(a,b) return a[2]>b[2] end)
 	for i=1,math.min(if name=="SIROCCO" then 850 else 520,#candidates) do
 		local p = candidates[i][1]
-		local part = Instance.new(if p:IsA("WedgePart") then "WedgePart" else "Part")
+		local part = if name=="BLOOM" and p:IsA("MeshPart") then p:Clone()
+			else Instance.new(if p:IsA("WedgePart") then "WedgePart" else "Part")
 		if p:IsA("Part") then part.Shape=p.Shape end
 		if name=="BLOOM" then
 			local mesh=p:FindFirstChildOfClass("SpecialMesh")

@@ -91,6 +91,13 @@ end)
 -- блоки с включённым CanCollide станут стенами и полом
 local map_model = workspace:WaitForChild("Map")
 local world, map = Map(map_model)
+world.city = map_model
+-- Only the rendered copies change. Map has already built the shared hitboxes.
+local separateSurfaces = require(script.Parent.MapSurfaces)
+separateSurfaces(map_model)
+for _, room in world.rooms do
+	separateSurfaces(room.model)
+end
 local Arena = require(script.Parent.Arena)
 map.spawn = world.rooms[Arena.BLOOM].lobby
 local pads, spawn = map.pads, map.spawn
@@ -249,6 +256,9 @@ end
 local accum = 0
 local prev_pos, prev_model, prev_pivot = player.body.pos, player.model_cf, player.pivot_y
 
+-- Only the angular displacement from simulation ticks needs interpolation.
+-- Mouse and touch are already sampled for the current render frame.
+local recoilPitch,recoilYaw = 0,0
 local function fixed()
 	prev_pos, prev_model, prev_pivot = player.body.pos, player.model_cf, player.pivot_y
 	local wheel = Input.take_wheel()
@@ -273,7 +283,9 @@ local function fixed()
 	end
 
 	player:step(STEP)
+	local pitch,yaw = player.pitch,player.yaw
 	weapon:step(STEP)
+	recoilPitch,recoilYaw = player.pitch-pitch,player.yaw-yaw
 	skulls:step(STEP)
 
 	-- в Godot трамплин срабатывает на кадр позже касания, здесь так же
@@ -306,6 +318,7 @@ for _, zone in map.bushes do
 end
 
 local function fade_bushes(eye: Vector3, me: Vector3)
+	if not map_model.Parent then return end
 	for _, bush in bushes do
 		local near = false
 		for _, at in { eye, me } do
@@ -393,9 +406,13 @@ local function frame(delta: number)
 	local alpha = math.clamp(accum / STEP, 0, 1)
 	local jumped = (player.body.pos - prev_pos).Magnitude > 3
 	local pos = if jumped then player.body.pos else prev_pos:Lerp(player.body.pos, alpha)
+	if jumped then alpha = 1 end
 	local turn = prev_model:Lerp(player.model_cf, alpha)
-	local pivot = CFrame.new(pos) * CFrame.new(0, Mathx.lerp(prev_pivot, player.pivot_y, alpha), 0) * Mathx.euler(player.pitch, player.yaw, 0)
-	local view, fov = menu:camera(delta, weapon:camera_cframe(pivot), weapon.cam_fov)
+	local pitch = player.pitch-recoilPitch*(1-alpha)
+	local yaw = player.yaw-recoilYaw*(1-alpha)
+	local pivot = CFrame.new(pos) * CFrame.new(0, Mathx.lerp(prev_pivot, player.pivot_y, alpha), 0) * Mathx.euler(pitch,yaw,0)
+	local gameView, gameFov = weapon:render_camera(pivot,alpha)
+	local view, fov = menu:camera(delta, gameView, gameFov)
 	if finale.active then
 		view, fov = finale:step(delta)
 	end

@@ -28,7 +28,7 @@ function R.build(world,crates)
 			if game:GetService("RunService"):IsServer() then return end
 			local p=Instance.new("Part")
 			p.Anchored=true p.CanCollide=false p.CanTouch=false p.CanQuery=false
-			p.Size=s*M.S p.Position=pos*M.S p.Color=color
+			p.Size=s*M.S p.CFrame=CFrame.new(pos*M.S) p.Color=color
 			p.Material=if decor then Enum.Material.Neon else Enum.Material.SmoothPlastic
 			p.Parent=model
 			return p
@@ -158,6 +158,8 @@ end
 
 function R.show(world,n)
 	if not game:GetService("RunService"):IsServer() then bloomLight(n==R.BLOOM) end
+	-- Keep the city available for previews and the finale, outside the active scene.
+	if world.city then world.city.Parent = if n==1 then workspace else nil end
 	for id,room in world.rooms do room.model.Parent=if id==n then workspace else nil end
 end
 local UP = V(0,1,0)

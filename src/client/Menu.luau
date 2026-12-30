@@ -39,7 +39,7 @@ local INTRO_TIME = 0.6
 local VIEWS = {
 	main = { V(-0.3, 0.34, 4.45), V(({-0.57,0,-0.36})[Theme.Edition], -0.02, 0), 40 },
 	character = { V(-0.4, 0.28, 4.1), V(-0.72, 0.13, 0), 40 },
-	weapon = { V(-0.1, 0.55, 2.5), V(-0.34, 0.2, 0), 38 },
+	weapon = { V(-0.1, 0.55, 2.5), V(-0.34, 0.52, 0), 38 },
 }
 -- на этих страницах хаба камера уходит в оружейную комнату
 local IN_ARMORY = { gunsmith = true }
@@ -47,7 +47,7 @@ local SLOT_SHORT = { sight = "Optic", muzzle = "Muzzle", mag = "Mag", grip = "Gr
 local GOOD = C(0.5, 0.92, 0.55)
 local BAD = C(1.0, 0.45, 0.38)
 local LIST_W = 340
-local TAB_SHORT = { rifles = "Rifles", small = "SMG", pistols = "Pistols", shotguns = "Shotguns", machine = "Machine", heavy = "Heavy", special = "Special" }
+local TAB_SHORT = { marksman = "Marks", rifles = "Rifles", small = "SMG", pistols = "Pistols", shotguns = "Shotguns", machine = "Machine", heavy = "Heavy", special = "Special" }
 local TABS = { { "game", "Gameplay" }, { "aim", "Crosshair" }, { "keys", "Controls" }, { "camera", "Camera" }, { "video", "Video" }, { "sound", "Audio" } }
 -- готовые положения камеры: название, расстояние, вбок, высота
 local PRESETS = { { "Default", 2.1, 0.9, 0.05 }, { "Close", 1.6, 0.75, 0.05 }, { "Far", 4.6, 1.3, 0.2 }, { "Centered", 3.4, 0, 0.5 } }
@@ -323,21 +323,21 @@ function Menu:picked_mods(): { [string]: string }
 	return equipped
 end
 
--- примерка в хабе: ствол в руках с выбранным обвесом, ещё не купленным
+-- Примерка в хабе с выбранным обвесом до покупки.
 function Menu:show_mods()
 	if self.state ~= "main" then
 		return
 	end
 	local weapon = self.ctx.weapon
-	weapon.lobby = "show"
+	weapon.lobby = "rest"
 	weapon:set_mods(self.mod_gun, self:picked_mods())
 	weapon:preview(self.mod_gun)
 	Skins.apply(self.ctx.player.model, weapon)
 end
 
--- в оружейной персонажа в кадре нет
+-- В оружейной и при осмотре раскраски показываем отдельно только оружие.
 function Menu:hides_player(): boolean
-	return self.armory.shown
+	return self.armory.shown or (self.state == "main" and self.page == "shop" and self.closet == "weapon")
 end
 
 -- Открыть ствол в мастерской: камера подлетает к нему
@@ -435,6 +435,7 @@ function Menu:open_main()
 	self.ctx.hud:set_visible(false)
 	self.ctx.weapon.lobby = "rest"
 	self.ctx.weapon.lobby_blend = 1
+	self.ctx.player.model.lobbyRest = 1
 	self.cam, self.fov = self:view_target("main")
 	self:show("main")
 end
@@ -546,7 +547,7 @@ function Menu:open_page(name: string, keep: boolean?)
 		self.case = { state = "idle" }
 		if self.state == "main" then
 			self.ctx.weapon:equip(1)
-			self.ctx.weapon.lobby = "low"
+			self.ctx.weapon.lobby = "rest"
 		end
 		self:face_closet()
 		self:preview_skin()
@@ -994,7 +995,7 @@ function Menu:build_gun_list(host)
 	local open = Arsenal.category(self.mod_gun)
 	local list = {}
 	for i, group in Arsenal.CATEGORIES do
-		local wide = if i<=4 then 82 else 110
+		local wide = 82
 		local on = group.id == open
 		if on then
 			list = group.list
@@ -1074,7 +1075,7 @@ function Menu:build_attachments(host)
 	end
 	for i, id in rows do
 		local mod = Mods.LIST[id]
-		local y = 100 + (i - 1) * 64
+		local y = 92 + (i - 1) * (if #rows > 5 then 57 else 64)
 		local owned = mod == nil or profile.mods_owned[Mods.key(gun, id)] == true
 		local row = self:button(host, 32, y, 236, 54, "", function()
 			self.mod_pick = id
@@ -1510,7 +1511,7 @@ local function gunBounds(w)
 	return 478,w-28,288,298
 end
 Menu.gunBounds=gunBounds
-local cats={"RIFLES","SMG","PISTOLS","SHOTGUNS","MG","HEAVY","SPECIAL"}
+local cats={"RIFLES","SMG","PISTOLS","SHOTGUNS","MG","HEAVY","SPECIAL","MARKSMAN"}
 function Menu:build_gunsmith(screen)
 	if self.state~="main" then return oldArmory(self,screen) end
 	local w=self.w
@@ -1554,7 +1555,7 @@ function Menu:build_gunsmith(screen)
 	for i,cat in Arsenal.CATEGORIES do
 		local active=group==cat.id
 		if active then list=cat.list end
-		local cw=if pale then 134 else (railW-32)/(if i<=4 then 4 else 3)
+		local cw=if pale then (w-56)/#cats else (railW-32)/4
 		local x=if pale then 28+(i-1)*cw else rail+16+(if i<=4 then i-1 else i-5)*cw
 		local y=if pale then 420 else 91+(if i<=4 then 0 else 41)
 		action(self,host,x,y,cw-4,36,cats[i],function()

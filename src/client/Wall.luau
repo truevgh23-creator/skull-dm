@@ -69,8 +69,11 @@ function Wall:update(delta: number, direction: Vector3)
 	end
 	if hit and (math.abs(hit.normal.Y) > 0.15 or hit.normal:Dot(self.normal) < 0.35) then hit = nil end
 	local real = player.body.real
-	local outward = direction:Dot(self.normal)
-	local holding = direction:Dot(self.tangent) > .25 and outward < .24
+	-- Оцениваем клавиши в системе отсчёта захвата. Поворот камеры и изгиб
+	-- стены не должны превращать удержание W в команду оттолкнуться.
+	local steer = Mathx.rotY(self.grabYaw-player.yaw):VectorToWorldSpace(direction)
+	local outward = steer:Dot(self.grabNormal)
+	local holding = steer:Dot(self.grabTangent) > .25 and outward < .24
 	if outward >= .24 then
 		local body = player.body
 		body.vel += self.normal * math.max(0, 4 * outward - body.vel:Dot(self.normal))
@@ -113,12 +116,13 @@ function Wall:jump()
 	local away = math.max(0, view:Dot(self.normal))
 	local along = self.speed * (0.41 + 0.51 * view:Dot(self.tangent))
 	local out = self.normal * (JUMP_OUT + away * 2.4) + self.tangent * along
-	if out.Magnitude > CARRY then
-		out = out.Unit * CARRY
-	end
+	-- Ограничение относится к добавке от толчка, а не к разгону на стене.
+	local pace = math.max(self.speed,Mathx.flat(self.player.body.vel).Magnitude)
+	out = out.Unit * math.clamp(out.Magnitude,pace,math.max(CARRY,pace))
 	self.player.body.vel = out + UP * (JUMP_UP + math.max(0, math.sin(self.player.pitch)) * 1.6)
  self.wind=.28 self.windAt=self.player.body.pos
 	self.player.air_speed = out.Magnitude
+	self.player.jumpLimit = nil
 	self.player.jumps_used = 1
 	self.kick.pitch_scale = Mathx.randf_range(0.93, 1.07)
 	self.kick:play()
@@ -205,6 +209,8 @@ function Wall:try_grab(direction: Vector3)
 		self.wall = low.box
 		self:read(low)
 		self.tangent = Mathx.normalized(forward - self.normal * forward:Dot(self.normal))
+		self.grabYaw,self.grabNormal,self.grabTangent = player.yaw,self.normal,self.tangent
+		player.jumpLimit = nil
 		local boost = player.perks:more("wall", 0.1)
 		self.speed = math.clamp(flat.Magnitude, MIN_SPEED * boost, MAX_SPEED * boost)
 		self.time = 0
