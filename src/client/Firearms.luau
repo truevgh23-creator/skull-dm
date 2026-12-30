@@ -49,8 +49,8 @@ return function(Guns, kit, done, group, grip)
 		local center = (front-.15)/2
 		local muzzle = V(0,.033,tip)
 		kit.ANCHORS[id] = {
-			top=V(0,.104,0), tip=muzzle, laser=V(-.059,.015,center),
-			grip=V(0,-.077,center), hand=V(0,-.114,center), stock={.184,rear,.023,-.067},
+			top=V(0,.112,0), tip=muzzle, laser=V(if bolt then -.074 else -.069,.015,center),
+			grip=V(0,-.055,center), stock={.184,rear+.0155,.018,-.072,.093,.162},
 		}
 		Guns.REST[id] = if compact then V(.216,.34,-.296) else Guns.REST.rifle
 		Guns.AIMED[id] = if compact then Guns.AIMED.smg else Guns.AIMED.rifle
@@ -157,7 +157,7 @@ return function(Guns, kit, done, group, grip)
 			panel(handle,.061,.018,.021,0,0,steel)
 			if bolt then box(handle,V(.038,.038,.038),V(.035,-.008,0),black) end
 			return done({
-				mag=mag, mag_size_block=size, handle=handle, fore=fore, barrel=barrel, nose=nose, stock=stock,
+				mag=mag, floorplate=lower.cf*CFrame.new(0,-height*.265,0), mag_size_block=size, handle=handle, fore=fore, barrel=barrel, nose=nose, stock=stock,
 				ext={at=V(0,-height*.62,-curve*.073),size=V(size.X,.081,size.Z)},
 				port=V(.055,.058,.037), muzzle=muzzle, scopeAxis=axis,
 				left_rest=V(0,if compact then -.114 else -.096,center),

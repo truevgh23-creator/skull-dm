@@ -177,6 +177,9 @@ function Match:join(player)
 		end
 		if player.UserId == OWNER then
 			Profiles.grant_all(actor.profile)
+			if game:GetService("RunService"):IsStudio() then
+				Profiles.grant_studio_mastery(actor.profile)
+			end
 		end
 		if self.actors[player.UserId] == actor then
 			self:arm(actor)

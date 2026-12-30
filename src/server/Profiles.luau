@@ -101,6 +101,21 @@ function Profiles.grant_gear(profile)
 	end
 end
 
+-- Owner playtests use the real progression tracks, including their cosmetic rewards.
+function Profiles.grant_studio_mastery(profile)
+	profile.persistent = false
+	Profiles.grant_gear(profile)
+	for _, gun in Arsenal.ORDER do
+		local track = Mods.track(gun)
+		profile.weaponXP[gun] = Mods.threshold(#track)
+		for _, reward in track do
+			if Mods.valid(reward) then
+				profile.mods_owned[Mods.key(gun, reward)] = true
+			end
+		end
+	end
+end
+
 function Profiles.mods_list(profile)
 	local out = {}
 	for key in profile.mods_owned do

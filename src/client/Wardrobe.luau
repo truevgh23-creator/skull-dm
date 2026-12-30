@@ -45,7 +45,8 @@ add("face", "bare", "Bare Face", { free = true, swatch = C(0.89, 0.69, 0.53) })
 add("top", "suit", "Agent Suit", { free = true, suit = true, jacket = C(0.15, 0.17, 0.23), sleeve = C(0.19, 0.21, 0.28),
 	shirt = C(0.92, 0.93, 0.95), tie = C(0.55, 0.07, 0.11) })
 add("back", "none", "Nothing", { free = true })
-add("hands", "bare", "Bare Hands", { free = true, swatch = C(0.89, 0.69, 0.53) })
+local bareHands = C(0.89, 0.69, 0.53)
+add("hands", "bare", "Bare Hands", { free = true, swatch = bareHands, hands = bareHands })
 add("legs", "suit", "Agent Trousers", { free = true, pants = C(0.12, 0.13, 0.17) })
 add("shoes", "brown", "Agent Shoes", { free = true, shoe = C(0.29, 0.24, 0.21) })
 
@@ -92,15 +93,7 @@ kit("synth", {
 	legs = { "Laser Pants", { pants = rgb(22, 12, 40) } },
 	shoes = { "Light-Up Kicks", { shoe = rgb(36, 15, 61) } },
 })
-kit("reaper", {
-	head = { "Reaper Hood", { covers = true, swatch = rgb(18, 16, 24) } },
-	face = { "Void Mask", { skin = rgb(13, 12, 16), swatch = rgb(76, 255, 128) } },
-	top = { "Shadow Suit", { jacket = rgb(17, 17, 22), sleeve = rgb(21, 21, 27), belt = rgb(10, 10, 13) } },
-	back = { "Grim Scythe", { swatch = rgb(128, 138, 153) } },
-	hands = { "Shadow Grips", { hands = rgb(14, 14, 18) } },
-	legs = { "Shadow Pants", { pants = rgb(15, 15, 20) } },
-	shoes = { "Night Boots", { shoe = rgb(10, 10, 13) } },
-})
+kit("reaper", require(script.Parent.Operators).reaper.parts)
 kit("dino", {
 	head = { "Dino Head", { covers = true, swatch = rgb(69, 168, 59) } },
 	face = { "Rosy Cheeks", { swatch = rgb(255, 122, 115) } },
@@ -301,7 +294,7 @@ function Wardrobe.compose(outfit)
 	look.suit, look.belt = body.suit == true, body.belt
 	look.pants, look.shoe = look.legs.pants, look.shoes.shoe
 	look.hair, look.skin = head.hair, face.skin
-	look.gloves = look.hands.hands
+	look.gloves = look.hands.hands or bareHands
 	look.glasses = face.glasses == true
 	look.hat, look.covers, look.masked = head.hat == true and not head.open, head.covers == true, head.mask == true
 	look.fx = look.effect.fx
