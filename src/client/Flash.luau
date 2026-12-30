@@ -1,6 +1,8 @@
 local Arena=require(script.Parent.Arena)
 -- Световые гранаты: полёт с отскоками, вспышка и ослепление. Траектория считается
 -- одинаково у всех, а слепнет каждый сам: по тому, что видит его камера
+local Config = require(script.Parent.Config)
+local Gadgets = require(script.Parent.GadgetRules)
 local Mathx = require(script.Parent.Mathx)
 local Audio = require(script.Parent.Audio)
 local Sounds = require(script.Parent.Sounds)
@@ -92,7 +94,7 @@ function Flash:pop(at: Vector3)
 	end
 	if eye then
 		local k = self:strength(at, eye, look)
-		local time = Flash.BLIND * k
+		local time = Flash.BLIND * k * (if Gadgets.perk(Config)=="visor" then .5 else 1)
 		if time > 0.2 and time > self.left then
 			self.left, self.total = time, time
 			self.peak = clamp(k * 1.4, 0, 1)

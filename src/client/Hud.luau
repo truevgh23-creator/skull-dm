@@ -4,6 +4,7 @@ local GuiService = game:GetService("GuiService")
 local Mathx = require(script.Parent.Mathx)
 local Theme = require(script.Parent.Theme)
 local Config = require(script.Parent.Config)
+local Gadgets = require(script.Parent.GadgetRules)
 local Input = require(script.Parent.Input)
 local Utility = require(script.Parent.Utility)
 local Perks = require(script.Parent.Perks)
@@ -725,13 +726,22 @@ function Hud:utility(g)
 	local count = if self.weapon.slots[5] then 5 else 4
 	local x = if touch then (g.w + (SLOT + GAP) * count - SLOT) / 2 else g.w - w - 22
 	local y = if touch then g.h - SLOT - 18 else g.h - 142
-	local untilAt=math.max(utility.chainUntil or 0,utility.buffUntil or 0,utility.effectUntil or 0)
-	if untilAt>os.clock() then
-		g:text(x,y-8,info.tag.."  "..string.format("%.1fs",untilAt-os.clock()),14,Theme.Highlight,1,"center",w)
+	local now=os.clock()
+	local perk=Gadgets.perk(Config)
+	local effect=(utility.effectUntil or 0)-now
+	if effect>0 then
+		g:text(x,y-10,info.tag.."  "..string.format("%.1fs",effect),14,info.color,1,"center",w)
+	end
+	local remaining=math.max(utility.chainUntil or 0,utility.buffUntil or 0)-now
+	local cooldown=(utility.perfectReady or 0)-now
+	if remaining>0 or (perk=="perfect" and cooldown>0) then
+		local tag=if perk=="chain" then "CHAIN" elseif remaining>0 then "RATE" else "SYNC"
+		local timer=if remaining>0 then string.format("%.1fs",remaining) else math.ceil(cooldown).."s"
+		g:text(x,y-(if effect>0 then 29 else 10),tag.."  "..timer,14,if remaining>0 then Theme.Highlight else WHITE,1,"center",w)
 	end
 	local weapon=self.weapon
-	if Utility.equipped()=="perfect" and weapon.reload_left>0 and utility.cooldown<=0 and not weapon:spec().total then
-		local span=require(script.Parent.GadgetRules).window(weapon.item.mag_size)
+	if perk=="perfect" and weapon.reload_left>0 and cooldown<=0 and not weapon:spec().total then
+		local span=Gadgets.window(weapon.item.mag_size)
 		local duration=if weapon.item.kind=="shotgun" then weapon.sg_total else weapon:spec().reload
 		local t=math.clamp(1-weapon.reload_left/duration,0,1)
 		local l,top=g.w/2-85,g.h/2+96
@@ -749,7 +759,7 @@ function Hud:utility(g)
 			13, if wait > 0 then WHITE else Theme.Text, 1, "center", w)
 	else
 		gear(g, "utility", Utility.equipped(), nil, x + 6, y + 5, 48, 32)
-		g:text(x + 53, y + 26, if wait > 0 then ("%.1f"):format(utility.cooldown) else if info.passive then "ON" elseif Utility.equipped()=="perfect" then Config.key_name("reload") else Config.key_name("utility"),
+		g:text(x + 53, y + 26, if wait > 0 then ("%.1f"):format(utility.cooldown) else Config.key_name("utility"),
 			14, if wait > 0 then Theme.Gold else Theme.Text, 1, "center", 38, 0, Theme.Bold, true)
 	end
 	if utility.boost > 0 or wait > 0 then

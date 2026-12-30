@@ -4,6 +4,7 @@ local Mathx = require(script.Parent.Mathx)
 local Perks = require(script.Parent.Perks)
 local Recoil = require(script.Parent.Recoil)
 local Config = require(script.Parent.Config)
+local Gadgets = require(script.Parent.GadgetRules)
 local Input = require(script.Parent.Input)
 local Audio = require(script.Parent.Audio)
 local Sounds = require(script.Parent.Sounds)
@@ -672,6 +673,7 @@ function Weapon:update_aim(delta: number, held: boolean)
 	elseif not self.aiming then
 		duration *= .6
 	end
+	if self.aiming and Gadgets.perk(Config)=="quickdraw" then duration *= .8 end
 	self.ads = move_toward(self.ads, if self.aiming then 1 else 0, delta/duration)
 	self.ads_k = smoothstep(0,1,self.ads)
 end
@@ -827,17 +829,17 @@ function Weapon:update_reload(delta: number, firing: boolean)
 	end
 	local held=Input.held("reload")
 	local u=player.utility
-	if self.reload_left>0 and held and not self.reloadHeld and not self.timingTried and (Config.rangeGadget or Config.values.utility)=="perfect" and u.cooldown<=0 and not self.specs[item.kind].total then
+	if self.reload_left>0 and held and not self.reloadHeld and not self.timingTried and Gadgets.perk(Config)=="perfect" and (u.perfectReady or 0)<=os.clock() and not self.specs[item.kind].total then
 		self.timingTried=true
 		local t=1-self.reload_left/(if item.kind=="shotgun" then self.sg_total else self.specs[item.kind].reload)
-		if math.abs(t-.62)<=require(script.Parent.GadgetRules).window(item.mag_size) and u.request then u.request("perfect",item.kind) end
+		if math.abs(t-.62)<=Gadgets.window(item.mag_size) and u.request then u.request("perfect",item.kind) end
 	end
 	self.reloadHeld=held
 	if item.kind == "shotgun" and self.reload_left > 0 and firing and item.ammo > 0 and item.cooldown <= 0 then
 		self:stop_reload()
 	end
 	if self.reload_left > 0 then
-		self.reload_left -= delta * player.perks:more("reload", Perks.STEP.reload) * (if Config.values.talent=="handling" then 1.06 else 1)
+		self.reload_left -= delta * player.perks:more("reload", Perks.STEP.reload) * (if Gadgets.perk(Config)=="handling" then 1.06 else 1)
 		if self.reload_left<=0 and u.request then u.request("finish",item.kind) end
 		if item.kind == "shotgun" then
 			self:update_shells()
@@ -2793,7 +2795,7 @@ function Weapon:hit(target, damage: number, head: boolean, point: Vector3, heavy
    self.player.rangeHud:say((if head then "HEAD   " else "HIT   ")..math.round(damage).." DMG")
    if target.hp==0 then
     self.player.rangeHud:kill_confirm("Training dummy",head)
-    if self.player.utility.request and (Config.rangeGadget or Config.values.utility)=="chain" then
+    if self.player.utility.request and Gadgets.perk(Config)=="chain" then
      self.player.utility.request("chain",self.item.kind)
     end
     local paint=Skins.gun(self.item.kind)

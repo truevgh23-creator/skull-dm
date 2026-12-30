@@ -17,7 +17,8 @@ local exp, max = math.exp, math.max
 local Utility = {}
 Utility.__index = Utility
 
-Utility.ORDER = { "grapple", "flash", "stim", "blink", "dart" }
+local Gadgets=require(script.Parent.GadgetRules)
+Utility.ORDER = Gadgets.order
 Utility.LIST = {
 	dart = {title="Venom Dart",tag="VENOM",cooldown=Dart.cooldown,color=C(.61,1,.06),
 		about="Quick-fire a 35 damage dart. Poison locks sprint, stamina and gadgets for 4s.",
@@ -33,10 +34,8 @@ Utility.LIST = {
 		about = "A violent burst of speed for 1.2 seconds. You cannot shoot.",
 		how = "Press the key. Close the gap, flank or run away." },
 }
-local Gadgets=require(script.Parent.GadgetRules)
-for _,id in {"chain","adrenaline","vamp","perfect","glitch"} do
-	table.insert(Utility.ORDER,id)
-	Utility.LIST[id]=Gadgets.extra[id]
+for id,spec in Gadgets.extra do
+	Utility.LIST[id]=spec
 end
 Utility.RANGE = 32 -- метров до зацепа
 
@@ -392,7 +391,7 @@ function Utility:cancel()
 end
 
 function Utility:reset()
-	self.chainUntil,self.buffUntil,self.effectUntil=nil,nil,nil
+	self.chainUntil,self.buffUntil,self.effectUntil,self.perfectReady=nil,nil,nil,nil
 	self.poisonUntil = nil
 	self:cancel()
 	self.cooldown, self.deny = 0, 0
@@ -437,6 +436,7 @@ function Utility:update(delta: number)
 	self.tail = if self:holding() then TAIL else max(self.tail - delta, 0)
 	-- насколько опущен ствол, пока стрелять нельзя
 	self.lower = math.clamp(self.lower + (if self:busy() then delta else -delta) * 9, 0, 1)
+	if self.player.admin.abilities then self.perfectReady=nil end
 	self.cooldown = if self.player.admin.abilities then 0 else max(self.cooldown - delta, 0)
 	self.deny = max(self.deny - delta, 0)
 	local down, fire = Input.held("utility"), Input.fire()

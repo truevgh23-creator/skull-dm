@@ -41,6 +41,53 @@ for _,id in arsenal.ORDER do
 end
 print("Range bounds, unlimited reserve, Fast Hands and live ammo limits passed")
 
+local player=load("Player")
+local perks=load("Perks")
+perks.POTION_SLOW=.06
+local runner=setmetatable({perks=p.perks,utility={speed_mult=function() return 1 end}},player)
+local walk,sprint=runner:run_speed(),runner:sprint_speed()
+config.rangeTalent="runner"
+assert(runner:run_speed()==walk and math.abs(runner:sprint_speed()-sprint*1.06)<.00001)
+local aim=setmetatable({item={kind="rifle"},specs=arsenal.GUNS,player=p,reload_left=0,ads=0},Weapon)
+local dt=arsenal.GUNS.rifle.ads*.8
+aim:update_aim(dt,true)
+assert(math.abs(aim.ads-.8)<.0001)
+config.rangeTalent="quickdraw"
+aim.ads=0
+aim:update_aim(dt,true)
+assert(aim.ads==1)
+local flash=load("Flash")
+local test=setmetatable({bursts={},left=0,bang_audio={play=noop},crack_audio={play=noop},
+	viewer=function() return V.zero,V.zAxis end,strength=function() return 1 end},flash)
+test:pop(V.zero)
+assert(test.left==flash.BLIND)
+test.left=0
+config.rangeTalent="visor"
+test:pop(V.zero)
+assert(test.left==flash.BLIND*.5)
+config.rangeTalent=nil
+for _,burst in test.bursts do burst.part:Destroy() end
+local input=load("Input")
+local original=input.held
+local requested=0
+local timed=setmetatable({item={kind="rifle",ammo=2,mag_size=arsenal.GUNS.rifle.mag},specs=arsenal.GUNS,
+	player=p,rest=1,equip_left=0,reload_left=0,reload_step=noop},Weapon)
+config.rangeTalent="perfect"
+p.utility.cooldown=25
+p.utility.request=function(kind) if kind=="perfect" then requested+=1 end end
+input.held=function(id) return id=="reload" end
+for i=1,2 do
+	timed:start_reload()
+	timed.reloadHeld=false
+	timed.reload_left*=.38
+	timed:update_reload(.001,false)
+	assert(requested==1)
+	p.utility.perfectReady=os.clock()+25
+	p.utility.cooldown=0
+end
+input.held=original
+config.rangeTalent=nil
+print("Sprint, ADS, flash resistance and separate reload timing passed")
 local Utility=load("Utility")
 config.values.utility="grapple"
 for _,id in Utility.ORDER do
@@ -78,8 +125,8 @@ print("Matte range and white markers passed",count)
 
 -- Exercise the two menu builders offline with buttons captured instead of rendered.
 local source=fs.readFile("src/client/Menu.luau")
-local start=assert(source:find("local talents={",1,true))
-local stop=assert(source:find("function Menu:build_utility",start,true))
+local start=assert(source:find("local function perkTitle(",1,true))
+local stop=assert(source:find("return Menu",start,true))
 local callbacks={}
 local function empty() return {} end
 local menu={w=1152,h=648,gear_icon=noop,rebuild=noop,resume=noop}
@@ -88,7 +135,7 @@ local sent
 menu.ctx={online={profile=profile,saveOptions=noop,preset=function(_,mode,i) sent=mode..i end},
 	weapon={item={kind="rifle"}},player={utility={reset=noop}},hud={set_visible=noop}}
 require("@lune/luau").load(source:sub(start,stop-1),{environment={
-	Menu=menu,Utility=Utility,Arsenal=arsenal,Mods=load("Mods"),Config=config,Theme={},Enum=r.Enum,UDim2=r.UDim2,
+	Menu=menu,Utility=Utility,Gadgets=load("GadgetRules"),frame=empty,ColorSequence=r.ColorSequence,paper=white,ink=white,Arsenal=arsenal,Mods=load("Mods"),Config=config,Theme={},Enum=r.Enum,UDim2=r.UDim2,
 	slab=empty,words=empty,make=empty,action=function(_,_,_,_,_,_,name,fn)
 		callbacks[name]=callbacks[name] or {}
 		table.insert(callbacks[name],fn)
@@ -101,19 +148,34 @@ callbacks.GADGETS[1]()
 table.clear(callbacks)
 menu:bench({})
 assert(#callbacks[""]==#Utility.ORDER)
-callbacks[""][table.find(Utility.ORDER,"perfect")]()
-assert(Utility.equipped()=="perfect")
-config.rangeGadget=nil
+callbacks[""][table.find(Utility.ORDER,"glitch")]()
+assert(Utility.equipped()=="glitch")
 config.values.talent="none"
+callbacks.PERKS[1]()
+table.clear(callbacks)
+menu:bench({})
+local rules=load("GadgetRules")
+assert(#callbacks[""]==#rules.perkOrder)
+callbacks[""][table.find(rules.perkOrder,"perfect")]()
+assert(rules.perk(config)=="perfect" and config.values.talent=="none" and Utility.equipped()=="glitch")
+config.rangeTalent,config.rangeGadget=nil,nil
 menu.mountBack=noop
-menu:build_talents({})
-callbacks.EQUIP[2]()
-assert(config.values.talent=="handling")
+for _,id in rules.perkOrder do
+	table.clear(callbacks)
+	menu.pickPerk=id
+	menu:buildEquipment({},true)
+	callbacks["EQUIP PERK"][1]()
+	assert(config.values.talent==id and Utility.equipped()=="grapple")
+end
+menu:buildEquipment({},true)
+callbacks["REMOVE PERK"][1]()
+assert(config.values.talent=="none")
+menu:buildEquipment({},false)
 menu.armoryTab="LOADOUTS"
 menu:equipmentPage({},profile)
 callbacks["SAVE CURRENT"][2]()
 assert(sent=="save2")
-profile.presets["2"]={gear=profile.loadout,mods={},gadget="chain",talent="ninja"}
+profile.presets["2"]={gear=profile.loadout,mods={},gadget="stim",talent="ninja"}
 menu:equipmentPage({},profile)
 callbacks.OVERWRITE[1]()
 assert(menu.confirmSave==2)
@@ -123,4 +185,4 @@ assert(menu.confirmSave==nil and sent=="save2")
 menu.nextPreset=nil
 callbacks.LOAD[1]()
 assert(sent=="load2")
-print("Bench tabs, talent selection, save, overwrite confirmation and load passed")
+print("Bench tabs, perk selection, save, overwrite confirmation and load passed")

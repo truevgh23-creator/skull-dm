@@ -3,6 +3,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local client = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("SkullDM")
 local Arsenal = require(client:WaitForChild("Arsenal"))
 local Mods = require(client:WaitForChild("Mods"))
+local Gadgets = require(client:WaitForChild("GadgetRules"))
 local Config = require(client:WaitForChild("Config"))
 local Skins = require(client:WaitForChild("Skins"))
 local Wardrobe = require(client:WaitForChild("Wardrobe"))
@@ -141,7 +142,8 @@ local function merge(profile, data)
 		for i=1,3 do
 			local entry=data.presets[tostring(i)]
 			if type(entry)=="table" and type(entry.gear)=="table" then
-				profile.presets[tostring(i)]={gear=Arsenal.loadout(entry.gear), gadget=entry.gadget, mods=entry.mods,talent=entry.talent}
+				local gadget,perk=Gadgets.normalize(entry.gadget,entry.talent)
+				profile.presets[tostring(i)]={gear=Arsenal.loadout(entry.gear), gadget=gadget, mods=entry.mods,talent=perk}
 			end
 		end
 	end

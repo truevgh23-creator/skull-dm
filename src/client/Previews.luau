@@ -186,27 +186,13 @@ local function gadget(kind: string)
 			return Node.box(root,V(w,h,d),V(x,y,z),c)
 		end
 		local lit=extra.color
-		if kind=="chain" or kind=="vamp" then
-			for i=0,if kind=="chain" then 1 else 0 do
-				local x=if kind=="chain" then i*.19-.095 else 0
-				block(x,0,0,.155,.38,.115,dark)
-				block(x,.18,0,.16,.045,.12,steel)
-				block(x,-.18,0,.17,.045,.13,lit)
-				for j=-1,1 do block(x+j*.036,.05,-.06,.017,.16,.01,lit) end
-			end
-		elseif kind=="adrenaline" then
+		if kind=="adrenaline" then
 			block(0,0,0,.175,.28,.14,lit)
 			for _,k in {-1,1} do block(0,k*.16,0,.2,.06,.17,dark) end
 			block(0,.21,0,.09,.05,.09,steel)
 			block(0,0,-.077,.12,.038,.02,steel)
 			block(0,0,-.077,.038,.12,.021,steel)
-		elseif kind=="perfect" then
-			block(0,0,0,.34,.33,.13,dark)
-			for i=0,11 do
-				local t=i*math.pi/6
-				block(math.cos(t)*.12,math.sin(t)*.12,-.07,.03,.03,.02,if i<4 then lit else steel)
-			end
-			block(0,.04,-.085,.021,.095,.03,lit)
+
 		else
 			for j=-1,1 do
 				block(j*.055,j*.12,0,.32,.099,.16,dark)

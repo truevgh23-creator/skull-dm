@@ -9,7 +9,6 @@ local Theme = require(script.Parent.Theme)
 local Meta = require(script.Parent.Meta)
 local Skins = require(script.Parent.Skins)
 local Arsenal = require(script.Parent.Arsenal)
-local Utility = require(script.Parent.Utility)
 
 local C = Color3.new
 local floor, ceil, max = math.floor, math.ceil, math.max
@@ -266,7 +265,7 @@ return function(Menu, kit)
 
 	-- Центр всей строки остаётся на оси персонажа и кнопки Play.
 	local function navigation(menu, screen, y)
-		local width = 834
+		local width = 742
 		local scale = if Input.touch then math.min(1.45, (menu.w - 48) / width) else 1
 		local bar = Theme.glass(frame(screen, (menu.w - width * scale) / 2, y, width, 54, PANEL, 0.08), 20)
 		make("UIScale", bar, { Scale = scale })
@@ -278,10 +277,9 @@ return function(Menu, kit)
 		end
 		tab(162, 102, "Armory", "gunsmith")
 		tab(264, 106, "Wardrobe", "shop")
-		tab(370, 92, "Gadgets", "utility")
-		tab(462, 124, "Skin Cases", "cases")
-		tab(586, 139, "Leaderboard", "top")
-		tab(725, 103, "Settings", "settings")
+		tab(370, 124, "Skin Cases", "cases")
+		tab(494, 139, "Leaderboard", "top")
+		tab(633, 103, "Settings", "settings")
 	end
 
 	local function loadout(menu, screen, x, y)
@@ -295,13 +293,12 @@ return function(Menu, kit)
 			menu:invite()
 		end, 14, "center", false, "soft")
 		bold(label(pane, "Your loadout", 15, TEXT, 19, 69, 200, 21))
-		for i = 1, 4 do
-			local id = if i == 4 then Utility.equipped() else profile.loadout[i]
-			local name = if i == 4 then Utility.info().title else Arsenal.GUNS[id].title
-			local cell = frame(pane, 14 + (i - 1) * 88, 98, 82, 78, BLACK, 0.69)
+		for i,id in profile.loadout do
+			local name = Arsenal.GUNS[id].title
+			local cell = frame(pane, 14 + (i - 1) * 117, 98, 111, 78, BLACK, 0.69)
 			corner(cell, 13)
-			menu:gear_icon(cell, id, profile.mods[id], 3, 5, 76, 43)
-			local caption = label(cell, name, 12, TEXT, 4, 48, 74, 26, "center")
+			menu:gear_icon(cell, id, profile.mods[id], 3, 5, 105, 43)
+			local caption = label(cell, name, 12, TEXT, 4, 48, 103, 26, "center")
 			caption.TextWrapped, caption.TextScaled = true, true
 			make("UITextSizeConstraint", caption, { MinTextSize = 9, MaxTextSize = 12 })
 		end

@@ -1,9 +1,13 @@
 local load = require("./test-runtime")
 local roblox = require("@lune/roblox")
 local config = require("@lune/luau").load(require("@lune/fs").readFile("src/client/Config.luau"), {
-	environment = { Enum=roblox.Enum, Color3=roblox.Color3, script={Parent={Arsenal="Arsenal"}}, require=load }
+	environment = { Enum=roblox.Enum, Color3=roblox.Color3, script={Parent={Arsenal="Arsenal",GadgetRules="GadgetRules"}}, require=load }
 })()
 local arsenal, skins = load("Arsenal"), load("Skins")
+config.import({utility="perfect"})
+assert(config.values.utility=="grapple" and config.values.talent=="perfect")
+config.import({utility="vamp",talent="ninja"})
+assert(config.values.utility=="grapple" and config.values.talent=="ninja")
 config.import({gun_skin=3})
 for _,id in arsenal.ORDER do assert(config.values["paint_"..id]==3, id) end
 config.values.paint_rifle = 1

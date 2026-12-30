@@ -307,7 +307,8 @@ function Match:spawn(actor)
 	actor.potions, actor.potion_timer = Rules.POTION_MAX, 0
 	actor.calm, actor.regen = 0, 0
 	actor.guard, actor.guard_wait = Rules.GUARD_HP, 0
-	self.send.to(actor.player, "spawn", spot, yaw, table.clone(actor.loadout), table.clone(actor.mods),math.max(0,((actor.cooldowns or {})[actor.gadget] or 0)-self.time),actor.gadget)
+	self.send.to(actor.player, "spawn", spot, yaw, table.clone(actor.loadout), table.clone(actor.mods),math.max(0,((actor.cooldowns or {})[actor.gadget] or 0)-self.time),actor.gadget,
+		math.max(0,((actor.cooldowns or {}).perfect or 0)-self.time),actor.talent)
 	self:vitals(actor)
 end
 
@@ -333,11 +334,12 @@ function Match:kill(victim, attacker, from: Vector3?, how)
 	end
 	if attacker and attacker ~= victim and attacker.kind == "player" then
 		-- каждый килл это череп на баланс, даже если стрелявший уже сам погиб
-		if attacker.alive and attacker.gadget=="chain" then
+		if attacker.alive and attacker.talent=="chain" then
 			local id=attacker.loadout[attacker.slot or 1]
-			if id and not Arsenal.GUNS[id].total then attacker.rounds[id]=0 end
+			if id and not Arsenal.GUNS[id].total then attacker.rounds[id]=0 attacker.reloading=nil end
 			self.send.to(attacker.player,"ability","chain",id)
-		elseif attacker.gadget=="adrenaline" and self.time<(attacker.deferUntil or 0) then
+		end
+		if attacker.gadget=="adrenaline" and self.time<(attacker.deferUntil or 0) then
 			attacker.debt=0
 			attacker.deferUntil=0
 			self.send.to(attacker.player,"ability","cleared")
@@ -458,6 +460,7 @@ function Match:damage(victim, amount: number, attacker, from: Vector3?, how)
 
 	amount = math.round(amount)
 	local spec=how and Arsenal.GUNS[how.gun]
+	if spec and spec.radius and victim.talent=="lining" then amount=math.round(amount*.75) end
 	local bullet=spec and (not spec.fire or spec.fire=="bullet" or spec.fire=="pellets")
 	if bullet and self.time<(victim.evadeUntil or 0) and math.random()<.4 then return end
 	local incoming = amount
@@ -491,14 +494,7 @@ function Match:damage(victim, amount: number, attacker, from: Vector3?, how)
 	if victim.kind == "player" then
 		self.send.to(victim.player, "hurt", victim.hp, victim.shield, from, had_shield and victim.shield == 0, hp_damage > 0)
 	end
-	if attacker and attacker.kind == "player" and attacker.alive then
-		local vampire = attacker.perks:stack("vampire")
-		local extra=attacker~=victim and bullet and ((how and how.drain) or self.time<(attacker.buffUntil or 0))
-		if vampire > 0 or extra then
-			attacker.hp = min(attacker.hp + ceil((soaked + hp_damage) * (Perks.STEP.vampire * vampire + (if extra then .2 else 0))), attacker.max_hp)
-			self:vitals(attacker)
-		end
-	end
+
 	if victim.hp <= 0 then
 		self:kill(victim, attacker, from, how)
 	end
@@ -578,6 +574,12 @@ local function within(actor, kind, gun): boolean
 	return true
 end
 
+local function recordShot(actor,kind)
+	actor.rounds=actor.rounds or {}
+	actor.rounds[kind]=(actor.rounds[kind] or 0)+1
+	actor.reloading=nil
+end
+
 function Match:shot(actor, kind, points, hits, crates)
 	if type(points) ~= "table" or type(hits) ~= "table" or #points > MAX_PELLETS then
 		return
@@ -594,12 +596,7 @@ function Match:shot(actor, kind, points, hits, crates)
 	if not spend(actor, kind) or not within(actor, kind, gun) then
 		return
 	end
-	local cap=gun.mag+(if actor.gadget=="vamp" then actor.perks:mag_extra(gun.mag_bonus) else 0)
-	actor.rounds=actor.rounds or {}
-	local used=(actor.rounds[kind] or 0)%cap
-	local drain=actor.gadget=="vamp" and used>=cap-math.ceil(cap*.25)
-	actor.rounds[kind]=used+1
-	actor.reloading=nil
+	recordShot(actor,kind)
 	self.send.others(actor.player, "shot", actor.id, kind, points)
 
 	local budget = if gun.fire == "pellets" then gun.pellets else 1
@@ -631,7 +628,7 @@ function Match:shot(actor, kind, points, hits, crates)
 		budget -= count
 		local weight = heads * Rules.ZONE.head + bodies * Rules.ZONE.body + limbs * Rules.ZONE.limb
 		local amount = gun.damage * weight * Arsenal.falloff(kind, (target.pos - origin).Magnitude, gun)
-		self:damage(target, floor(amount * boost + 0.5), actor, actor.pos, { gun = kind, head = heads > 0, drain=drain })
+		self:damage(target, floor(amount * boost + 0.5), actor, actor.pos, { gun = kind, head = heads > 0 })
 	end
 end
 
@@ -652,6 +649,7 @@ function Match:launch(actor, kind, pid, origin, velocity)
 			actor.shells[id] = nil
 		end
 	end
+	recordShot(actor,kind)
 	actor.shells[pid] = { kind = kind, origin = origin, velocity=velocity, speed = speed, at = self.time }
 	self.send.others(actor.player, "launch", actor.id, kind, pid, origin, velocity)
 end
@@ -830,7 +828,8 @@ function Match:message(player, what, ...)
 		if mode=="save" and type(gadget)=="string" and #gadget<24 then
 			local mods={}
 			for _,id in p.loadout do mods[id]=table.clone(p.mods[id] or {}) end
-			p.presets[key]={gear=table.clone(p.loadout),mods=mods,gadget=gadget,talent=if talent=="ninja" or talent=="handling" then talent else "none"}
+			gadget,talent=Gadgets.normalize(gadget,talent)
+			p.presets[key]={gear=table.clone(p.loadout),mods=mods,gadget=gadget,talent=talent}
 		elseif mode=="load" and p.presets[key] then
 			local entry=p.presets[key]
 			for _,id in entry.gear do if not p.owned[id] then return end end
@@ -844,9 +843,8 @@ function Match:message(player, what, ...)
 				p.mods[id]=mods
 			end
 			p.settings=p.settings or {}
-			p.settings.utility=entry.gadget
-			p.settings.talent=entry.talent or "none"
-			self.send.to(player,"ability","preset",entry.gadget,p.settings.talent)
+			p.settings.utility,p.settings.talent=Gadgets.normalize(entry.gadget,entry.talent)
+			self.send.to(player,"ability","preset",p.settings.utility,p.settings.talent)
 			self:arm(actor)
 			self:look_of(actor)
 		else return end
@@ -891,12 +889,13 @@ function Match:message(player, what, ...)
 			local spec=actor.specs[id]
 			if not spec or spec.total or not actor.rounds[id] or actor.rounds[id]==0 then return end
 			if action=="reload" then
+				local cap=spec.mag+actor.perks:mag_extra(spec.mag_bonus)
 				local duration=spec.reload
 				if id=="shotgun" then
-					local count=actor.rounds[id]
-					duration=.25+count*.5+(if count>=spec.mag then .5 else .2)
+					local count=math.min(cap,actor.rounds[id])
+					duration=.25+count*.5+(if count>=cap then .5 else .2)
 				end
-				actor.reloading={id=id,at=now,duration=duration/actor.perks:more("reload",Perks.STEP.reload)/(if actor.talent=="handling" then 1.06 else 1)}
+				actor.reloading={id=id,at=now,cap=cap,duration=duration/actor.perks:more("reload",Perks.STEP.reload)/(if actor.talent=="handling" then 1.06 else 1)}
 				return
 			end
 			local reload=actor.reloading
@@ -906,15 +905,16 @@ function Match:message(player, what, ...)
 				if t>=.8 or id=="shotgun" then actor.rounds[id]=0 actor.reloading=nil end
 				return
 			end
-			if gadget~="perfect" or poisoned or reload.tried then return end
+			if actor.talent~="perfect" or reload.tried then return end
 			reload.tried=true
-			if math.abs(t-.62)>Gadgets.window(spec.mag)+.06 then return end
+			if math.abs(t-.62)>Gadgets.window(reload.cap)+.06 then return end
 		elseif action~="activate" or (gadget~="glitch" and gadget~="adrenaline") or poisoned then return end
+		local ability=if action=="perfect" then "perfect" else gadget
+		local cd=if action=="perfect" then Gadgets.perks.perfect.cooldown else Gadgets.extra[gadget].cooldown
 		actor.cooldowns=actor.cooldowns or {}
-		local cd=Gadgets.extra[gadget].cooldown
-		if not freeUtility(actor) and now<(actor.cooldowns[gadget] or 0) then return end
-		actor.cooldowns[gadget]=now+cd
-		if gadget=="perfect" then
+		if not freeUtility(actor) and now<(actor.cooldowns[ability] or 0) then return end
+		actor.cooldowns[ability]=now+cd
+		if action=="perfect" then
 			actor.buffUntil=now+5
 			actor.rounds[id]=0
 			actor.reloading=nil
@@ -922,7 +922,7 @@ function Match:message(player, what, ...)
 			actor.deferUntil=now+3
 			actor.debt=0
 		else actor.evadeUntil=now+2 end
-		self.send.to(player,"ability",gadget,id)
+		self.send.to(player,"ability",ability,id)
 		return
 	end
 	if what == "dart" then
@@ -983,8 +983,7 @@ function Match:message(player, what, ...)
 		local skin, gun_skin, wear,volt,gadget,talent = ...
 		if what=="deploy" and not actor.deployed then
 			if not actor.profile.loaded then return end
-			actor.talent=if talent=="ninja" or talent=="handling" then talent else "none"
-			actor.gadget=if type(gadget)=="string" and #gadget<24 then gadget else "grapple"
+			actor.gadget,actor.talent=Gadgets.normalize(gadget,talent)
 		end
   if what=="deploy" then actor.volt=volt==true end
 		skin = index(skin, #Skins.CHARACTERS)
