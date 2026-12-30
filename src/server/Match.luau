@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local client = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("SkullDM")
+local Gadgets=require(client:WaitForChild("GadgetRules"))
 local Arena=require(client:WaitForChild("Arena"))
 local Mathx = require(client:WaitForChild("Mathx"))
 local Rules = require(client:WaitForChild("Rules"))
@@ -132,7 +133,7 @@ local function worn(actor)
 end
 
 local function info(actor)
-	return { id = actor.id, kind = actor.kind, name = actor.name, skin = actor.skin, gun_skin = actor.gun_skin, wear = actor.wear,
+	return { id = actor.id, kind = actor.kind, name = actor.name, skin = actor.skin, gun_skin = actor.gun_skin, wear = actor.wear, talent=actor.talent,
 		loadout = table.clone(actor.loadout), mods = worn(actor), level = actor.level }
 end
 
@@ -148,7 +149,7 @@ end
 
 function Match:look_of(actor)
 	self.send.others(actor.player, "look", actor.id, actor.skin, actor.gun_skin,
-		table.clone(actor.loadout), worn(actor), actor.wear)
+		table.clone(actor.loadout), worn(actor), actor.wear,actor.talent)
 end
 
 function Match:roster()
@@ -190,8 +191,8 @@ function Match:quit(player)
 	local actor = self.actors[player.UserId]
 	if actor then
 		self.progress:publish(actor, true)
-		self.profiles:save(player.UserId, actor.profile)
 		self.actors[player.UserId] = nil
+		self.profiles:save(player.UserId, actor.profile,true)
 		self.send.all("quit", player.UserId)
 		self.progress:friends()
 	end
@@ -247,7 +248,7 @@ function Match:send_profile(actor)
 	self.send.to(actor.player, "profile", profile.skulls, Profiles.owned_list(profile),
 		table.clone(profile.loadout), profile.persistent, profile.loaded,
 		Profiles.mods_list(profile), Profiles.mods_copy(profile), profile.settings,
-		Profiles.skins_list(profile), profile.pity, profile.weaponXP)
+		Profiles.skins_list(profile), profile.pity, profile.weaponXP,profile.presets)
 end
 
 function Match:save_all(wait: boolean?)
@@ -276,6 +277,10 @@ end
 
 function Match:spawn(actor)
 	local spot, yaw = self:pick_spawn(actor)
+	actor.debt,actor.deferUntil,actor.evadeUntil,actor.buffUntil=0,0,0,0
+	actor.debtSource=nil
+	actor.reloading=nil
+	actor.rounds={}
 	actor.orb=nil actor.blinkAt=nil
 	actor.poisonUntil, actor.dartAt = nil, nil
  actor.deployed, actor.alive = true, true
@@ -299,7 +304,7 @@ function Match:spawn(actor)
 	actor.potions, actor.potion_timer = Rules.POTION_MAX, 0
 	actor.calm, actor.regen = 0, 0
 	actor.guard, actor.guard_wait = Rules.GUARD_HP, 0
-	self.send.to(actor.player, "spawn", spot, yaw, table.clone(actor.loadout), table.clone(actor.mods))
+	self.send.to(actor.player, "spawn", spot, yaw, table.clone(actor.loadout), table.clone(actor.mods),math.max(0,((actor.cooldowns or {})[actor.gadget] or 0)-self.time),actor.gadget)
 	self:vitals(actor)
 end
 
@@ -325,6 +330,15 @@ function Match:kill(victim, attacker, from: Vector3?, how)
 	end
 	if attacker and attacker ~= victim and attacker.kind == "player" then
 		-- каждый килл это череп на баланс, даже если стрелявший уже сам погиб
+		if attacker.alive and attacker.gadget=="chain" then
+			local id=attacker.loadout[attacker.slot or 1]
+			if id and not Arsenal.GUNS[id].total then attacker.rounds[id]=0 end
+			self.send.to(attacker.player,"ability","chain",id)
+		elseif attacker.gadget=="adrenaline" and self.time<(attacker.deferUntil or 0) then
+			attacker.debt=0
+			attacker.deferUntil=0
+			self.send.to(attacker.player,"ability","cleared")
+		end
 		attacker.kills += 1
 		attacker.profile.skulls += 1
 		if how and Arsenal.valid(how.gun) and attacker.profile.loaded then
@@ -352,7 +366,7 @@ function Match:kill(victim, attacker, from: Vector3?, how)
 		end
 	end
 	self.send.all("death", victim.id, if attacker then attacker.id else 0, victim.pos, from or victim.pos,
-		if how then how.gun else "", how ~= nil and how.head == true, how and how.gun=="revolver" and attacker and attacker.volt==true)
+		if how then how.gun else "", how ~= nil and how.head == true, how and how.gun=="revolver" and attacker and attacker.volt==true,if attacker and how and Arsenal.valid(how.gun) then Skins.selected(how.gun,attacker.gun_skin) else 1)
 	-- Send the kill confirmation before serializing inventory and mastery updates.
 	if attacker and attacker ~= victim and attacker.kind == "player" then self:send_profile(attacker) end
 	self.progress:on_kill(attacker, victim, how)
@@ -440,8 +454,18 @@ function Match:damage(victim, amount: number, attacker, from: Vector3?, how)
 	end
 
 	amount = math.round(amount)
+	local spec=how and Arsenal.GUNS[how.gun]
+	local bullet=spec and (not spec.fire or spec.fire=="bullet" or spec.fire=="pellets")
+	if bullet and self.time<(victim.evadeUntil or 0) and math.random()<.4 then return end
 	local incoming = amount
 	amount = self:guard(victim, amount, from)
+	if self.time<(victim.deferUntil or 0) and amount>0 and amount<victim.hp+victim.shield then
+		local debt=floor(amount*.6)
+		victim.debt+=debt
+		amount-=debt
+		incoming-=debt
+		victim.debtSource=attacker
+	end
 	if attacker and attacker.kind == "player" and attacker ~= victim then
 		local shield = incoming - amount + min(victim.shield, amount)
 		local health = min(victim.hp, math.max(0, amount - victim.shield))
@@ -466,8 +490,9 @@ function Match:damage(victim, amount: number, attacker, from: Vector3?, how)
 	end
 	if attacker and attacker.kind == "player" and attacker.alive then
 		local vampire = attacker.perks:stack("vampire")
-		if vampire > 0 then
-			attacker.hp = min(attacker.hp + ceil((soaked + hp_damage) * Perks.STEP.vampire * vampire), attacker.max_hp)
+		local extra=attacker~=victim and bullet and ((how and how.drain) or self.time<(attacker.buffUntil or 0))
+		if vampire > 0 or extra then
+			attacker.hp = min(attacker.hp + ceil((soaked + hp_damage) * (Perks.STEP.vampire * vampire + (if extra then .2 else 0))), attacker.max_hp)
 			self:vitals(attacker)
 		end
 	end
@@ -566,6 +591,12 @@ function Match:shot(actor, kind, points, hits, crates)
 	if not spend(actor, kind) or not within(actor, kind, gun) then
 		return
 	end
+	local cap=gun.mag+(if actor.gadget=="vamp" then actor.perks:mag_extra(gun.mag_bonus) else 0)
+	actor.rounds=actor.rounds or {}
+	local used=(actor.rounds[kind] or 0)%cap
+	local drain=actor.gadget=="vamp" and used>=cap-math.ceil(cap*.25)
+	actor.rounds[kind]=used+1
+	actor.reloading=nil
 	self.send.others(actor.player, "shot", actor.id, kind, points)
 
 	local budget = if gun.fire == "pellets" then gun.pellets else 1
@@ -597,7 +628,7 @@ function Match:shot(actor, kind, points, hits, crates)
 		budget -= count
 		local weight = heads * Rules.ZONE.head + bodies * Rules.ZONE.body + limbs * Rules.ZONE.limb
 		local amount = gun.damage * weight * Arsenal.falloff(kind, (target.pos - origin).Magnitude, gun)
-		self:damage(target, floor(amount * boost + 0.5), actor, actor.pos, { gun = kind, head = heads > 0 })
+		self:damage(target, floor(amount * boost + 0.5), actor, actor.pos, { gun = kind, head = heads > 0, drain=drain })
 	end
 end
 
@@ -777,12 +808,120 @@ local function index(value, limit: number): number
 	return math.clamp(floor(value), 1, limit)
 end
 
+local REQUIRED_GADGET={rope="grapple",flash="flash",stim="stim",blink="blink",dart="dart"}
 function Match:message(player, what, ...)
 	local actor = self.actors[player.UserId]
 	if not actor then
 		return
 	end
+	local required=REQUIRED_GADGET[what]
+	if required and actor.gadget and actor.gadget~=required then return end
+	if actor.profile and not actor.profile.loaded and what~="hello" and what~="admin" then return end
 	if (actor.poisonUntil or 0) > self.time and (what == "blink" or what == "dart" or what == "flash" or what == "stim" or what == "rope") then return end
+	if what=="preset" then
+		local mode,i,gadget,talent=...
+		local p=actor.profile
+		if not p.loaded or actor.deployed or not table.find({1,2,3},i) or self.time<(actor.presetAt or 0) then return end
+		actor.presetAt=self.time+.2
+		local key=tostring(i)
+		if mode=="save" and type(gadget)=="string" and #gadget<24 then
+			local mods={}
+			for _,id in p.loadout do mods[id]=table.clone(p.mods[id] or {}) end
+			p.presets[key]={gear=table.clone(p.loadout),mods=mods,gadget=gadget,talent=if talent=="ninja" or talent=="handling" then talent else "none"}
+		elseif mode=="load" and p.presets[key] then
+			local entry=p.presets[key]
+			for _,id in entry.gear do if not p.owned[id] then return end end
+			p.loadout=table.clone(entry.gear)
+			for _,id in p.loadout do
+				local mods={}
+				for slot,mod in (entry.mods or {})[id] or {} do
+					if slot=="finish" and Mods.FINISH[mod] and Mods.unlocked(id,p.weaponXP[id] or 0,mod)
+						or Mods.LIST[mod] and Mods.LIST[mod].slot==slot and Mods.fits(id,mod) and p.mods_owned[Mods.key(id,mod)] then mods[slot]=mod end
+				end
+				p.mods[id]=mods
+			end
+			p.settings=p.settings or {}
+			p.settings.utility=entry.gadget
+			p.settings.talent=entry.talent or "none"
+			self.send.to(player,"ability","preset",entry.gadget,p.settings.talent)
+			self:arm(actor)
+			self:look_of(actor)
+		else return end
+		p.dirty=true
+		self:send_profile(actor)
+		return
+	end
+	if what=="ability" then
+		if self.finale or not actor.alive or not actor.deployed then return end
+		local action,id=...
+		local now=self.time
+		local gadget=actor.gadget
+		local poisoned=(actor.poisonUntil or 0)>now
+		if action=="kick" and now>=(actor.kickAt or 0) then
+			actor.kickAt=now+.65
+			local dir=rotY(actor.yaw).LookVector
+			local best,dist,which=nil,2.4,nil
+			for i,crate in self.crates do
+				local d=crate.at-actor.pos
+				if crate.hp>0 and d.Magnitude<dist and d.Unit:Dot(dir)>.48 then
+					local hit=self.world:raycast(actor.pos,crate.at)
+					if not hit or hit.box==crate.box then best,dist,which=crate,d.Magnitude,i end
+				end
+			end
+			if best then
+				self:break_crate(actor,which,best)
+			else
+				local target
+				for _,other in self.actors do
+					local d=other.pos-actor.pos
+					if actor~=other and other.alive and d.Magnitude<dist and d.Unit:Dot(dir)>.65 and self:clear_line(actor,other.pos) then
+						target,dist=other,d.Magnitude
+					end
+				end
+				if target then self:damage(target,25,actor,actor.pos,{gun="kick"}) end
+			end
+			self.send.others(player,"kick",actor.id)
+			return
+		end
+		if action=="reload" or action=="finish" or action=="perfect" then
+			if type(id)~="string" then return end
+			local spec=actor.specs[id]
+			if not spec or spec.total or not actor.rounds[id] or actor.rounds[id]==0 then return end
+			if action=="reload" then
+				local duration=spec.reload
+				if id=="shotgun" then
+					local count=actor.rounds[id]
+					duration=.25+count*.5+(if count>=spec.mag then .5 else .2)
+				end
+				actor.reloading={id=id,at=now,duration=duration/actor.perks:more("reload",Perks.STEP.reload)/(if actor.talent=="handling" then 1.06 else 1)}
+				return
+			end
+			local reload=actor.reloading
+			if not reload or reload.id~=id then return end
+			local t=(now-reload.at)/reload.duration
+			if action=="finish" then
+				if t>=.8 or id=="shotgun" then actor.rounds[id]=0 actor.reloading=nil end
+				return
+			end
+			if gadget~="perfect" or poisoned or reload.tried then return end
+			reload.tried=true
+			if math.abs(t-.62)>Gadgets.window(spec.mag)+.06 then return end
+		elseif action~="activate" or (gadget~="glitch" and gadget~="adrenaline") or poisoned then return end
+		actor.cooldowns=actor.cooldowns or {}
+		local cd=Gadgets.extra[gadget].cooldown
+		if not freeUtility(actor) and now<(actor.cooldowns[gadget] or 0) then return end
+		actor.cooldowns[gadget]=now+cd
+		if gadget=="perfect" then
+			actor.buffUntil=now+5
+			actor.rounds[id]=0
+			actor.reloading=nil
+		elseif gadget=="adrenaline" then
+			actor.deferUntil=now+3
+			actor.debt=0
+		else actor.evadeUntil=now+2 end
+		self.send.to(player,"ability",gadget,id)
+		return
+	end
 	if what == "dart" then
 		local aim = ...
 		if self.finale or not actor.alive or not actor.deployed or not vector(aim) or aim.Magnitude < .01
@@ -838,12 +977,22 @@ function Match:message(player, what, ...)
    self.send.all("orb",origin,vel,actor.id)
   end
  elseif what == "look" or what == "deploy" then
-		local skin, gun_skin, wear,volt = ...
+		local skin, gun_skin, wear,volt,gadget,talent = ...
+		if what=="deploy" and not actor.deployed then
+			if not actor.profile.loaded then return end
+			actor.talent=if talent=="ninja" or talent=="handling" then talent else "none"
+			actor.gadget=if type(gadget)=="string" and #gadget<24 then gadget else "grapple"
+		end
   if what=="deploy" then actor.volt=volt==true end
-		skin, gun_skin = index(skin, #Skins.CHARACTERS), index(gun_skin, #Skins.GUNS)
+		skin = index(skin, #Skins.CHARACTERS)
 		-- чужой скин без покупки не надеть
 		actor.skin = if Profiles.has_skin(actor.profile, "character", skin) then skin else 1
-		actor.gun_skin = if Profiles.has_skin(actor.profile, "weapon", gun_skin) then gun_skin else 1
+		local paints={}
+		for _,id in Arsenal.ORDER do
+			local chosen=Skins.selected(id,gun_skin)
+			if chosen~=1 and Profiles.has_skin(actor.profile,"weapon",chosen) then paints[id]=chosen end
+		end
+		actor.gun_skin=paints
 		actor.wear = Skins.valid_wear(actor.profile.skins, actor.skin, wear)
 		self:look_of(actor)
 		if what == "deploy" and not actor.deployed then
@@ -1066,6 +1215,14 @@ function Match:step_players(delta: number)
 			end
 			continue
 		end
+		if (actor.debt or 0)>0 and self.time>=actor.deferUntil then
+			local debt=actor.debt
+			actor.debt=0
+			local src=actor.debtSource
+			actor.debtSource=nil
+			self:damage(actor,debt,if src and self.actors[src.id]==src then src else nil,nil,{gun="adrenaline"})
+			if not actor.alive then continue end
+		end
 		actor.safe = max(actor.safe - delta, 0)
 		actor.calm += delta
 		-- щит минигана восстанавливается, когда по нему перестали бить
@@ -1079,7 +1236,7 @@ function Match:step_players(delta: number)
 				end
 			end
 		end
-		local haste = actor.perks:more("firerate", Perks.STEP.firerate)
+		local haste = actor.perks:more("firerate", Perks.STEP.firerate) * (if self.time<(actor.buffUntil or 0) then 1.15 else 1)
 		for _, id in actor.loadout do
 			local gun = Arsenal.GUNS[id]
 			actor.tokens[id] = min((actor.tokens[id] or 0) + delta * haste * 1.15 / gun.delay, gun.burst)

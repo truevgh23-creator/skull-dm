@@ -152,13 +152,13 @@ Arsenal.GUNS = {
 	},
 	badger = {
 		title = "Honey Badger", price = 20, about = "Suppressed. Hard hits and a steep climb.",
-		damage = 36, delay = .11, mag = 20, mag_bonus = 6, reload = 1.92, auto = true, suppressed = true,
+		damage = 30, delay = .115, mag = 20, mag_bonus = 6, reload = 1.92, auto = true, suppressed = true,
 		kick = 2.15, full = 24, half = 60, floor = .62, burst = 6, equip = .34, ads = .22,
 		move = 1.02, aim_move = .84, hip = 3.5, fov = 50, weight = 1.65, color = Color3.new(.85,.71,.47),
 	},
 	val = {
-		title = "AS VAL", price = 18, about = "Quiet, light rounds. 1,200 RPM.",
-		damage = 12, delay = .05, mag = 30, mag_bonus = 10, reload = 1.8, auto = true, suppressed = true,
+		title = "AS VAL", price = 18, about = "Quiet, light rounds. 1,000 RPM.",
+		damage = 14, delay = .06, mag = 20, mag_bonus = 7, reload = 1.8, auto = true, suppressed = true,
 		kick = 1.16, full = 18, half = 48, floor = .6, burst = 9, equip = .32, ads = .19,
 		move = 1.04, aim_move = .86, hip = 3, fov = 52, weight = .7, color = Color3.new(.58,.68,.62),
 	},
@@ -254,7 +254,7 @@ Arsenal.GUNS = {
 	},
 	flamethrower = {
 		title = "Flamethrower", price = 24, about = "Three seconds of fire a life. No aim needed.",
-		damage = 10, delay = 0.075, mag = 40, mag_bonus = 0, total = 40, reload = 3.0, auto = true, fire = "flame", range = 9.0,
+		damage = 8, delay = 0.075, mag = 40, mag_bonus = 0, total = 40, reload = 3.0, auto = true, fire = "flame", range = 9.0,
 		kick = 1.0, full = 6, half = 9, floor = 0.6, burst = 6, equip = 0.5, ads = 0.3, move = 0.95, aim_move = 0.9,
 		hip = 0, fov = 62, weight = 0.35,
 		color = Color3.new(1.0, 0.55, 0.1),

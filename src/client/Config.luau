@@ -3,7 +3,7 @@ local C = {}
 
 C.DEFAULTS = {
 	sens = 1.0, -- чувствительность мыши ( [ и ] прямо в игре )
-	aim_sens = 1.0, volt = true,
+	aim_sens = 1.0, volt = true, talent = "none",
 	invert_y = false,
 	crosshair = 1, -- номер в C.CROSSHAIRS
 	outline = 1, -- номер в C.OUTLINES
@@ -47,6 +47,8 @@ C.DEFAULTS = {
 	cross_outline = true,
 }
 
+local weapons=require(script.Parent.Arsenal).ORDER
+for _,id in weapons do C.DEFAULTS["paint_"..id]=1 end
 C.values = table.clone(C.DEFAULTS)
 
 -- действие, как оно называется в меню и клавиша по умолчанию
@@ -66,6 +68,7 @@ C.ACTIONS = {
 	{ "perk1", "Left perk", Enum.KeyCode.Z },
 	{ "perk2", "Middle perk", Enum.KeyCode.X },
 	{ "perk3", "Right perk", Enum.KeyCode.F },
+	{ "kick", "Melee kick", Enum.KeyCode.H },
 	{ "utility", "Utility gadget", Enum.KeyCode.G },
 }
 
@@ -177,6 +180,12 @@ end
 
 function C.import(data)
 	local clean = C.clean(data)
+	-- Older saves used one weapon finish across the inventory.
+	for _,id in weapons do
+		local key="paint_"..id
+		clean[key]=clean[key] or clean.gun_skin or 1
+	end
+	clean.gun_skin=1
 	-- раньше вид в прицеле менялся на T, теперь на B
 	if type(data) == "table" and data.keys_rev == nil and clean.keys.aim_view == "T" then
 		clean.keys.aim_view = nil

@@ -784,6 +784,13 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 			local pitch = math.atan2(-shin.Z, -shin.Y)
 			toe = lerp(toe, min(toe, pitch + 0.22), 0.86 * follow)
 		end
+		if i==2 and self.kickStart then
+			local t=math.clamp((os.clock()-self.kickStart)/.38,0,1)
+			local f=math.sin(t*math.pi)
+			knee=knee:Lerp(hip+V(0,.11,-.44),f)
+			foot=foot:Lerp(hip+V(0,-.08,-.94),f)
+			if t>=1 then self.kickStart=nil end
+		end
 		local leg = self.legs[i]
 		stick(leg[1], hip, knee)
 		stick(leg[2], knee, foot + V(0, 0.1, 0))

@@ -108,7 +108,7 @@ end
 local function gear(g, pool, kind, mods, x, y, w, h, fade)
 	local item = g:rect(x, y, w, h, WHITE, 0, pool)
 	local silhouette = fade ~= nil
-	local skin = if silhouette then 1 else Config.values.gun_skin
+	local skin = if silhouette then 1 else require(script.Parent.Skins).selected(kind)
 	if item.kind ~= kind or item.mods ~= mods or item.skin ~= skin then
 		if item.view then
 			item.view:Destroy()
@@ -482,24 +482,7 @@ end
 
 -- Обе формы выбора начинаются под последней строкой счёта.
 -- Each stroke uses a 24-unit viewbox.
-local glyphs={
- speed={{2,5,21,5,15,12,10,19,6,19,9,13,5,13,2,5},{4,9,14,9},{9,13,12,13}},
- jump={{3,13,12,4,21,13},{7,15,12,10,17,15},{12,10,12,21}},
- spring={{5,3,19,3},{6,6,18,9,6,12,18,15,6,18},{5,21,19,21}},
- slide={{2,20,22,20},{4,5,10,13,17,13,21,17},{8,10,14,8},{2,14,6,14},{5,17,11,17}},
- wall={{20,2,20,22},{16,5,16,19},{12,7,9,4,4,9},{9,4,8,14,13,17,12,21},{8,14,3,18}},
- accuracy={{3,9,3,4,8,4},{16,4,21,4,21,9},{3,15,3,20,8,20},{16,20,21,20,21,15},{9,12,15,12},{12,9,12,15}},
- recoil={{3,6,20,6,20,10,11,10,9,15,5,15,7,10,3,10,3,6},{14,14,18,19,22,14},{18,13,18,19}},
- firerate={{14,2,4,14,11,14,9,22,21,10,13,10,14,2},{2,7,6,7},{18,17,22,17}},
- damage={{12,2,15,9,22,8,17,14,20,21,12,17,4,21,7,14,2,8,9,9,12,2}},
- reload={{20,9,17,5,12,3,6,5,3,11,4,16,8,20,15,21,20,16},{20,3,20,10,13,10},{12,8,12,13,15,15}},
- mag={{3,17,3,10,5,6,7,10,7,17,3,17},{10,17,10,7,12,3,14,7,14,17,10,17},{17,17,17,10,19,6,21,10,21,17,17,17},{3,20,21,20}},
- shield={{12,2,21,6,20,14,17,18,12,22,7,18,4,14,3,6,12,2},{8,10,12,8,16,10},{12,8,12,16}},
- hp={{9,3,15,3,15,9,21,9,21,15,15,15,15,21,9,21,9,15,3,15,3,9,9,9,9,3}},
- vampire={{3,5,9,8,15,8,21,5,19,15,16,11,8,11,5,15,3,5},{12,14,9,19,12,22,15,19,12,14}},
- regen={{3,11,2,8,4,5,8,4,12,7,16,4,20,5,22,8,21,11},{5,15,12,21,19,15},{2,12,8,12,10,9,13,15,15,12,22,12}},
- potion={{8,3,16,3,16,6,8,6,8,3},{9,6,9,10,5,14,5,19,7,21,17,21,19,19,19,14,15,10,15,6},{6,15,11,14,18,16}}
-}
+local glyphs=require(script.Parent.PerkIcons)
 local function perkMark(g,id,x,y,col,alpha)
  for _,path in glyphs[id] or glyphs.hp do
   for i=3,#path,2 do
@@ -530,8 +513,8 @@ function Hud:offer(g,scoreBottom)
   self:zone(PERK_KEYS[i],x,y,w,h)
   g:rect(x,y,w,h,Theme.Navy,.94*a,"tile")
   local mid=y+21+(if touch then s*6 else 0)
-  g:rect(x+9,mid-12,31,24,WHITE,a,"tile")
-  g:text(x+9,mid+5,if touch then "TAP" else Config.key_name(PERK_KEYS[i]),14,Theme.Navy,a,"center",31,0,Theme.Heavy,true)
+  g:rect(x+9,mid-13,32,26,WHITE,a,"tile")
+  g:text(x+9,mid+14*.34,if touch then "TAP" else Config.key_name(PERK_KEYS[i]),14,Theme.Navy,a,"center",32,0,Theme.Bold,false)
   g:text(x+48,mid+6,info[2],21-5*s,WHITE,a,"left",w-91,0,Theme.Display,true)
   perkMark(g,id,x+w-37,mid-12,tint,a)
 local opacity=a*math.max(0,1-4*s)
@@ -723,7 +706,7 @@ if os.clock() >= (self.slotUntil or 0) then
 		if item.kind ~= "katana" then
 			local spec = weapon.specs[item.kind]
 			local total = spec and spec.total
-			local rounds = item.ammo + (if total then item.reserve else 0)
+			local rounds = item.ammo + (if total and not weapon.player.rangeHud then item.reserve else 0)
 			local count = if total and spec.fire == "flame" then ("%.1fs"):format(rounds * spec.delay) else tostring(rounds)
 			g:text(x + SLOT - 9, y + SLOT - 8, count, 15, if rounds == 0 then Theme.Hot else WHITE, 1, "right", 60)
 		end
@@ -738,6 +721,21 @@ function Hud:utility(g)
 	local count = if self.weapon.slots[5] then 5 else 4
 	local x = if touch then (g.w + (SLOT + GAP) * count - SLOT) / 2 else g.w - w - 22
 	local y = if touch then g.h - SLOT - 18 else g.h - 142
+	local untilAt=math.max(utility.chainUntil or 0,utility.buffUntil or 0,utility.effectUntil or 0)
+	if untilAt>os.clock() then
+		g:text(x,y-8,info.tag.."  "..string.format("%.1fs",untilAt-os.clock()),14,Theme.Highlight,1,"center",w)
+	end
+	local weapon=self.weapon
+	if Utility.equipped()=="perfect" and weapon.reload_left>0 and utility.cooldown<=0 and not weapon:spec().total then
+		local span=require(script.Parent.GadgetRules).window(weapon.item.mag_size)
+		local duration=if weapon.item.kind=="shotgun" then weapon.sg_total else weapon:spec().reload
+		local t=math.clamp(1-weapon.reload_left/duration,0,1)
+		local l,top=g.w/2-85,g.h/2+96
+		g:rect(l,top,170,6,Theme.Navy,.9,"tile")
+		g:rect(l+170*(.62-span),top,340*span,6,if weapon.timingTried then Theme.Muted else Theme.Highlight,1,"tile")
+		g:rect(l+170*t-1,top-3,3,12,WHITE)
+		g:text(l,top+23,Config.key_name("reload").."   PERFECT",12,WHITE,1,"center",170)
+	end
 	local wait = if utility.cooldown > 0 then math.clamp(utility.cooldown / utility.total, 0, 1) else 0
 	g:rect(x, y, w, h, if utility.state == "target" then Theme.Panel:Lerp(Theme.Accent, 0.35) else Theme.Navy, 0.74, "tile")
 	self:zone("utility", x, y - 6, w, h + 12)
@@ -747,7 +745,7 @@ function Hud:utility(g)
 			13, if wait > 0 then WHITE else Theme.Text, 1, "center", w)
 	else
 		gear(g, "utility", Utility.equipped(), nil, x + 6, y + 5, 48, 32)
-		g:text(x + 53, y + 26, if wait > 0 then ("%.1f"):format(utility.cooldown) else Config.key_name("utility"),
+		g:text(x + 53, y + 26, if wait > 0 then ("%.1f"):format(utility.cooldown) else if info.passive then "ON" elseif Utility.equipped()=="perfect" then Config.key_name("reload") else Config.key_name("utility"),
 			14, if wait > 0 then Theme.Gold else Theme.Text, 1, "center", 38, 0, Theme.Bold, true)
 	end
 	if utility.boost > 0 or wait > 0 then
@@ -776,6 +774,7 @@ function Hud:ammo(g)
 			elseif spec.fire == "flame" then ("%.1f s of fire"):format(left * spec.delay)
 			else ("%d / %d"):format(item.ammo, item.reserve)
 	end
+	if weapon.player.rangeHud and spec then text=tostring(item.ammo).." / ∞" end
 	if weapon.reload_left > 0 then
 		text = if item.kind == "shotgun" then ("Loading %d / %d"):format(item.ammo, item.mag_size) else "Reloading..."
 	end
@@ -795,7 +794,7 @@ function Hud:ammo(g)
 	local name=if Arsenal.GUNS[item.kind] then Arsenal.GUNS[item.kind].title else "Shield"
 	local loaded=weapon.reload_left<=0 and item.kind~="katana" and item.kind~="potion" and text~="EMPTY" and not (spec and spec.fire=="flame")
 	local amount=if loaded then tostring(item.ammo) else text
-	local capacity=if loaded then "/ "..tostring(if spec and spec.total then item.reserve else item.mag_size) else ""
+	local capacity=if loaded and weapon.player.rangeHud then "/ ∞" elseif loaded then "/ "..tostring(if spec and spec.total then item.reserve else item.mag_size) else ""
 	local tint=if item.ammo==0 then Theme.Critical else WHITE
 	if item.kind=="potion" then amount=if item.ammo>0 then "Drink  x"..item.ammo else "Empty" end
 	if weapon.reload_left>0 then amount="Reloading" end
@@ -820,13 +819,17 @@ end
 
 
 function Hud:death(g)
-	local player = self.weapon.player
-	g:rect(0, 0, g.w, g.h, C(0.18, 0, 0), 0.42 * player.fall_amount)
-	local x,y=g.w/2,g.h*.39
- g:rect(x-170,y-68,340,143,Theme.Navy,.93,"tile")
- skullIcon(g,x,y-37,1.35)
- g:text(x-170,y+18,"ELIMINATED",32,WHITE,1,"center",340,0,Theme.Display)
- g:text(x-170,y+48,"RESPAWN   /   "..max(1,ceil(player.dead_left)).." s",16,Theme.Accent,1,"center",340,0,Theme.Bold)
+	local player=self.weapon.player
+	local cam=player.killCam
+	local x,y=g.w/2,g.h*.76
+	local gun=cam and Arsenal.GUNS[cam.gun]
+	g:rect(x-191,y,382,82,Theme.Navy,.92,"tile")
+	skullIcon(g,x-154,y+39,1)
+	g:text(x-117,y+24,"ELIMINATED BY",13,Theme.Accent,1,"left",205,0,Theme.Heavy)
+	g:text(x-117,y+48,cam and cam.name or "Arena",22,WHITE,1,"left",217,0,Theme.Display,true)
+	g:text(x-117,y+68,gun and gun.title or (if cam and cam.gun=="kick" then "Melee kick" elseif cam and cam.gun=="adrenaline" then "Deferred damage" else "Environmental"),14,Theme.Muted)
+	g:text(x+110,y+38,tostring(max(1,ceil(player.dead_left))),26,WHITE,1,"center",70,0,Theme.Display)
+	g:text(x+110,y+59,"RESPAWN",11,Theme.Muted,1,"center",70)
 end
 -- Вывеска «M MENU», как в других режимах Roblox
 function Hud:menu_tag(g, top: number)
@@ -983,9 +986,18 @@ end
 -- Счёт вверху по центру: лидер и твои киллы из тех, после которых матч кончается
 function Hud:score(g, top: number): number
 	if self.weapon.player.rangeHud then
-		g:rect(g.w/2-124,top+6,248,28,Theme.Navy,.92,"tile")
-		g:text(g.w/2-124,top+25,"TRAINING    /    T  RETURN",16,Theme.Accent,1,"center",248,0,Theme.Display)
-		return top+35
+		local r=self.practice
+		local pos=self.weapon.player.body.pos
+		local near=Vector2.new(pos.X+2,pos.Z-8).Magnitude<3.25
+		if self:fingers() then
+			if near then self:zone("bench",g.w/2-222,top+6,280,55) end
+			self:zone("returnRange",g.w/2+58,top+6,164,55)
+		end
+		local text=string.format("%dm   /   DPS %.0f   /   TTK %s   /   KICK %.2f°",math.round(r and r.distance or 0),r and r.dps or 0,if r and r.ttk then string.format("%.2fs",r.ttk) else "--",self.lastKick or 0)
+		g:rect(g.w/2-222,top+6,444,55,Theme.Navy,.92,"tile")
+		g:text(g.w/2-222,top+26,if self:fingers() then (if near then "TAP WORKBENCH                 /       EXIT" else "BENCH AT SPAWN              /       EXIT") elseif near then "E   WORKBENCH      /      T   EXIT" else "WORKBENCH AT SPAWN      /      T   EXIT",15,Theme.Accent,1,"center",444,0,Theme.Display)
+		g:text(g.w/2-222,top+50,text,16,WHITE,1,"center",444)
+		return top+65
 	end
 	local leader, kills = self:leader()
 	local goal = Rules.FINALE_KILLS
@@ -1264,11 +1276,9 @@ function Hud:draw(delta: number, camera: Camera)
 	self:drawDamage(g, camera)
 	if player.dead then
 		self:death(g)
-		if player.perks.total > 0 and not Perks.KEEP_AFTER_DEATH then
+		if not player.killCam and player.perks.total > 0 and not Perks.KEEP_AFTER_DEATH then
 			centered(g, "Your upgrades are lost. Your skulls are safe", g.h * 0.4 + 72, 18, C(1.0, 0.6, 0.55))
 		end
-		if not (touch and board) then self:health(g) end
-		self:inventory(g)
 	else
 		self.staminaY = 48
 		self:crosshair(g, camera, delta)

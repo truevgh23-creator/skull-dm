@@ -89,7 +89,7 @@ local mods = load("Mods")
 local saved
 local profiles = Profiles.new()
 profiles.store = {
-	UpdateAsync=function(_,_,write) saved=write() end,
+	UpdateAsync=function(_,_,write) saved=write(saved) return saved end,
 	GetAsync=function() return saved end,
 }
 local profile = Profiles.blank()
@@ -102,6 +102,7 @@ profile.mods_owned["fal:prism3"] = true
 profile.mods.rifle = {finish="eclipse",sight="scope"}
 profile.mods.shotgun = {finish="eclipse",sight="reddot"}
 profiles:save(7,profile,true)
+assert(not profile.dirty and not profile.writing and profile.revision==1)
 local restored = Profiles.blank()
 profiles:load(7,restored,function() end)
 assert(restored.mods_owned["mp7:laser"] and restored.mods_owned["fal:prism3"])

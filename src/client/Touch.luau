@@ -27,6 +27,7 @@ local BUTTONS = {
 	{ id = "jump", x = -66, y = -304, r = 48 },
 	{ id = "crouch", x = -242, y = -112, r = 46 },
 	{ id = "aim", x = -262, y = -232, r = 48 },
+	{ id = "kick", left = true, x = 186, y = -318, r = 36 },
 	{ id = "reload", x = -122, y = -55, r = 42 },
 	{ id = "aim_view", x = -184, y = -310, r = 40 },
 }
@@ -121,7 +122,7 @@ function T:began(input)
 	-- то, что нарисовано на экране и само нажимается: ячейки, карточки, меню
 	for _, zone in self.hud.zones do
 		if x >= zone.x and x <= zone.x + zone.w and y >= zone.y and y <= zone.y + zone.h then
-			if zone.action == "menu" or zone.action == "board" then
+			if zone.action=="bench" or zone.action=="returnRange" or zone.action == "menu" or zone.action == "board" then
 				finger.tap = zone.action
 			else
 				Input.latched[zone.action] = true
@@ -140,7 +141,7 @@ function T:began(input)
 			finger.button = button.id
 			if button.id == "aim" then
 				self.aim_on = not self.aim_on
-			elseif button.id == "reload" or button.id == "aim_view" then
+			elseif button.id=="kick" or button.id == "reload" or button.id == "aim_view" then
 				Input.latched[button.id] = true
 			else
 				-- короткий тычок не должен потеряться между шагами симуляции
@@ -186,7 +187,9 @@ function T:ended(input)
 	if not finger or not finger.tap then
 		return
 	end
-	if finger.tap == "menu" then
+	if finger.tap=="bench" or finger.tap=="returnRange" then
+		if self.onRange then self.onRange(finger.tap) end
+	elseif finger.tap == "menu" then
 		if self.on_menu then
 			self.on_menu()
 		end
@@ -260,6 +263,8 @@ local function symbol(g, id: string, x: number, y: number, r: number, color: Col
 			g:line(x + way[1] * r * 0.18, y + way[2] * r * 0.18, x + way[1] * r * 0.5, y + way[2] * r * 0.5, color, alpha, 4)
 		end
 		g:arc(x, y, r * 0.38, 0, math.pi * 2, 20, color, alpha, 3)
+	elseif id=="kick" then
+		g:text(x-r,y+5,"KICK",15,color,alpha,"center",r*2,2)
 	elseif id == "reload" then
 		g:arc(x, y, r * 0.46, -0.3, math.pi * 1.6, 18, color, alpha, 4)
 		g:line(x + r * 0.44, y - r * 0.14, x + r * 0.62, y + r * 0.04, color, alpha, 4)

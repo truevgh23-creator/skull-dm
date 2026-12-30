@@ -1011,6 +1011,7 @@ function Player:on_footstep(sprint: boolean)
 	self.step_audio.stream = self.step_sounds[Mathx.randi_range(1, #self.step_sounds)]
 	self.step_audio.pitch_scale = Mathx.randf_range(0.9, 1.1)
 	self.step_audio.volume_db = if self.crouching then -17 elseif sprint then -6 else -9
+	if Config.values.talent=="ninja" then self.step_audio.volume_db-=12 end
 	self.step_audio:play()
 end
 

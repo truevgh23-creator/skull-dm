@@ -686,7 +686,7 @@ function Weapon:step(delta: number)
 	self.combo_left -= delta
 	self.equip_left = max(self.equip_left - delta, 0)
 
-	local haste = player.perks:more("firerate", Perks.STEP.firerate)
+	local haste = player.perks:more("firerate", Perks.STEP.firerate) * (if (player.utility.buffUntil or 0)>os.clock() then 1.15 else 1)
 	for _, it in self.items do
 		it.cooldown -= delta * haste
 	end
@@ -809,11 +809,20 @@ function Weapon:update_reload(delta: number, firing: boolean)
 	if item.kind == "potion" or player.dead or player.utility.inject then
 		return
 	end
+	local held=Input.held("reload")
+	local u=player.utility
+	if self.reload_left>0 and held and not self.reloadHeld and not self.timingTried and (Config.rangeGadget or Config.values.utility)=="perfect" and u.cooldown<=0 and not self.specs[item.kind].total then
+		self.timingTried=true
+		local t=1-self.reload_left/(if item.kind=="shotgun" then self.sg_total else self.specs[item.kind].reload)
+		if math.abs(t-.62)<=require(script.Parent.GadgetRules).window(item.mag_size) and u.request then u.request("perfect",item.kind) end
+	end
+	self.reloadHeld=held
 	if item.kind == "shotgun" and self.reload_left > 0 and firing and item.ammo > 0 and item.cooldown <= 0 then
 		self:stop_reload()
 	end
 	if self.reload_left > 0 then
-		self.reload_left -= delta * player.perks:more("reload", Perks.STEP.reload)
+		self.reload_left -= delta * player.perks:more("reload", Perks.STEP.reload) * (if Config.values.talent=="handling" then 1.06 else 1)
+		if self.reload_left<=0 and u.request then u.request("finish",item.kind) end
 		if item.kind == "shotgun" then
 			self:update_shells()
 		else
@@ -824,7 +833,7 @@ function Weapon:update_reload(delta: number, firing: boolean)
 				self.reload_event += 1
 			end
 			if self.reload_left <= 0 then
-				if self.specs[item.kind].total then
+				if self.specs[item.kind].total and not player.rangeHud then
 					stock(item, item.ammo + item.reserve)
 				else
 					item.ammo = item.mag_size
@@ -842,7 +851,7 @@ function Weapon:update_reload(delta: number, firing: boolean)
 	-- после ракеты или болта сначала видно отдачу, потом руки берутся за новый
 	local spec = self.specs[item.kind]
 	-- у тяжёлого перезаряжать нечем, когда запас вышел
-	if spec.total and item.reserve <= 0 then
+	if spec.total and item.reserve <= 0 and not player.rangeHud then
 		wants = false
 	end
 	if wants and self.equip_left <= 0 and (spec.fire ~= "projectile" or self.rest > 0.25) then
@@ -988,6 +997,8 @@ function Weapon:update_extras(delta: number, item, aim_key: boolean)
 end
 
 function Weapon:start_reload()
+	self.timingTried=false
+	if self.player.utility.request then self.player.utility.request("reload",self.item.kind) end
 	self.reload_event = 0
 	self.reload_t = 0
 	if self.item.kind == "shotgun" then
@@ -2252,6 +2263,7 @@ function Weapon:recoil(id: string, spec)
 	-- вскинутое оружие держится крепче
 	local steady = lerp(.54 + .10 * movement(self), .38, self.ads_k)
 	kick = Vector2.new(kick.X * spec.recoil_x * steady, kick.Y * spec.recoil_y * steady)
+	if self.player.rangeHud then self.player.rangeHud.lastKick=kick.Magnitude end
 	self.pending += Vector2.new(rad(kick.X), rad(kick.Y))
 	self.settle_after = if spec.auto then SETTLE_AFTER else 0
 	if spec.auto and not spec.recover then
@@ -2472,6 +2484,7 @@ function Weapon:shoot_pellets()
 		Fx.drop(V(0.05, 0.05, 0.11), at, out, C(0.8, 0.1, 0.08), false, 2.5, self.shell_audio)
 	end
 	local kick_now = spec.pellet_kick * player.perks:less("recoil", Perks.STEP.recoil) * spec.recoil_y * lerp(.58 + .08 * movement(self), .4, self.ads_k)
+	if self.player.rangeHud then self.player.rangeHud.lastKick=kick_now end
 	self.pending += Vector2.new(rad(randf_range(-.32, .32) * spec.recoil_x), rad(kick_now))
 	self.recover += rad(kick_now * 0.75)
 	self.settle_after = 0
@@ -2734,13 +2747,31 @@ function Weapon:hit(target, damage: number, head: boolean, point: Vector3, heavy
 	local had_shield = target.shield > 0
 	if target.dummy then
   local dealt = min(target.hp, damage)
+  local hud=self.player.rangeHud
+  if hud then
+   local now=os.clock()
+   local r=hud.practice
+   if not r or r.id~=target.id or r.kind~=self.item.kind or r.ttk or now-r.last>5 then
+    r={id=target.id,kind=self.item.kind,start=now,amount=0}
+    hud.practice=r
+   end
+   r.last=now r.amount+=dealt
+   r.distance=(target.pos-self.player.body.pos).Magnitude
+   r.dps=r.amount/math.max(self:spec().delay,now-r.start+self:spec().delay)
+   if target.hp<=damage then r.ttk=now-r.start end
+  end
   target:take_damage(damage)
   if self.player.rangeHud then
    self.player.rangeHud:damageNumber(target.id, target.pos, 0, dealt, head)
    self.player.rangeHud:say((if head then "HEAD   " else "HIT   ")..math.round(damage).." DMG")
    if target.hp==0 then
     self.player.rangeHud:kill_confirm("Training dummy",head)
-    if self.item.kind=="revolver" and Config.values.volt then Fx.lightning(target.pos,Color3.fromRGB(90,185,255),5) end
+    if self.player.utility.request and (Config.rangeGadget or Config.values.utility)=="chain" then
+     self.player.utility.request("chain",self.item.kind)
+    end
+    local paint=Skins.gun(self.item.kind)
+    if paint and paint.effect then require(script.Parent.EliminationFx)(paint.effect,target.pos,true)
+    elseif self.item.kind=="revolver" and Config.values.volt then Fx.lightning(target.pos,Color3.fromRGB(90,185,255),5) end
    end
   end
  else target:take_damage(damage) end

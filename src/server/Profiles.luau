@@ -14,7 +14,12 @@ local Profiles = {}
 Profiles.__index = Profiles
 
 function Profiles.new()
-	local store = nil
+	local store
+	local ok, result = pcall(function()
+		local studio = game:GetService("RunService"):IsStudio()
+		return game:GetService("DataStoreService"):GetDataStore(STORE .. (if studio then "_Studio" else ""))
+	end)
+	if ok then store = result elseif warn then warn("Profiles unavailable",result) end
 
 	return setmetatable({ store = store }, Profiles)
 end
@@ -29,7 +34,7 @@ function Profiles.blank()
 		-- сколько кейсов подряд открыто без аньюжки
 		pity = 0,
 		-- настройки, надетые скины и клавиши: сервер только хранит и отдаёт обратно
-		settings = nil,
+		settings = nil, presets = {},
 		-- прогрессия: опыт, счёт за всё время, ежедневные награды, задания, подарки и коды
 		xp = 475, stats = { kills = 0, deaths = 0, heads = 0, streak = 0, skulls = 0 },
 		daily = { streak = 0, last = 0 }, quests = { day = 0, progress = {}, claimed = {} },
@@ -115,7 +120,16 @@ local function merge(profile, data)
 	if type(data) ~= "table" then
 		return
 	end
-	profile.skulls += math.max(math.floor(tonumber(data.skulls) or 0), 0)
+	profile.skulls = math.max(math.floor(tonumber(data.skulls) or profile.skulls),0)
+	profile.revision = data.revision or 0
+	if type(data.presets)=="table" then
+		for i=1,3 do
+			local entry=data.presets[tostring(i)]
+			if type(entry)=="table" and type(entry.gear)=="table" then
+				profile.presets[tostring(i)]={gear=Arsenal.loadout(entry.gear), gadget=entry.gadget, mods=entry.mods,talent=entry.talent}
+			end
+		end
+	end
 	for _, id in (if type(data.owned) == "table" then data.owned else {}) do
 		if Arsenal.valid(id) then
 			profile.owned[id] = true
@@ -200,7 +214,7 @@ local function merge(profile, data)
 		return out
 	end
 	profile.pity += number(data.pity)
-	profile.xp += number(data.xp)
+	profile.xp = number(data.xp or profile.xp)
 	if type(data.stats) == "table" then
 		for name in profile.stats do
 			if name == "streak" then
@@ -228,7 +242,7 @@ end
 
 -- Читает сохранение и вызывает done. Если прочитать не вышло, поверх старого ничего не пишем
 function Profiles:load(user_id: number, profile, done)
-	if not self.store then
+	if not self.store or user_id<=0 then
 		profile.loaded = true
 		done()
 		return
@@ -265,16 +279,22 @@ end
 
 -- wait: дождаться записи (при выключении сервера)
 function Profiles:save(user_id: number, profile, wait: boolean?)
-	if not self.store or not profile.persistent or not profile.dirty then
+	if wait then
+		while profile.writing do task.wait(.1) end
+	end
+	if profile.writing or not self.store or not profile.persistent or not profile.dirty then
 		return
 	end
+	profile.writing = true
 	profile.dirty = false
+	self.active=(self.active or 0)+1
 	local data = {
+		presets=table.clone(profile.presets), revision=(profile.revision or 0)+1,
 		skulls = profile.skulls, owned = Profiles.owned_list(profile),
 		loadout = table.clone(profile.loadout),
 		weaponXP = table.clone(profile.weaponXP), previousGrant = profile.previousGrant,
 		mods_owned = Profiles.mods_list(profile), mods = Profiles.mods_copy(profile),
-		settings = profile.settings, skins = Profiles.skins_list(profile), pity = profile.pity,
+		settings = if profile.settings then table.clone(profile.settings) else nil, skins = Profiles.skins_list(profile), pity = profile.pity,
 		xp = profile.xp, stats = table.clone(profile.stats),
 		daily = { streak = profile.daily.streak, last = profile.daily.last },
 		quests = { day = profile.quests.day, progress = table.clone(profile.quests.progress), claimed = keys(profile.quests.claimed) },
@@ -282,15 +302,26 @@ function Profiles:save(user_id: number, profile, wait: boolean?)
 		codes = keys(profile.codes),
 	}
 	local function write()
-		local ok, err = pcall(function()
-			self.store:UpdateAsync("u" .. user_id, function()
-				return data
+		for attempt=1,TRIES do
+			local ok,result=pcall(function()
+				return self.store:UpdateAsync("u"..user_id,function(old)
+					if old and (old.revision or 0) ~= (profile.revision or 0) then return nil end
+					return data
+				end)
 			end)
-		end)
-		if not ok then
-			profile.dirty = true
-			print("SKULL DM: сохранение не записалось:", err)
+			if ok and result then
+				profile.revision=data.revision
+				self.active-=1
+				profile.writing=false
+				return
+			end
+			if ok then break end
+			if attempt<TRIES then task.wait(attempt) end
 		end
+		self.active-=1
+		profile.writing=false
+		profile.dirty=true
+		warn("Profile save failed or newer session detected",user_id)
 	end
 	if wait then
 		write()
