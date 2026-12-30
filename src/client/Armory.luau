@@ -65,7 +65,7 @@ function Armory.model(gun: string, equipped: { [string]: string }, skin: number?
 	if parts.guns then
 		parts.guns[2].cf = CFrame.new(0, -0.075, 0.14) * parts.guns[2].cf
 	end
-	Skins.paint(parts.node, skin or Config.values.gun_skin)
+	Skins.paint(parts.node, skin or Skins.selected(gun))
 	polish(parts.node)
 	if parts.beam then
 		parts.beam.visible = true
@@ -81,7 +81,7 @@ local function key_of(gun: string, equipped: { [string]: string }): string
 		table.insert(names, slot .. "=" .. mod)
 	end
 	table.sort(names)
-	return `{gun} {table.concat(names, " ")} {Config.values.gun_skin}`
+	return `{gun} {table.concat(names, " ")} {Skins.selected(gun)}`
 end
 
 function Armory.new(parent: Instance)

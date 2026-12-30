@@ -180,7 +180,41 @@ Previews.__index = Previews
 local function gadget(kind: string)
 	local root = Node.new()
 	local steel, dark = C(0.82, 0.88, 0.95), C(0.22, 0.27, 0.36)
-	if kind == "potion" then
+	local extra=require(script.Parent.GadgetRules).extra[kind]
+	if extra then
+		local function block(x,y,z,w,h,d,c)
+			return Node.box(root,V(w,h,d),V(x,y,z),c)
+		end
+		local lit=extra.color
+		if kind=="chain" or kind=="vamp" then
+			for i=0,if kind=="chain" then 1 else 0 do
+				local x=if kind=="chain" then i*.19-.095 else 0
+				block(x,0,0,.155,.38,.115,dark)
+				block(x,.18,0,.16,.045,.12,steel)
+				block(x,-.18,0,.17,.045,.13,lit)
+				for j=-1,1 do block(x+j*.036,.05,-.06,.017,.16,.01,lit) end
+			end
+		elseif kind=="adrenaline" then
+			block(0,0,0,.175,.28,.14,lit)
+			for _,k in {-1,1} do block(0,k*.16,0,.2,.06,.17,dark) end
+			block(0,.21,0,.09,.05,.09,steel)
+			block(0,0,-.077,.12,.038,.02,steel)
+			block(0,0,-.077,.038,.12,.021,steel)
+		elseif kind=="perfect" then
+			block(0,0,0,.34,.33,.13,dark)
+			for i=0,11 do
+				local t=i*math.pi/6
+				block(math.cos(t)*.12,math.sin(t)*.12,-.07,.03,.03,.02,if i<4 then lit else steel)
+			end
+			block(0,.04,-.085,.021,.095,.03,lit)
+		else
+			for j=-1,1 do
+				block(j*.055,j*.12,0,.32,.099,.16,dark)
+				block(j*.055,j*.12,-.085,.23,.033,.02,lit)
+			end
+		end
+		root.cf=CFrame.Angles(.16,-.32,-.13)
+	elseif kind == "potion" then
 		Guns.potion(root, Stickman.SKIN)
 	elseif kind == "dart" then
 		Guns.dart(root)
@@ -229,7 +263,7 @@ local v=viewport(parts,1,{-14,.12})
  return v
 end
 function Previews.icon(kind: string, mods, aspect: number, silhouette: boolean?)
-	local gun = kind ~= "dart" and kind ~= "blink" and kind ~= "grapple" and kind ~= "flash" and kind ~= "stim" and kind ~= "potion"
+	local gun = not require(script.Parent.GadgetRules).extra[kind] and kind ~= "dart" and kind ~= "blink" and kind ~= "grapple" and kind ~= "flash" and kind ~= "stim" and kind ~= "potion"
 	local root = if gun then Armory.model(kind, mods or {}, if silhouette then 1 else nil) else gadget(kind)
 	local list = collect(root, function(node) return node.role ~= "hand", true end)
 	local white = C(1, 1, 1)
@@ -255,7 +289,12 @@ end
 
 -- Перед тем как экран уничтожат: забрать картинки, они пригодятся в новом
 function Previews:release()
-	for _, list in self.pool do
+	for key, list in self.pool do
+		if key:sub(1,4) == "gun/" and not self.used[key] then
+			for _, view in list do view:Destroy() end
+			self.pool[key] = nil
+			continue
+		end
 		for _, view in list do
 			view.Parent = nil
 		end
@@ -342,9 +381,16 @@ function Previews:unusual(parent, hat: string, effect: string, x, y, w, h, color
 end
 
 -- ствол в раскраске, боком
-function Previews:gun(parent, kind: string, skin: number, x, y, w, h, color: Color3)
-	return self:place(parent, `gun/{kind}/{skin}`, x, y, w, h, color, function(aspect)
-		local root = Armory.model(kind, {}, skin)
+function Previews:gun(parent, kind: string, skin: number, x, y, w, h, color: Color3, mods)
+	local parts = {}
+	for slot, id in mods or {} do
+		table.insert(parts, tostring(slot).."="..tostring(id))
+	end
+	table.sort(parts)
+	if kind=="revolver" then table.insert(parts,tostring(require(script.Parent.Config).values.volt)) end
+	local signature = table.concat(parts, ",")
+	return self:place(parent, `gun/{kind}/{skin}/{signature}`, x, y, w, h, color, function(aspect)
+		local root = Armory.model(kind, mods or {}, skin)
 		return viewport(collect(root), aspect, ANGLE.gun)
 	end)
 end

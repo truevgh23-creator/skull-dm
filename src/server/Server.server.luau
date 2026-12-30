@@ -64,6 +64,7 @@ end
 pcall(function()
 	game:BindToClose(function()
 		match:save_all(true)
+		while (match.profiles.active or 0)>0 do task.wait(.1) end
 	end)
 end)
 

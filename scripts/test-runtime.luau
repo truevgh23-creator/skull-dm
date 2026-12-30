@@ -7,6 +7,7 @@ local random = { NextNumber = function() return math.random() end, NextInteger =
 local client = {WaitForChild=function(_,key) return key end}
 local service = { IsStudio = function() return false end, IsServer = function() return true end, WaitForChild=function() return client end }
 local services = { GetService=function(_,key)
+	if key=="DataStoreService" then return {GetDataStore=function()return nil end} end
 	if key=="StarterPlayer" then return {WaitForChild=function() return service end} end
 	return service
 end }

@@ -239,6 +239,11 @@ local menu = Menu.new({
 	end,
 })
 online.menu = menu
+touch.onRange=function(action)
+	if menu.training and menu.state=="game" then
+		if action=="bench" then menu:openBench() else menu:exitRange() end
+	end
+end
 touch.on_menu = function()
 	if menu.state == "game" then
 		menu:pause()
@@ -359,6 +364,20 @@ local function stretchedView(base, scale)
 end
 
 local function presentCamera(base, fov, scale)
+	local watch=not finale.active and player.dead and player.killCam
+	if watch and watch.untilAt>os.clock() then
+		local a=others.actors[watch.id]
+		if a and a.present and not a.dead then
+			local center=a.pos+Vector3.new(0,.52,0)
+			local goal=center-CFrame.Angles(0,a.model_yaw or 0,0).LookVector*3.4+Vector3.new(0,.8,0)
+			local hit=world:raycast(center,goal)
+			if hit then goal=hit.position+(center-goal).Unit*.18 end
+			if (goal-center).Magnitude>.2 then
+				base=Mathx.studs(CFrame.lookAt(goal,center))
+				fov=74
+			end
+		end
+	end
 	camera.Focus = base
 	camera.FieldOfView = math.clamp(framedFov(fov, scale), 1, 120)
 	camera.CFrame = stretchedView(base, scale)

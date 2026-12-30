@@ -129,6 +129,16 @@ function Online.new(ctx)
 			event:FireServer("stim")
 		end
 	end
+	ctx.player.utility.request=function(action,id)
+		if self.deployed then
+			event:FireServer("ability",action,id)
+		elseif ctx.player.rangeHud then
+			local gadget=Config.rangeGadget or Config.values.utility
+			if action=="activate" and (gadget=="glitch" or gadget=="adrenaline") then self:on_ability(gadget)
+			elseif action=="perfect" and gadget=="perfect" then self:on_ability("perfect",id)
+			elseif action=="chain" and gadget=="chain" then self:on_ability("chain",id) end
+		end
+	end
 	event:FireServer("hello")
 	return self
 end
@@ -150,7 +160,7 @@ function Online:deploy()
 	end
 	Arena.show(self.ctx.player.world,self.arena or Arena.BLOOM)
  self.deployed, self.waiting = true, true
-	event:FireServer("deploy", Config.values.skin, Config.values.gun_skin, Skins.wear(),Config.values.volt)
+	event:FireServer("deploy", Config.values.skin, Skins.equipped(), Skins.wear(),Config.values.volt,Config.values.utility,Config.values.talent)
 end
 
 function Online:leave()
@@ -160,7 +170,7 @@ function Online:leave()
 end
 
 function Online:look()
-	event:FireServer("look", Config.values.skin, Config.values.gun_skin, Skins.wear())
+	event:FireServer("look", Config.values.skin, Skins.equipped(), Skins.wear())
 end
 
 function Online:open_case(amount: number, request: number, collection: string?)
@@ -247,6 +257,11 @@ end
 
 -- Раз в кадр: рассказываем серверу, где мы и в какой позе
 -- Настройки и скины уезжают на сервер, когда что-то поменялось
+function Online:saveOptions()
+	self.sync_left=0
+	self:sync_settings(0)
+end
+
 function Online:sync_settings(delta: number)
 	self.sync_left = (self.sync_left or 0) - delta
 	if not self.settings_ready or self.sync_left > 0 then
@@ -327,18 +342,9 @@ function Online:on_welcome(id: number, roster, skulls, bots_fire: boolean, crate
 end
 
 -- Банк черепов, купленное и лодаут
-function Online:on_profile(skulls: number, owned, loadout, persistent: boolean, loaded: boolean, mods_owned, mods, settings, skins, pity, weaponXP)
+function Online:on_profile(skulls: number, owned, loadout, persistent: boolean, loaded: boolean, mods_owned, mods, settings, skins, pity, weaponXP,presets)
 	-- сохранённые настройки и скины берём один раз, при заходе; потом главный тот, кто играет
-	if loaded and not self.settings_ready then
-		self.settings_ready = true
-		if settings then
-			Config.import(settings)
-			if self.menu then
-				self.menu:settings_loaded()
-			end
-		end
-		self.settings_sent = fingerprint(Config.export())
-	end
+	local initializing=loaded and not self.settings_ready
 	local profile = self.profile
 	table.clear(profile.skins)
 	for _, key in skins or {} do
@@ -346,6 +352,7 @@ function Online:on_profile(skulls: number, owned, loadout, persistent: boolean, 
 	end
 	profile.pity = pity or 0
 	profile.weaponXP = weaponXP or {}
+	profile.presets=presets or {}
 	profile.mods = mods or {}
 	table.clear(profile.mods_owned)
 	for _, key in mods_owned or {} do
@@ -358,6 +365,15 @@ function Online:on_profile(skulls: number, owned, loadout, persistent: boolean, 
 	table.clear(profile.owned)
 	for _, id in owned do
 		profile.owned[id] = true
+	end
+	if initializing then
+		self.settings_ready=true
+		if settings then
+			Config.import(settings)
+			if self.menu then self.menu:settings_loaded() end
+		end
+		self.settings_sent=fingerprint(Config.export())
+		if not persistent then self:on_toast("Session only • saving unavailable","info") end
 	end
 	if self.menu then
 		self.menu:profile_changed()
@@ -481,11 +497,52 @@ function Online:on_quit(id: number)
 	self.ctx.others:remove(id)
 end
 
-function Online:on_look(id: number, skin: number, gun_skin: number, loadout, mods, wear)
-	self.ctx.others:look(id, skin, gun_skin, loadout, mods, wear)
+function Online:on_look(id: number, skin: number, gun_skin, loadout, mods, wear,talent)
+	self.ctx.others:look(id, skin, gun_skin, loadout, mods, wear,talent)
 end
 
-function Online:on_spawn(pos: Vector3, yaw: number, loadout, mods)
+function Online:preset(mode,i)
+	event:FireServer("preset",mode,i,Config.values.utility,Config.values.talent)
+end
+function Online:on_kick(id)
+	local actor=self.ctx.others.actors[id]
+	if actor then actor.model.kickStart=os.clock() end
+end
+function Online:on_ability(kind,id,talent)
+	local p,w=self.ctx.player,self.ctx.weapon
+	local u=p.utility
+	if kind=="preset" then
+		Config.values.utility=id
+		Config.values.talent=talent or "none"
+		self.menu.pickGadget=id
+		return
+	end
+	if p.dead or (not self.deployed and not p.rangeHud) then return end
+	local now=os.clock()
+	local spec=require(script.Parent.GadgetRules).extra[kind]
+	if spec and spec.cooldown>0 then u.total=spec.cooldown u.cooldown=spec.cooldown end
+	if kind=="perfect" or kind=="chain" then
+		local item=id and w.items[id]
+		if item and w.specs[id] then
+			if w.item==item then w:stop_reload() end
+			if w.specs[id].total and not p.rangeHud then
+				local n=math.min(item.reserve,item.mag_size-item.ammo)
+				item.ammo+=n item.reserve-=n
+			else item.ammo=item.mag_size end
+		end
+		if kind=="chain" then u.chainUntil=now+3 else u.buffUntil=now+5 end
+	elseif kind=="glitch" then
+		local body=p.body
+		local copy=table.clone(body)
+		copy.vel=CFrame.Angles(0,p.yaw,0).LookVector*15
+		for _=1,6 do p.world:move(copy,1/60) end
+		body.pos=copy.pos
+		u.effectUntil=now+2
+	elseif kind=="adrenaline" then u.effectUntil=now+3
+	elseif kind=="cleared" then u.effectUntil=nil end
+end
+
+function Online:on_spawn(pos: Vector3, yaw: number, loadout, mods,cd,gadget)
 	if not self.deployed then
 		return
 	end
@@ -501,6 +558,13 @@ function Online:on_spawn(pos: Vector3, yaw: number, loadout, mods)
 		self.menu:spawned(pos, yaw)
 	else
 		self.ctx.player:respawn(pos, yaw)
+	end
+	local u=self.ctx.player.utility
+	self.ctx.player.killCam=nil
+	if gadget then Config.values.utility=gadget end
+	if cd and cd>0 then
+		u.cooldown=cd
+		u.total=math.max(cd,require(script.Parent.Utility).info().cooldown)
 	end
 end
 
@@ -561,8 +625,11 @@ function Online:on_skull_taken(id: number, by: number, value: number?)
 	end
 end
 
-function Online:on_death(victim: number, attacker: number, _at, _from, gun: string?, head: boolean?,volt)
- if volt then Fx.lightning(_at,Color3.fromRGB(83,176,255),7) end
+function Online:on_death(victim: number, attacker: number, _at, _from, gun: string?, head: boolean?,volt,skin)
+ local paint=Skins.GUNS[skin]
+ if paint and paint.effect then
+  require(script.Parent.EliminationFx)(paint.effect,_at,attacker==self.me)
+ elseif volt then Fx.lightning(_at,Color3.fromRGB(83,176,255),7) end
  local names = self.names
 	if names[attacker] and names[victim] then
 		self.ctx.hud:kill_line(names[attacker], names[victim], gun, head == true, attacker == self.me, victim == self.me,
@@ -575,6 +642,7 @@ function Online:on_death(victim: number, attacker: number, _at, _from, gun: stri
 	end
 	if victim == self.me then
 		local player = self.ctx.player
+		player.killCam={id=attacker,name=names[attacker] or "Arena",gun=gun,untilAt=os.clock()+2}
 		if not player.dead and self.deployed then
 			player.hp, player.shield = 0, 0
 			player:die()

@@ -29,7 +29,7 @@ function R.build(world,crates)
 			local p=Instance.new("Part")
 			p.Anchored=true p.CanCollide=false p.CanTouch=false p.CanQuery=false
 			p.Size=s*M.S p.CFrame=CFrame.new(pos*M.S) p.Color=color
-			p.Material=if decor then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			p.Material=if decor and i~=R.RANGE then Enum.Material.Neon else Enum.Material.SmoothPlastic
 			p.Parent=model
 			return p
 		end
@@ -37,21 +37,23 @@ function R.build(world,crates)
 			Sirocco(world,room)
 			continue
 		end
-		local b=if i==R.RANGE then 13 else 31
-		box(0,-.5,0,b*2+2,1,b*2+2,light)
-		box(0,14,0,b*2+2,1,b*2+2,base)
-		for _,k in {-1,1} do
-			box(b*k,7,0,1,14,b*2,base)
-			box(0,7,b*k,b*2+1,14,1,base)
-			box((b-.53)*k,3,0,.045,.18,b*2,accent,true)
-			box(0,3,(b-.53)*k,b*2,.18,.045,accent,true)
-			for _,a in {-1,1} do
-				table.insert(room.spawns,V(k*(b-4),y+1.05,a*(b-4)))
+		if i~=R.RANGE then
+			local b=31
+			box(0,-.5,0,b*2+2,1,b*2+2,light)
+			box(0,14,0,b*2+2,1,b*2+2,base)
+			for _,k in {-1,1} do
+				box(b*k,7,0,1,14,b*2,base)
+				box(0,7,b*k,b*2+1,14,1,base)
+				box((b-.53)*k,3,0,.045,.18,b*2,accent,true)
+				box(0,3,(b-.53)*k,b*2,.18,.045,accent,true)
+				for _,a in {-1,1} do
+					table.insert(room.spawns,V(k*(b-4),y+1.05,a*(b-4)))
+				end
 			end
-		end
-		for x=-b+3,b-3,6 do
-			box(x,13.43,0,.28,.08,b*1.94,rgb(224,239,255),true)
-			box(x,.014,0,.055,.02,b*1.9,base,true)
+			for x=-b+3,b-3,6 do
+				box(x,13.43,0,.28,.08,b*1.94,rgb(224,239,255),true)
+				box(x,.014,0,.055,.02,b*1.9,base,true)
+			end
 		end
 		if i==2 then
 			for r=-2,2 do
@@ -78,8 +80,68 @@ function R.build(world,crates)
 				for n=1,8 do box(0,n*.25,k*(12.5-n),6,n*.5,1,base) end
 			end
 		else
-			for n,z in {-1,-6,-10} do
-				local x=(n-2)*5
+			-- Interior spans x +/-14, z -55 to 12. The last row is at z -52.
+			local white, steel, rubber = rgb(255,255,255), rgb(77,88,102), rgb(29,34,41)
+			box(0,-.5,-21.5,29,1,68,rgb(103,112,123))
+			box(0,8.25,-21.5,29,.5,68,steel)
+			for _,side in {-1,1} do
+				box(14.25*side,4,-21.5,.5,8,67,base)
+				box(0,4,-21.5+33.75*side,29,8,.5,steel)
+				box(13.96*side,.22,-21.5,.08,.44,67,rubber,true)
+				box(7*side,7.94,-21.5,.62,.12,65,white,true)
+				table.insert(room.spawns,V(4*side,y+1.05,8))
+			end
+			for z=-51,9,10 do
+				box(0,7.74,z,28,.26,.3,base,true)
+			end
+			for x=-12,12,3 do
+				box(x,3,-54.93,2.95,6,.14,rubber,true)
+			end
+			box(0,.009,7,27.8,.018,.11,white,true)
+			-- Cabinet, recessed drawer faces, pulls, work mat and a parts tray.
+			box(-2,.53,8,1.3,1.06,2.4,base)
+			box(-2,1.11,8,1.42,.10,2.52,rgb(164,117,77),true)
+			box(-2,1.17,8,1.16,.02,2.25,rubber,true)
+			for _,side in {-1,1} do
+				for j=0,2 do
+					local h=.23+.31*j
+					box(-1.33,h,8+side*.85,.04,.28,.62,steel,true)
+					box(-1.29,h+.055,8+side*.85,.04,.035,.28,light,true)
+				end
+				box(-2,1.245,8+side*.55,.84,.13,.105,steel,true)
+				box(-2.2,1.245,8+side*.55+.145,.13,.13,.19,base,true)
+				box(-1.52,1.245,8+side*.55,.12,.07,.07,light,true)
+			end
+			box(-2.4,1.21,8,.24,.06,.64,steel,true)
+			for n=-2,2 do box(-2.4,1.27,8+n*.1,.14,.06,.06,rgb(204,158,78),true) end
+			local function sign(part,side,text)
+				if not part then return end
+				local face=Instance.new("SurfaceGui")
+				part.Material=Enum.Material.SmoothPlastic
+				face.Face=side
+				face.CanvasSize=Vector2.new(420,104)
+				face.LightInfluence=0
+				local label=Instance.new("TextLabel")
+				label.Size=UDim2.fromScale(1,1)
+				label.Text=text
+				label.TextColor3=white
+				label.BackgroundTransparency=1
+				label.Font=Enum.Font.GothamBold
+				label.TextSize=65
+				label.Parent=face
+				face.Parent=part
+			end
+			sign(box(-1.33,.63,8,.04,.42,1.03,rubber,true),Enum.NormalId.Right,"WORKBENCH")
+			for _,side in {-1,1} do
+				for m=10,60,10 do
+					local plaque=box(side*13.94,2.35,8-m,.12,.72,2.8,rubber,true)
+					sign(plaque,if side<0 then Enum.NormalId.Right else Enum.NormalId.Left,m.." M")
+					box(side*12.45,.009,8-m,2.9,.018,.11,white,true)
+				end
+			end
+			for n,z in {-1,-4,-7,-12,-17,-22,-27,-32,-37,-42,-47,-52} do
+				local x=({-6,6,-3,3,-10,10,-7,7,-4,4,-1,1})[n]
+				box(x,.015,z,1.9,.03,1.25,white,true)
 				local pos=V(x,y+1,z)
 				local target={pos=pos,id=-n,hp=TARGET_HP,shield=0,flags=0,parts={},boxes={},dummy=true,present=true,dead=false}
 				local function piece(dy,w,h,color,zone)
@@ -88,7 +150,7 @@ function R.build(world,crates)
 					local hit=require(script.Parent.World).makeBox(CFrame.new(pos+V(0,dy,0)),V(w,h,.42))
 					hit.zone=zone table.insert(target.boxes,hit)
 				end
-				piece(.68,.46,.46,accent,"head") piece(-.02,.76,.92,base,"body") piece(-.72,.47,.54,base,"body")
+				piece(.68,.46,.46,white,"head") piece(-.02,.76,.92,base,"body") piece(-.72,.47,.54,base,"body")
 				function target:take_damage(v)
 					self.hp=math.max(0,self.hp-v)
 					if self.hp==0 then

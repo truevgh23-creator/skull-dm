@@ -33,6 +33,11 @@ Utility.LIST = {
 		about = "A violent burst of speed for 1.2 seconds. You cannot shoot.",
 		how = "Press the key. Close the gap, flank or run away." },
 }
+local Gadgets=require(script.Parent.GadgetRules)
+for _,id in {"chain","adrenaline","vamp","perfect","glitch"} do
+	table.insert(Utility.ORDER,id)
+	Utility.LIST[id]=Gadgets.extra[id]
+end
 Utility.RANGE = 32 -- метров до зацепа
 
 local HOOK_SPEED = 95.0 -- полёт крюка
@@ -48,6 +53,7 @@ local TAIL = 0.55 -- шлейф крюка тянется ещё столько 
 Utility.STIM_TIME = STIM_TIME
 
 function Utility.equipped(): string
+	if Config.rangeGadget and Utility.LIST[Config.rangeGadget] then return Config.rangeGadget end
 	return if Utility.LIST[Config.values.utility] then Config.values.utility else "grapple"
 end
 
@@ -226,6 +232,10 @@ function Utility:use()
 		return
 	end
 	local kind = Utility.equipped()
+	if Gadgets.extra[kind] then
+		if kind=="glitch" or kind=="adrenaline" then self.request("activate") end
+		return
+	end
 	if kind == "grapple" then
 		local anchor = self:find_anchor()
 		if not anchor then
@@ -310,7 +320,7 @@ end
 
 -- Во сколько раз быстрее бегаем и скользим под стимулятором
 function Utility:speed_mult(): number
-	return if self.boost > 0 then STIM_SPEED else 1
+	return if self.boost > 0 then STIM_SPEED elseif (self.chainUntil or 0)>os.clock() then 1.12 else 1
 end
 
 function Utility:slide_mult(): number
@@ -382,6 +392,7 @@ function Utility:cancel()
 end
 
 function Utility:reset()
+	self.chainUntil,self.buffUntil,self.effectUntil=nil,nil,nil
 	self.poisonUntil = nil
 	self:cancel()
 	self.cooldown, self.deny = 0, 0
@@ -389,6 +400,13 @@ end
 
 -- Клавиша и перезарядка
 function Utility:update(delta: number)
+	local kick=Input.held("kick")
+	if kick and not self.kickHeld and Input.captured() and not self.player.dead and os.clock()>=(self.kickAt or 0) then
+		self.kickAt=os.clock()+.65
+		self.player.model.kickStart=os.clock()
+		if self.request then self.request("kick") end
+	end
+	self.kickHeld=kick
 	if self.dartTime then
 		local t = self.dartTime
 		self.dartTime += delta

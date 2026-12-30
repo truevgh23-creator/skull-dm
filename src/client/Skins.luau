@@ -57,6 +57,8 @@ Skins.GUNS = {
 	{ name = "Bone", level = 5, metal = C(0.84, 0.81, 0.7), accent = C(0.75, 0.06, 0.05), wood = C(0.3, 0.23, 0.17) },
 	{ name = "Toxic", level = 15, metal = C(0.07, 0.11, 0.06), accent = C(0.45, 1.0, 0.12), wood = C(0.22, 0.8, 0.08), glow = true },
 	{ name = "Void", level = 30, metal = C(0.05, 0.025, 0.09), accent = C(0.75, 0.3, 1.0), wood = C(0.45, 0.08, 0.95), glow = true },
+	{ name="Sunfall", price=38, effect="sunfall", metal=C(.32,.058,.045), wood=C(.095,.035,.052), accent=C(1,.57,.11), shine=true },
+	{ name="Glacier Pulse", price=38, effect="glacier", metal=C(.13,.30,.48), wood=C(.04,.095,.17), accent=C(.45,.97,1), shine=true },
 }
 
 -- Магазин: цена в черепах (0: есть у всех) и как купленное пишется в сохранении.
@@ -237,8 +239,29 @@ function Skins.character()
 	return Skins.CHARACTERS[math.clamp(Config.values.skin, 1, #Skins.CHARACTERS)]
 end
 
-function Skins.gun()
-	return Skins.GUNS[math.clamp(Config.values.gun_skin, 1, #Skins.GUNS)]
+function Skins.selected(id,source)
+	local index
+	if source==nil then
+		index=Config.values["paint_"..id] or Config.values.gun_skin
+	elseif type(source)=="table" then
+		index=source[id]
+	else
+		index=source
+	end
+	return if type(index)=="number" and Skins.GUNS[index] then index else 1
+end
+
+function Skins.equipped()
+	local map={}
+	for _,id in require(script.Parent.Arsenal).ORDER do
+		local value=Skins.selected(id)
+		if value~=1 then map[id]=value end
+	end
+	return map
+end
+
+function Skins.gun(id)
+	return Skins.GUNS[Skins.selected(id)]
 end
 
 local mastery = {
@@ -247,7 +270,7 @@ local mastery = {
 	eclipse = { metal=C(.052,.026,.097), wood=C(.14,.02,.08), mod=C(.095,.03,.13), accent=C(1,.045,.15), glow=true },
 }
 local function paint(node, look, hands: Color3)
-	look = mastery[node.finish] or look
+	if look==Skins.GUNS[1] then look=mastery[node.finish] or look end
 	for _, child in node.children do
 		if not child.size then
 			paint(child, look, hands) -- затвор, крышка и другие подвижные группы
@@ -258,6 +281,12 @@ local function paint(node, look, hands: Color3)
 			continue -- зелье скинами не красится
 		end
 		local color = if role == "hand" then hands else (look[role] or child.base)
+		if look.effect and role=="metal" and child.size then
+			local s=child.size
+			local span=math.max(s.X,s.Y,s.Z)
+			if span<.095 then color=look.accent
+			elseif span>.25 then color=look.metal:Lerp(look.accent,.24) end
+		end
 		local shine = look.shine and (role == "metal" or role == "accent")
 		local glow = look.glow and (role == "accent" or role == "wood")
 		child.color = if glow then color:Lerp(C(0, 0, 0), 0.12) else color
@@ -279,24 +308,24 @@ function Skins.paint(node, gun_skin: number)
 end
 
 -- Одевает модель и красит список оружия. Возвращает цвет кистей
-function Skins.dress(model, nodes, skin: number, gun_skin: number, wear): Color3
+function Skins.dress(model, nodes, skin: number, gun_skin, wear): Color3
 	local look = Skins.look(skin, wear)
 	model:wear(look)
 	local hands = look.gloves or look.skin or Stickman.SKIN
-	for _, node in nodes do
-		paint(node, at(Skins.GUNS, gun_skin), hands)
+	for id, node in nodes do
+		paint(node, Skins.GUNS[Skins.selected(id,gun_skin)], hands)
 	end
 	return hands
 end
 
 -- Свой персонаж и всё оружие в инвентаре по настройкам
 -- skin, gun_skin и wear: примерка в магазине, без них то, что надето
-function Skins.apply(model, weapon, skin: number?, gun_skin: number?, wear)
+function Skins.apply(model, weapon, skin: number?, gun_skin, wear)
 	local nodes = {}
 	for _, item in weapon.items do
-		table.insert(nodes, item.parts.node)
+		nodes[item.kind]=item.parts.node
 	end
-	local hands = Skins.dress(model, nodes, skin or Config.values.skin, gun_skin or Config.values.gun_skin,
+	local hands = Skins.dress(model, nodes, skin or Config.values.skin, gun_skin,
 		wear or Skins.wear())
 	for _, child in weapon.wall_hand.children do
 		child.color, child.base = hands, hands

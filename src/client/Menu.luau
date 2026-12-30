@@ -103,7 +103,7 @@ end
 -- ctx: gui, player, weapon, others, hud, online, reset (убрать всё своё перед хабом)
 function Menu.new(ctx)
 	local self = setmetatable({
-		ctx = ctx, state = "game", page = "", tab = "game", closet = "character", waiting = nil,
+		ctx = ctx, state = "game", page = "", tab = "game", closet = "weapon", waiting = nil,
 		yaw = math.pi, dragging = false, drag_x = 0, slider = nil, intro = 0, intro_fov = 40, clock = 0,
 		cam = CFrame.identity, fov = 40, previewing = false, intro_from = CFrame.identity, k = 1,
 		deny_time = 0,
@@ -258,6 +258,8 @@ function Menu:rebuild()
 	end
 	if name == "main" then
 		self:build_main(screen)
+	elseif name=="talents" then self:build_talents(screen)
+	elseif name=="bench" then self:bench(screen)
 	elseif name == "pause" then
 		self:build_pause(screen)
 	elseif name == "settings" then
@@ -294,18 +296,19 @@ function Menu:profile_changed()
 	local skin = self.wanted_skin
 	if skin and profile.skins[Skins.key(skin.kind, skin.index)] then
 		self.wanted_skin = nil
-		self:wear_skin(skin.kind, skin.index)
+		self:wear_skin(skin.kind, skin.index,skin.gun)
 	end
 	if self.state == "main" then
 		self.ctx.weapon:set_loadout(profile.loadout, profile.mods)
-		if self.page == "gunsmith" then
+		if self.page=="gunsmith" and self.armoryTab=="LOADOUTS" then self.mod_gun=profile.loadout[1] end
+		if self.page == "gunsmith" and not self.armoryTab then
 			self:show_mods()
 		elseif self.page == "shop" or self.page == "cases" then
 			self:preview_skin()
 		end
 	end
 	local name = self.visible_screen
-	if name == "main" or name == "shop" or name == "cases" or name == "gunsmith" or name == "top" then
+	if name == "main" or name=="talents" or name=="utility" or name == "shop" or name == "cases" or name == "gunsmith" or name == "top" then
 		self:rebuild()
 	end
 end
@@ -400,7 +403,8 @@ function Menu:drop_preview()
 end
 
 function Menu:show(name: string)
-	self.lobbyFocus.Enabled = name == "main"
+	self.lobbyFocus.Enabled = name == "main" or name=="talents" or name=="cases" or name=="utility" or name=="shop"
+	self.lobbyFocus.InFocusRadius=if name=="talents" or name=="utility" or name=="cases" or name=="shop" then .45*Mathx.S else 1.15*Mathx.S
 	self.visible_screen = name
 	self:rebuild()
 end
@@ -441,6 +445,7 @@ function Menu:open_main()
 end
 
 function Menu:deploy()
+	if not self.ctx.online.profile.loaded then return end
 	if self.deploying then
 		return
 	end
@@ -485,6 +490,7 @@ function Menu:pause()
 end
 
 function Menu:resume()
+	if self.visible_screen=="bench" then self.ctx.hud:set_visible(true) end
 	self:set_preview(false)
 	self.page = ""
 	self.state = "game"
@@ -494,6 +500,7 @@ end
 
 -- катсцена финала важнее любых окон в матче
 function Menu:interrupt()
+	self.wardrobeGun = nil
 	if self.state == "pause" then
 		if self.page ~= "" then
 			self:close_page()
@@ -527,6 +534,7 @@ function Menu:open_page(name: string, keep: boolean?)
 			self.ctx.hud:set_visible(false)
 		end
 		-- сразу видно своё оружие: то, что в первом слоте
+		self.armoryTab,self.confirmSave=nil,nil
 		self.customizing = false
 		self.mod_gun = self.ctx.online.profile.loadout[1]
 		self.mod_slot, self.mod_pick, self.denied = "sight", nil, nil
@@ -556,6 +564,12 @@ function Menu:open_page(name: string, keep: boolean?)
 end
 
 function Menu:close_page()
+	if self.page=="shop" and self.closet=="weapon" and self.wardrobeGun then
+		self.wardrobeGun=nil
+		self.skin_pick=nil
+		self:rebuild()
+		return
+	end
 	if self.page == "gunsmith" then
 		self:drop_preview()
 	elseif self.page == "shop" or self.page == "cases" then
@@ -606,7 +620,7 @@ function Menu:camera(delta: number, game_view: CFrame, game_fov: number): (CFram
 	self:tick_live(delta)
 	self:case_step(delta)
 	self.clock += delta
-	local armory = self.state == "main" and IN_ARMORY[self.page] == true
+	local armory = self.state == "main" and IN_ARMORY[self.page] == true and not self.armoryTab
 	if not armory then
 		self.armory:hide()
 	end
@@ -672,6 +686,15 @@ end
 -- Ввод ------------------------------------------------------------------
 
 -- На телефоне в левом верхнем углу сидит кнопка Roblox, поэтому заголовки там отъезжают вправо
+function Menu:openBench()
+	if not self.training or self.state~="game" then return end
+	local p=self.ctx.player.body.pos
+	if Vector2.new(p.X+2,p.Z-8).Magnitude>=3.25 then return end
+	self.state="pause"
+	Config.locked=true
+	self.ctx.hud:set_visible(false)
+	self:show("bench")
+end
 function Menu:on_input(input, processed: boolean)
  if self.vote then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -686,7 +709,8 @@ function Menu:on_input(input, processed: boolean)
 		return
 	end
 	local code = input.KeyCode
- if self.training and code==Enum.KeyCode.T and not processed and self.state=="game" then self:exitRange() return end
+ if self.training and not processed and self.state=="game" and not UIS:GetFocusedTextBox() and code==Enum.KeyCode.E then self:openBench() end
+ if self.training and code==Enum.KeyCode.T and not processed and not UIS:GetFocusedTextBox() and self.state=="game" then self:exitRange() return end
 	if self.waiting then
 		if code ~= Enum.KeyCode.Escape then
 			Config.bind(self.waiting, code)
@@ -854,8 +878,9 @@ function Menu:settings_loaded()
 	if not self:skin_owned("character", Config.values.skin) then
 		Config.values.skin = 1
 	end
-	if not self:skin_owned("weapon", Config.values.gun_skin) then
-		Config.values.gun_skin = 1
+	for _,id in Arsenal.ORDER do
+		local i=Skins.selected(id)
+		Config.values["paint_"..id]=if self:skin_owned("weapon",i) then i else 1
 	end
 	self:check_wear()
 	self:apply_video()
@@ -1199,6 +1224,7 @@ end
 function Menu:equip_utility(id: string)
 	self.ctx.player.utility:cancel()
 	Config.values.utility = id
+	self.ctx.online:saveOptions()
 	self.sounds.bought:play()
 	self:rebuild()
 end
@@ -1266,7 +1292,11 @@ local function action(m,p,x,y,w,h,s,fn,style,size)
 end
 function Menu:mountBack(panel)
 	local back = action(self,panel,panel.Size.X.Offset-132,18,112,40,"BACK",function()
-		if self.page=="gunsmith" and self.customizing then
+		if self.page=="gunsmith" and self.armoryTab then
+			self.armoryTab,self.confirmSave=nil,nil
+			self:show_mods()
+			self:rebuild()
+		elseif self.page=="gunsmith" and self.customizing then
 			self:customize(false)
 		elseif self.page=="settings" and self.tab=="camera" then
 			self.tab=self.previousTab or "game"
@@ -1284,7 +1314,7 @@ function Menu:mountBack(panel)
 	back.ZIndex=10
 	return back
 end
-local pages={{"ARMORY","gunsmith"},{"WARDROBE","shop"},{"GADGETS","utility"},{"CASES","cases"},{"RANKING","top"},{"SETTINGS","settings"}}
+local pages={{"ARMORY","gunsmith"},{"WARDROBE","shop"},{"GADGETS","utility"},{"TALENTS","talents"},{"CASES","cases"},{"RANKING","top"},{"SETTINGS","settings"}}
 local function open(m,id)
 	return function() m:open_page(id) end
 end
@@ -1316,31 +1346,28 @@ local function kitrow(m,p,x,y,width,light)
 end
 function Menu:testGun()
  local ctx=self.ctx
- local gun=self.mod_gun
+ local gun=ctx.online.profile.loadout[1]
  if self.state~="main" then return end
  local mods=table.clone(ctx.online.profile.mods)
- mods[gun]=self:picked_mods()
- local heavy=Arsenal.is_heavy(gun)
- local gear={if heavy then "rifle" else gun,if gun=="shotgun" then "smg" else "shotgun",if heavy then gun else "launcher"}
+ ctx.hud.practice=nil
+ local gear=table.clone(ctx.online.profile.loadout)
  self.training=gun
  ctx.player.rangeHud=ctx.hud
  ctx.others.training=ctx.player.world.rooms[Arena.RANGE].targets
  Arena.show(ctx.player.world,Arena.RANGE)
  ctx.weapon:set_loadout(gear,mods)
  self:spawned(V(0,ctx.player.world.rooms[Arena.RANGE].y+1,8),0)
- if heavy then ctx.weapon:equip(3) end
 end
 function Menu:exitRange()
- local id=self.training
  local c=self.ctx
  self:drop_preview()
+ Config.rangeGadget=nil self.benchTab=nil
  self.training=nil c.others.training=nil c.player.rangeHud=nil
  c.hud.confirm=nil c.hud.goalUntil=nil
  c.weapon:set_loadout(c.online.profile.loadout,c.online.profile.mods)
  c.reset()
  self:open_main()
- self:open_page("gunsmith")
- self:select_gun(id)
+ c.hud.practice=nil c.hud.lastKick=nil
 end
 function Menu:closeVote()
  if not self.vote then return end
@@ -1412,6 +1439,7 @@ local function pictogram(b,i,color)
   {},
   {{3,8,21,8},{4,7,3,22},{3,22,22,22},{21,7,22,22},{8,9,8,3},{8,3,16,3},{16,3,16,9}},
   {{14,1,4,14},{4,14,13,14},{13,14,10,24},{10,24,21,10},{21,10,12,10},{12,10,14,1}},
+  {{12,1,16,9},{16,9,24,12},{24,12,16,15},{16,15,12,23},{12,23,8,15},{8,15,0,12},{0,12,8,9},{8,9,12,1}},
   {{1,7,12,2},{12,2,23,7},{23,7,12,13},{1,7,12,13},{2,7,2,18},{22,7,22,18},{2,18,12,23},{22,18,12,23},{12,13,12,23}},
   {{4,21,4,12},{12,21,12,4},{20,21,20,9}},
   {{1,6,23,6},{1,13,23,13},{1,20,23,20},{7,2,7,10},{17,9,17,17},{10,16,10,24}}
@@ -1421,8 +1449,13 @@ end
 
 
 local function play(m,p,x,y,w,h)
-	local b=action(m,p,x,y,w,h,if m.deploying then "JOINING" else "PLAY",function() m:deploy() end,"hot",if D==2 then 26 else 34)
-	if not Input.touch and not m.deploying then
+	local space=math.floor(w*.5)
+	action(m,p,x+w-space,y,space,h,"SHOOTING RANGE",function()
+		if not m.deploying and m.ctx.online.profile.loaded then m:testGun() end
+	end,"paper",math.min(16,math.floor(space/10)))
+	w-=space+8
+	local b=action(m,p,x,y,w,h,if not m.ctx.online.profile.loaded then "..." elseif m.deploying then "JOINING" else "PLAY",function() m:deploy() end,"hot",if m.deploying then 16 elseif D==2 then 26 else 34)
+	if w>186 and not Input.touch and not m.deploying then
 		local key=slab(b,w-57,(h-32)/2,32,32,ink,.04,5)
 		words(key,"E",0,0,32,32,18,accent,Theme.Heavy,"center")
 	end
@@ -1443,7 +1476,7 @@ function Menu:build_main(screen)
 		local bar=slab(screen,36,top,w-72,62,ink,.05)
 		mark(bar,18,14,34,accent)
 		words(bar,"SKULL-DM",65,0,178,62,23,paper,display)
-		for i=1,6 do nav(i,275+(i-1)*114,top+7,111,48,"clear") end
+		for i=1,#pages do nav(i,275+(i-1)*114,top+7,111,48,"clear") end
 		action(self,screen,w-232,top+9,184,44,"INVITE    +25% XP",invite,"dark")
 		local y=h*.40-35
 		words(screen,"FREE FOR ALL",54,y-33,290,26,17,accent,mono)
@@ -1458,11 +1491,12 @@ function Menu:build_main(screen)
 		action(self,screen,w-194,h-96,158,50,"REWARDS",open(self,"rewards"))
 	elseif D==2 then
 		shade(screen,0,h*.67,w,h*.33,-90,.73)
-		local x=(w-842)/2
-		local bar=slab(screen,x,top,842,62,paper,.025,31)
+		local barWidth=206+#pages*106
+		local x=(w-barWidth)/2
+		local bar=slab(screen,x,top,barWidth,62,paper,.025,31)
 		mark(bar,19,16,30,ink)
 		words(bar,"SKULL-DM",59,0,144,62,23,ink,display)
-		for i=1,6 do
+		for i=1,#pages do
 			local b,txt=nav(i,x+191+(i-1)*106,top+9,103,44,"paper")
 			txt.TextColor3=ink
 		end
@@ -1483,13 +1517,15 @@ function Menu:build_main(screen)
 		Previews.logo(screen,38,top-5,66)
 		words(screen,"SKULL-DM",109,top,420,59,39,paper,display)
 		identity(self,screen,w-290,top,false)
-		local y=(h-335)/2-12
-		for i=1,6 do
-			local b,t=nav(i,42,y+(i-1)*54,296,49,"dark")
+		local first, bottom = top+76, h-200
+		local step = math.min(54, math.floor((bottom-first+5)/#pages))
+		local y = math.floor((first+bottom-step*#pages+5)/2)
+		for i=1,#pages do
+			local b,t=nav(i,42,y+(i-1)*step,296,step-5,"dark")
 			t.TextXAlignment=Enum.TextXAlignment.Left
 			pictogram(b,i,paper)
  t.Position=UDim2.fromOffset(57,0)
-			t.Size=UDim2.fromOffset(225,49)
+			t.Size=UDim2.fromOffset(225,step-5)
 			t.FontFace=display
 			t.TextSize=23
 
@@ -1534,14 +1570,32 @@ function Menu:build_gunsmith(screen)
 	local host=frame(screen,0,floor((self.h-648)/2),w,648)
 
 	self:mountBack(host)
-	words(host,"ARMORY",28,14,205,48,31,paper,display)
+	for i,tab in {"WEAPONS","LOADOUTS"} do
+		action(self,host,24+(i-1)*167,16,160,44,tab,function()
+			self:drop_preview()
+			self.customizing,self.confirmSave=false,nil
+			self.armoryTab=if i==1 then nil else tab
+			if self.armoryTab then
+				self.ctx.weapon:preview(nil)
+				self.ctx.weapon.lobby="rest"
+			else
+				self:show_mods()
+			end
+			self:rebuild()
+		end,if (self.armoryTab or "WEAPONS")==tab then "hot" else "tile",15)
+	end
+	local slotWidth=math.min(182,(w-656)/3)
 	for slot,weapon in prof.loadout do
-		local b=action(self,host,left+(slot-1)*182,16,174,44,"",function()self.customizing=false self:select_gun(weapon)end,if weapon==id then "paper" else "dark")
+		local b=action(self,host,366+(slot-1)*slotWidth,16,slotWidth-8,44,"",function()self.armoryTab=nil self.customizing=false self:select_gun(weapon)end,if weapon==id then "paper" else "dark")
 		words(b,"0"..slot,12,0,38,44,16,if weapon==id then ink else accent,mono)
-		self:gear_icon(b,weapon,prof.mods[weapon],42,3,118,38)
+		self:gear_icon(b,weapon,prof.mods[weapon],38,3,slotWidth-54,38)
 	end
 	words(host,tostring(prof.skulls),w-290,19,106,38,19,paper,mono,"right")
 	skull_icon(host,w-164,38,.84)
+	if self.armoryTab then
+		self:equipmentPage(host,prof)
+		return
+	end
 	local list={}
 	local rail=28
 	local railW=if D==1 then 310 elseif D==3 then 424 else w-56
@@ -1670,12 +1724,16 @@ function Menu:build_gunsmith(screen)
 			action(self,panel,6+n%cols*cellW,6+math.floor(n/cols)*35,cellW-4,31,`{n}  {labelText}`,function()
 				if not earned or not owned then self.sounds.deny:play() return end
 				local slotName = if finish then "finish" else Mods.LIST[prize].slot
-				self.ctx.online:mod_equip(id,slotName,prize)
+				if finish then
+					self:equip_mastery(id, prize)
+				else
+					self.ctx.online:mod_equip(id,slotName,prize)
+				end
 				self.mod_pick = nil
 			end,if finish and current==prize then "hot" elseif earned then "paper" else "tile",12)
 		end
 	end
- action(self,host,right-180,85,180,43,"TEST WEAPON",function()self:testGun()end,"paper",17)
+
  if id=="revolver" then
   action(self,host,right-180,137,180,35,if Config.values.volt then "VOLT   ON" else "VOLT   OFF",function()
    Config.values.volt=not Config.values.volt
@@ -1902,32 +1960,192 @@ function Menu:build_pause(screen)
 	end
 end
 
-function Menu:build_utility(screen)
-	local back=frame(screen,0,0,self.w,self.h,ink,.38)
-	back.Active=true
-	local width = #Utility.ORDER*372-16
-	local scale = math.min(.86,(self.w-32)/width,(self.h-28)/462)
-	local host=frame(screen,(self.w-width*scale)/2,(self.h-462*scale)/2,width,462)
-	make("UIScale",host,{Scale=scale})
+local talents={
+	{id="ninja", title="Ninja Steps", stat="−12 dB", detail="Footsteps", hint="Walk, sprint and crouch more quietly. Other players hear the quieter steps too."},
+	{id="handling", title="Fast Hands", stat="+6%", detail="Reload speed", hint="Reload every weapon faster, including shotguns loaded one shell at a time."},
+}
 
-	self:mountBack(host)
-	words(host,"GADGETS",0,13,450,49,35,paper,display)
-	for i,id in Utility.ORDER do
-		local info=Utility.LIST[id]
-		local equipped=Utility.equipped()==id
-		local x=(i-1)*372
-		local p=slab(host,x,68,356,385,ink,.035)
-		words(p,string.upper(info.title),20,14,252,36,23,paper,display)
-		words(p,tostring(info.cooldown).."s",273,14,61,36,16,accent,mono,"right")
-		local view=slab(p,18,65,320,147,Theme.Raised,.06)
-		self:gear_icon(view,id,nil,18,7,284,133)
-		local desc=words(p,info.about,21,222,314,79,16,paper,Theme.Body)
-		desc.TextWrapped=true
-		action(self,p,18,313,320,53,if equipped then "EQUIPPED" else "EQUIP",function()
-			if not equipped then self:equip_utility(id) end
-		end,if equipped then "hot" else "paper",20)
+local function talentTitle(id)
+	for _,item in talents do
+		if item.id==id then return item.title end
+	end
+	return "No talent"
+end
+
+local function isCurrent(entry,profile)
+	if not entry or entry.gadget~=Utility.equipped() or (entry.talent or "none")~=Config.values.talent then return false end
+	for slot,id in profile.loadout do
+		if entry.gear[slot]~=id or not Mods.same((entry.mods or {})[id] or {},profile.mods[id] or {}) then return false end
+	end
+	return true
+end
+
+function Menu:build_talents(screen)
+	local width=math.min(1060,self.w-48)
+	local pane=slab(screen,(self.w-width)/2,(self.h-548)/2,width,548,ink,.05,12)
+	self:mountBack(pane)
+	words(pane,"TALENTS",24,16,width-180,42,30,paper,display)
+	words(pane,"Equip one passive talent. Select the active talent again to remove it.",24,60,width-48,31,17,fog,Theme.Body)
+	local w=(width-64)/2
+	for i,option in talents do
+		local on=Config.values.talent==option.id
+		local tile=slab(pane,24+(i-1)*(w+16),113,w,411,Theme.Raised,.06)
+		words(tile,string.upper(option.title),24,24,w-48,45,29,paper,display)
+		words(tile,option.stat,24,94,w-48,68,54,if on then accent else paper,display)
+		words(tile,option.detail,24,164,w-48,27,17,fog,Theme.Bold)
+		local detail=words(tile,option.hint,24,209,w-48,87,18,paper,Theme.Body)
+		detail.TextWrapped=true
+		detail.TextTruncate=Enum.TextTruncate.None
+		action(self,tile,24,333,w-48,54,if on then "EQUIPPED   /   REMOVE" else "EQUIP",function()
+			Config.values.talent=if on then "none" else option.id
+			self.ctx.online:saveOptions()
+			self:rebuild()
+		end,if on then "hot" else "paper",17)
 	end
 end
 
+function Menu:equipmentPage(host,profile)
+	local width=math.min(1096,self.w-48)
+	local pane=slab(host,(self.w-width)/2,78,width,548,ink,.04,12)
+	words(pane,"LOADOUTS",24,16,width-48,42,30,paper,display)
+	local gadget=Utility.LIST[Utility.equipped()]
+	words(pane,"CURRENT    /    "..gadget.title.."    +    "..talentTitle(Config.values.talent),24,58,width-48,32,16,fog,Theme.Bold)
+	local w=(width-76)/3
+	for i=1,3 do
+		local entry=(profile.presets or {})[tostring(i)]
+		local active=isCurrent(entry,profile)
+		local tile=slab(pane,24+(i-1)*(w+14),105,w,419,Theme.Raised,.12)
+		words(tile,"LOADOUT  0"..i,16,12,w-126,34,19,paper,display)
+		words(tile,if active then "ACTIVE" elseif entry then "SAVED" else "EMPTY",w-110,12,94,34,14,if active then accent else fog,mono,"right")
+		if entry then
+			for slot,id in entry.gear do
+				local mods=(entry.mods or {})[id] or {}
+				local y=52+(slot-1)*71
+				self:gear_icon(tile,id,mods,12,y+5,101,55)
+				words(tile,Arsenal.GUNS[id].title,124,y+6,w-132,28,16,paper,Theme.Bold)
+				local count=0
+				for key in mods do if key~="finish" then count+=1 end end
+				words(tile,if count==0 then "Stock" else count.." mods",124,y+33,w-132,22,14,fog,Theme.Body)
+			end
+			local spec=Utility.LIST[entry.gadget]
+			if spec then self:gear_icon(tile,entry.gadget,nil,20,274,76,51) end
+			words(tile,if spec then spec.title else "Gadget",124,274,w-132,24,16,paper,Theme.Bold)
+			words(tile,talentTitle(entry.talent),124,299,w-132,24,15,accent,Theme.Body)
+		else
+			words(tile,"EMPTY SLOT",12,126,w-24,38,22,fog,display,"center")
+			local text=words(tile,"Save your current weapons, attachments, gadget and talent here.",28,170,w-56,92,16,fog,Theme.Body,"center")
+			text.TextWrapped=true
+			text.TextTruncate=Enum.TextTruncate.None
+		end
+		local function send(mode)
+			if not profile.loaded or os.clock()<(self.nextPreset or 0) then return end
+			self.nextPreset=os.clock()+.3
+			self.confirmSave=nil
+			self.ctx.online:preset(mode,i)
+		end
+		local half=(w-40)/2
+		if active then
+			words(tile,"CURRENT BUILD",16,356,w-32,46,16,accent,display,"center")
+		elseif not entry then
+			action(self,tile,16,356,w-32,46,"SAVE CURRENT",function() send("save") end,"paper",16)
+		elseif self.confirmSave==i then
+			action(self,tile,16,356,half,46,"CANCEL",function() self.confirmSave=nil self:rebuild() end,"dark",15)
+			action(self,tile,24+half,356,half,46,"CONFIRM SAVE",function() send("save") end,"hot",14)
+		else
+			action(self,tile,16,356,half,46,"OVERWRITE",function() self.confirmSave=i self:rebuild() end,"dark",14)
+			action(self,tile,24+half,356,half,46,"LOAD",function() send("load") end,"paper",16)
+		end
+	end
+end
+
+function Menu:bench(screen)
+	local k=math.min(1,(self.w-30)/1000,(self.h-30)/628)
+	local panel=slab(screen,(self.w-1000*k)/2,(self.h-628*k)/2,1000,628,ink,.025,12)
+	make("UIScale",panel,{Scale=k})
+	words(panel,"WORKBENCH",24,13,242,45,27,paper,display)
+	for i,tab in {"WEAPONS","GADGETS"} do
+		action(self,panel,286+(i-1)*176,14,168,41,tab,function()
+			self.benchTab=tab
+			self:rebuild()
+		end,if (self.benchTab or "WEAPONS")==tab then "paper" else "tile",16)
+	end
+	local function close() self.ctx.hud:set_visible(true) self:resume() end
+	action(self,panel,861,14,117,41,"BACK",close,"tile")
+	if self.benchTab=="GADGETS" then
+		for i,id in Utility.ORDER do
+			local spec=Utility.LIST[id]
+			local active=id==Utility.equipped()
+			local card=action(self,panel,20+(i-1)%2*485,74+math.floor((i-1)/2)*104,475,96,"",function()
+				if not active then
+					self.ctx.player.utility:reset()
+					Config.rangeGadget=id
+				end
+				close()
+			end,if active then "paper" else "tile")
+			self:gear_icon(card,id,nil,8,12,77,70)
+			words(card,spec.title,96,7,226,26,18,if active then ink else paper,display)
+			words(card,if active then "EQUIPPED" elseif spec.passive then "PASSIVE" else spec.cooldown.."s",317,8,143,24,14,if active then ink else accent,mono,"right")
+			local text=words(card,spec.about,96,35,362,54,15,if active then ink else fog,Theme.Body)
+			text.TextWrapped=true
+			text.TextTruncate=Enum.TextTruncate.None
+		end
+		words(panel,"Changes apply only in the shooting range.",24,592,952,26,14,fog,Theme.Body,"center")
+		return
+	end
+	local grid=make("ScrollingFrame",panel,{BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(18,70),Size=UDim2.fromOffset(968,537),CanvasSize=UDim2.fromOffset(0,math.ceil(#Arsenal.ORDER/5)*133),ScrollBarThickness=4})
+	for i,id in Arsenal.ORDER do
+		local b=action(self,grid,((i-1)%5)*191,math.floor((i-1)/5)*133,183,125,"",function()
+			local w=self.ctx.weapon
+			local gear=table.clone(self.ctx.online.profile.loadout)
+			local slot=if Arsenal.is_heavy(id) then 3 elseif gear[2]==id then 2 else 1
+			gear[slot]=id
+			w:set_loadout(gear,self.ctx.online.profile.mods)
+			w:reset()
+			w:equip(slot)
+			self.ctx.hud.practice=nil self.ctx.hud.lastKick=nil
+			self.training=id
+			close()
+		end,if self.ctx.weapon.item.kind==id then "hot" else "tile")
+		self:gear_icon(b,id,self.ctx.online.profile.mods[id],8,5,167,84)
+		words(b,Arsenal.GUNS[id].title,4,90,175,27,15,paper,Theme.Bold,"center")
+	end
+end
+
+function Menu:build_utility(screen)
+	local back=frame(screen,0,0,self.w,self.h,ink,.44)
+	back.Active=true
+	local k=math.min(1,(self.w-30)/1060,(self.h-24)/620)
+	local host=slab(screen,(self.w-1060*k)/2,(self.h-620*k)/2,1060,620,ink,.07,14)
+	make("UIScale",host,{Scale=k})
+	self:mountBack(host)
+	words(host,"GADGETS",26,12,370,52,32,paper,display)
+	if self.state=="main" then
+		words(host,"Saved with your weapons and talent in Armory  /  Loadouts.",24,530,995,46,16,fog,Theme.Body,"center")
+	end
+	local selected=if Utility.LIST[self.pickGadget] then self.pickGadget else Utility.equipped()
+	local active=Utility.equipped()==selected
+	local info=Utility.LIST[selected]
+	local panel=slab(host,22,78,408,427,Theme.Raised,.18)
+	words(panel,if info.passive then "PASSIVE" else "COOLDOWN  /  "..info.cooldown.."s",21,13,367,25,15,info.color,mono)
+	self:gear_icon(panel,selected,nil,54,46,300,162)
+	words(panel,string.upper(info.title),21,213,366,43,29,paper,display)
+	local blurb=words(panel,info.about,21,255,366,62,17,paper,Theme.Body)
+	blurb.TextWrapped=true
+	local hint=words(panel,info.how,21,318,366,49,15,fog,Theme.Body)
+	hint.TextWrapped=true
+	action(self,panel,18,370,372,43,if self.state~="main" then "CHANGE IN LOBBY" elseif active then "EQUIPPED" else "EQUIP",function()
+		if not active and self.state=="main" then self:equip_utility(selected) end
+	end,if active then "tile" else "hot",18)
+	for i,id in Utility.ORDER do
+		local spec=Utility.LIST[id]
+		local on=id==selected
+		local b=action(self,host,448+((i-1)%2)*298,78+math.floor((i-1)/2)*87,290,79,"",function()
+			self.pickGadget=id self:rebuild()
+		end,if on then "paper" else "tile")
+		self:gear_icon(b,id,nil,8,11,69,55)
+		words(b,spec.title,88,10,199,31,18,if on then ink else paper,Theme.Heavy)
+		words(b,if id==Utility.equipped() then "EQUIPPED" elseif spec.passive then "PASSIVE" else spec.cooldown.."s",88,42,185,24,14,if on then ink else fog,mono)
+	end
+end
 
 return Menu

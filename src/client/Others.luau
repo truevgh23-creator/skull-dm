@@ -84,7 +84,7 @@ function Others:add(info)
 	model.idle_stance = not bot
 	model.sprint_from = 7.2
 	local actor = setmetatable({
-		owner = self, id = info.id, kind = info.kind, name = info.name, skin = info.skin or 1, gun_skin = info.gun_skin or 1, wear = info.wear or {},
+		owner = self, id = info.id, kind = info.kind, name = info.name, skin = info.skin or 1, gun_skin = info.gun_skin or 1, wear = info.wear or {}, talent=info.talent,
 		model = model, guns = {}, samples = {}, hp = Rules.MAX_HP, shield = Rules.MAX_SHIELD,
 		max_hp = Rules.MAX_HP, max_shield = Rules.MAX_SHIELD, pos = Vector3.zero, root = CFrame.identity,
 		model_yaw = 0, pitch = 0, flags = 0, slot = 1, lean_x = 0, present = false, dead = false, pitch_share = 1,
@@ -143,8 +143,8 @@ end
 
 function Others:dress(actor)
 	local nodes = {}
-	for _, gun in actor.guns do
-		table.insert(nodes, gun.node)
+	for i, gun in actor.guns do
+		nodes[actor.loadout[i] or "potion"]=gun.node
 	end
 	Guns.tint(actor.wall_hand, Skins.dress(actor.model, nodes, actor.skin, actor.gun_skin, actor.wear))
 end
@@ -163,11 +163,12 @@ local function same_wear(a, b): boolean
 	return true
 end
 
-function Others:look(id: number, skin: number, gun_skin: number, loadout, mods, wear)
+function Others:look(id: number, skin: number, gun_skin, loadout, mods, wear,talent)
 	local actor = self.actors[id]
 	if not actor or actor.kind ~= "player" then
 		return
 	end
+	actor.talent=talent
 	mods = mods or actor.mods
 	local rearm = false
 	if loadout then
@@ -238,6 +239,7 @@ function Others:footstep(actor, sprint: boolean)
 	self.step_audio.stream = self.steps[Mathx.randi_range(1, #self.steps)]
 	self.step_audio.pitch_scale = randf_range(0.9, 1.1)
 	self.step_audio.volume_db = if sprint then -5 else -9
+	if actor.talent=="ninja" then self.step_audio.volume_db-=12 end
 	self.step_audio:play(actor.pos, 6, -4, 45)
 end
 

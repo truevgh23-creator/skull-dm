@@ -87,6 +87,13 @@ local function ribbon(projectile)
  trail.Color=ColorSequence.new(C(1,.98,.85),if bow then C(1,.33,.06) else C(.1,.77,1))
  trail.WidthScale=NumberSequence.new(1,0)
  trail.Transparency=NumberSequence.new(.13,1)
+ if projectile.kind=="rpg" then
+  trail.Lifetime=.32 trail.MaxLength=40
+  trail.Color=ColorSequence.new(C(1,.62,.18),C(.65,.68,.73))
+  trail.WidthScale=NumberSequence.new(1.2,3.8)
+  trail.Transparency=NumberSequence.new(.08,1)
+  trail.LightEmission=.25
+ end
  trail.Parent=shaftPart
  projectile.ribbon=trail
 end
@@ -138,7 +145,7 @@ function Projectiles:fire(kind: string, origin: Vector3, velocity: Vector3, owne
 	}
 	table.insert(self.list, projectile)
 	self:draw(projectile)
- if spec.drag then ribbon(projectile) end
+ if spec.drag or projectile.kind=="rpg" then ribbon(projectile) end
  return pid
 end
 
