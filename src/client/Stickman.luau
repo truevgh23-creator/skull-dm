@@ -487,6 +487,14 @@ local function pose_boot(leg, foot, pitch)
 	leg[4].cf = ankle * SOLE_OFFSET
 end
 
+-- Keep each link at its natural length as the shin unfolds from behind the knee.
+local function kickLink(link, length, pitch, outward, weight)
+	local lateral=lerp(link.X, outward, weight)
+	local radius=math.sqrt(max(0, lerp(link.Magnitude,length,weight)^2-lateral^2))
+	local angle=lerp(math.atan2(-link.Z,-link.Y),pitch,weight)
+	return V(lateral,-radius*cos(angle),-radius*sin(angle))
+end
+
 local FLIP_TIME,ROLL_TIME = .56,.60
 
 function Stickman:acrobat(kind)
@@ -639,6 +647,18 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 	sway += shift * lerp(.055,.032,lobby)
 	hip_y = lerp(hip_y, .173 + inhale*.002, lobby)
 
+	-- Chamber, quick extension, short contact and a bent-knee return.
+	local kick, strike, kickDrive = 0, 0, 0
+	if self.kickStart then
+		local t=os.clock()-self.kickStart
+		kick=smoothstep(0,.155,t)*(1-smoothstep(.35,.565,t))
+		kick*=(1-lobby)*(1-climb)*(1-foldBody)*(1-.55*sl)
+		strike=smoothstep(.15,.24,t)*(1-smoothstep(.275,.41,t))
+		kickDrive=kick*strike
+		sway-=.068*kick
+		hip_y+=.024*kick-.035*kickDrive
+		if t>=.565 then self.kickStart=nil end
+	end
 	local tilt_axis = UP:Cross(-dir)
 	tilt_axis = if tilt_axis.Magnitude > 1e-6 then tilt_axis.Unit else RIGHT
 	local legDrive = lerp(0.38 * smoothstep(0.7, 1, amount), 1, run)
@@ -656,6 +676,10 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 	ready *= 1-lobby
 	self.tilt = rotX(-.68 * foldBody - CROUCH_LEAN * bend - ready - 0.16 * gather - ld * 0.55 - climb * (0.47 - 0.2 * over)) * axis(tilt_axis, SLIDE_TILT * extend - lean_angle)
 	upper_pos += V(0, -0.022 * max(jolt, 0), 0.05 * jolt * (1 - sl))
+	if kick>0 then
+		upper_pos+=V(0,0,.025*kick-.105*kickDrive)
+		self.tilt=rotX(.09*kick+.16*kickDrive)*rotZ(.075*kick)*self.tilt
+	end
 	self.upper.cf = CFrame.new(upper_pos) * self.tilt * rotY((self.torso_turn + self.aim_turn) * (1 - run) + shift * 0.06)
 		* rotX(self.aim_pitch * Stickman.TORSO_PITCH + 0.15 * jolt) * rotY(-0.11 * jolt)
 		* rotZ(-.32 * sl + roll_step - shift * 0.045 - atan(lean_x / LEAN_PIVOT) + ws * 0.2 * wl) * rotX(inhale * 0.02 * calm)
@@ -667,7 +691,7 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 	end
 	self.look = lerp(self.look, self.look_goal * calm, 1 - math.exp(-5 * delta))
 	self.head.cf = CFrame.new(0, 0.525, 0)
-		* rotX(-.55 * flip + climb * 0.32 + CROUCH_LEAN * 0.9 * bend + ready * 0.85 + self.aim_pitch * HEAD_PITCH) * rotY(self.look - self.torso_turn * 0.8)
+		* rotX(-.07*kick - .12*kickDrive - .55 * flip + climb * 0.32 + CROUCH_LEAN * 0.9 * bend + ready * 0.85 + self.aim_pitch * HEAD_PITCH) * rotY(self.look - self.torso_turn * 0.8)
 		* axis(tilt_axis, lean_angle * 0.8 - SLIDE_TILT * extend * 0.7) * rotX(-inhale * 0.035 * calm + 0.09 * jolt)
 	if lobby > 0 then
 		local t = self.idle_time % 13
@@ -686,7 +710,7 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 	self.chest_turn = lerp(self.chest_turn, self.chest_goal, 1 - math.exp(-12 * delta))
 	local turn = self.chest_turn * (1 - run) * (1 - self.carry) * (1-lobby)
 	self.chest.cf = CFrame.new(0, inhale * 0.011, 0) * rotY(turn + twist)
-	self.waist.cf = rotY(turn * 0.5 - twist * 0.65)
+	self.waist.cf = rotY(turn * 0.5 - twist * 0.65 + .22*kickDrive)
 
 	for i = 1, 2 do
 		local side = if i == 1 then -1 else 1
@@ -764,6 +788,14 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 		local folded = V(.08 * side, -.49, .14):Lerp(V(.015*side,-.26,-.093),flip)
 		foot = foot:Lerp(hip + folded, foldBody)
 		toe = lerp(toe, -.68, foldBody)
+		if kick>0 then
+			hip+=V(0,0,.025*kick-(if i==2 then .13 else .08)*kickDrive)
+			if i==1 then
+				local supportWeight=kick*(1-ar)*(1-sl)*(1-wl)
+				foot=foot:Lerp(V(-.175,GROUND,.06),supportWeight)
+				toe=lerp(toe,0,supportWeight)
+			end
+		end
 		local ankle = foot + V(0, 0.1, 0)
 		local knee = joint(hip, ankle, THIGH, SHIN, FORWARD + RIGHT * (side * (0.28 * bend + .055 * groundWeight + .36 * flip)))
 		if sl > 0 then
@@ -788,12 +820,11 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 			local pitch = math.atan2(-shin.Z, -shin.Y)
 			toe = lerp(toe, min(toe, pitch + 0.22), 0.86 * follow)
 		end
-		if i==2 and self.kickStart then
-			local t=math.clamp((os.clock()-self.kickStart)/.38,0,1)
-			local f=math.sin(t*math.pi)
-			knee=knee:Lerp(hip+V(0,.11,-.44),f)
-			foot=foot:Lerp(hip+V(0,-.08,-.94),f)
-			if t>=1 then self.kickStart=nil end
+		if i==2 and kick>0 then
+			local shin=foot+UP*.1-knee
+			knee=hip+kickLink(knee-hip,THIGH,lerp(2.07,1.76,strike),.045,kick)
+			foot=knee+kickLink(shin,SHIN,lerp(-.48,1.48,strike),-.02,kick)-UP*.1
+			toe=lerp(toe,lerp(-.46,1.19,strike),kick)
 		end
 		local leg = self.legs[i]
 		stick(leg[1], hip, knee)

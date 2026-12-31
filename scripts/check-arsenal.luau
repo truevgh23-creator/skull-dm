@@ -21,12 +21,12 @@ local model = load("Stickman").new()
 local skin = roblox.Color3.new(.72,.58,.47)
 local player = {
 	model=model, body={pos=V.zero,on_floor=true,real=V.zero}, wall={blend=0,side=1},
-	world=load("World").new(), utility={lower=0,holding=no,blinkReady=no},
+	world=load("World").new(), utility={lower=0,holding=no,throwReady=no},
 	pivot_y=.78,pitch=0,yaw=0,slide_blend=0,lean_x=0,lean=0,land=0,
 	model_world=function() return CF.identity end, perks={more=one,less=one},
 }
 local w = setmetatable({
-	player=player,specs={},lobby="",ads_k=0,draw_k=0,third_aim=0,lobby_blend=0,
+	player=player,recoilState=load("Recoil").new(),specs={},lobby="",ads_k=0,draw_k=0,third_aim=0,lobby_blend=0,
 	walk=0,side_now=.9,reload_blend=0,reload_t=0,reload_left=0,equip_left=0,
 	arm=V.new(.9,0,0),arm_length=2.1,cam_rot=CF.identity,fp=0,
 	cam_kick=V.zero,shake=0,punch=0,roll=0,gun_kick=0,sg_kick=0,slide_kick=0,

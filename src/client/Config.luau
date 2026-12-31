@@ -47,6 +47,7 @@ C.DEFAULTS = {
 	cross_outline = true,
 }
 
+local Gadgets=require(script.Parent.GadgetRules)
 local weapons=require(script.Parent.Arsenal).ORDER
 for _,id in weapons do C.DEFAULTS["paint_"..id]=1 end
 C.values = table.clone(C.DEFAULTS)
@@ -166,6 +167,9 @@ function C.clean(data)
 				out[key] = value
 			end
 		end
+	end
+	if data.utility~=nil or data.talent~=nil then
+		out.utility,out.talent=Gadgets.normalize(out.utility,out.talent)
 	end
 	if type(data.keys) == "table" then
 		for _, action in C.ACTIONS do

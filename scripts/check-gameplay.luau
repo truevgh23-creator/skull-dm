@@ -101,14 +101,36 @@ Profiles.grant_studio_mastery(trial)
 assert(not trial.persistent)
 for _,id in load("Arsenal").ORDER do
 	local track = mods.track(id)
-	assert(trial.owned[id] and mods.rank(id,trial.weaponXP[id]) == #track,id)
+	assert(mods.rank(id,trial.weaponXP[id]) == #track,id)
 	for _,reward in track do
 		assert(mods.unlocked(id,trial.weaponXP[id],reward))
 		assert(not mods.valid(reward) or trial.mods_owned[mods.key(id,reward)])
 	end
 end
 local ordinary = Profiles.blank()
-Profiles.grant_gear(ordinary)
+local arsenal,meta=load("Arsenal"),load("Meta")
+assert(not trial.owned.minigun)
+for level=1,30 do
+	Profiles.unlock_weapons(ordinary,level)
+	for _,id in arsenal.ORDER do
+		assert((ordinary.owned[id]==true)==(level>=arsenal.GUNS[id].unlockLevel),id)
+	end
+	assert(#Profiles.unlock_weapons(ordinary,level)==0)
+end
+assert(#Profiles.owned_list(ordinary)==#arsenal.ORDER)
+assert(arsenal.GUNS.minigun.unlockLevel>arsenal.GUNS.lmg.unlockLevel)
+local xpProfile=Profiles.blank()
+xpProfile.xp,xpProfile.loaded=0,true
+local gained,updates={},0
+local progress=setmetatable({match={
+	send={to=function(_,event,_,_,rewards) if event=="levelup" then gained=rewards end end,all=function()end},
+	send_profile=function() updates+=1 end
+}},load("Progress"))
+progress:xp({profile=xpProfile,id=1,player={}},meta.need(1)+meta.need(2)+meta.need(3),"TEST")
+assert(updates==1 and xpProfile.owned.ak and xpProfile.owned.smg and not xpProfile.owned.awp)
+assert(table.find(gained,"gun:ak") and table.find(gained,"gun:smg") and table.find(gained,"perk:runner"))
+assert(xpProfile.skulls==2500+3*meta.LEVEL_SKULLS)
+print("All level gates and automatic multi-level grants passed")
 assert(not next(ordinary.weaponXP) and not next(ordinary.mods_owned))
 print("Studio mastery, normal unlocks and glove colors passed")
 local saved
@@ -117,6 +139,15 @@ profiles.store = {
 	UpdateAsync=function(_,_,write) saved=write(saved) return saved end,
 	GetAsync=function() return saved end,
 }
+saved={owned=table.clone(arsenal.ORDER),xp=0,loadout={"awp","ak","rpg"}}
+local legacy=Profiles.blank()
+profiles:load(7,legacy,function() end)
+assert(legacy.previousWeapons and not legacy.owned.awp and legacy.loadout[1]=="rifle")
+saved={owned={"rifle","shotgun","launcher","awp"},xp=0,loadout={"awp","shotgun","launcher"}}
+legacy=Profiles.blank()
+profiles:load(7,legacy,function() end)
+assert(legacy.owned.awp and legacy.loadout[1]=="awp" and not legacy.owned.minigun)
+saved=nil
 local profile = Profiles.blank()
 profile.loaded, profile.dirty, profile.persistent = true,true,true
 profile.weaponXP.rifle = mods.threshold(#mods.track("rifle"))
@@ -156,6 +187,15 @@ local function actor(id,z)
 	return a
 end
 local me,other=actor(1,0),actor(2,-7)
+local balance=me.profile.skulls
+match:message(me.player,"buy","minigun")
+match:message(me.player,"equip",1,"minigun")
+assert(not me.profile.owned.minigun and me.profile.skulls==balance and me.profile.loadout[1]=="rifle")
+me.profile.presets["1"]={gear={"minigun","shotgun","launcher"}}
+me.deployed=false
+match:message(me.player,"preset","load",1)
+assert(me.profile.loadout[1]=="rifle")
+me.deployed=true
 match:message(me.player,"dart",V.new(0,0,-1))
 match:message(me.player,"dart",V.new(0,0,-1))
 assert(#match.darts==1)

@@ -401,10 +401,15 @@ function Guns.hookLauncher(parent)
 	box(node,V(.11,.11,.039),V(0,.115,-.29),blue)
 	for _,side in {-1,1} do
 		box(node,V(.019,.032,.17),V(side*.068,.12,-.08),blue)
-		local claw = box(node,V(.046,.052,.17),V(side*.082,.115,-.332),iron)
-		claw.cf *= Mathx.rotY(-side*.65)
-		local tip = box(node,V(.038,.046,.096),V(side*.135,.115,-.363),blue)
-		tip.cf *= Mathx.rotY(-side*.28)
+	end
+	local cup=Node.new(node)
+	node.cup=cup
+	local rubber=C(.96,.22,.13)
+	box(cup,V(.092,.092,.074),V(0,.115,-.37),rubber)
+	for i=0,9 do
+		local turn=CFrame.new(0,.115,-.4)*CFrame.Angles(0,0,i*math.pi/5)
+		box(cup,V(.072,.11,.032),Vector3.zero,rubber).cf=turn*CFrame.new(0,.089,-.018)*CFrame.Angles(-.6,0,0)
+		box(cup,V(.093,.031,.034),Vector3.zero,C(.68,.065,.035)).cf=turn*CFrame.new(0,.135,-.056)
 	end
 	for i=0,3 do
 		local spool = box(node,V(.177,.142,.06),V(0,.115,.008),iron)

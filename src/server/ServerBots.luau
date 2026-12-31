@@ -48,6 +48,7 @@ function Bots.new(match, spawns, spawn: Vector3)
 end
 
 function Bots:revive(bot)
+	bot.launchBody=nil
 	bot.alive = true
 	bot.hp, bot.shield = Rules.MAX_HP, Rules.MAX_SHIELD
 	bot.wait = randf_range(PAUSE_MIN, PAUSE_MAX)
@@ -143,6 +144,18 @@ function Bots:step(delta: number)
 				self:revive(bot)
 			end
 			continue
+		end
+		local body=bot.launchBody
+		if body then
+			body.time+=delta
+			body.vel-=V(0,25*delta,0)
+			self.match.world:move(body,delta)
+			bot.pos=body.pos
+			if body.on_floor then
+				bot.launchBody=nil
+			elseif body.time>3 or body.pos.Y<body.start.Y-20 then
+				bot.pos,bot.launchBody=body.start,nil
+			end
 		end
 		local near = false
 		for _, actor in self.match.actors do

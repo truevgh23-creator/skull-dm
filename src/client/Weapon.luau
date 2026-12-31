@@ -4,6 +4,7 @@ local Mathx = require(script.Parent.Mathx)
 local Perks = require(script.Parent.Perks)
 local Recoil = require(script.Parent.Recoil)
 local Config = require(script.Parent.Config)
+local Gadgets = require(script.Parent.GadgetRules)
 local Input = require(script.Parent.Input)
 local Audio = require(script.Parent.Audio)
 local Sounds = require(script.Parent.Sounds)
@@ -672,6 +673,7 @@ function Weapon:update_aim(delta: number, held: boolean)
 	elseif not self.aiming then
 		duration *= .6
 	end
+	if self.aiming and Gadgets.perk(Config)=="quickdraw" then duration *= .8 end
 	self.ads = move_toward(self.ads, if self.aiming then 1 else 0, delta/duration)
 	self.ads_k = smoothstep(0,1,self.ads)
 end
@@ -804,7 +806,7 @@ function Weapon:step(delta: number)
 		self.aim_info = nil
 		return
 	end
-	local grapple = not player.dead and (utility:holding() or (utility:targeting() and not utility:blinkReady()))
+	local grapple = not player.dead and (utility:holding() or (utility:targeting() and not utility:throwReady()))
 	if self.launcher.visible and not grapple then self.wall_hand.visible = false end
 	self.launcher.visible, self.hookHand.visible = grapple, grapple
 	if not player.dead then
@@ -827,17 +829,17 @@ function Weapon:update_reload(delta: number, firing: boolean)
 	end
 	local held=Input.held("reload")
 	local u=player.utility
-	if self.reload_left>0 and held and not self.reloadHeld and not self.timingTried and (Config.rangeGadget or Config.values.utility)=="perfect" and u.cooldown<=0 and not self.specs[item.kind].total then
+	if self.reload_left>0 and held and not self.reloadHeld and not self.timingTried and Gadgets.perk(Config)=="perfect" and (u.perfectReady or 0)<=os.clock() and not self.specs[item.kind].total then
 		self.timingTried=true
 		local t=1-self.reload_left/(if item.kind=="shotgun" then self.sg_total else self.specs[item.kind].reload)
-		if math.abs(t-.62)<=require(script.Parent.GadgetRules).window(item.mag_size) and u.request then u.request("perfect",item.kind) end
+		if math.abs(t-.62)<=Gadgets.window(item.mag_size) and u.request then u.request("perfect",item.kind) end
 	end
 	self.reloadHeld=held
 	if item.kind == "shotgun" and self.reload_left > 0 and firing and item.ammo > 0 and item.cooldown <= 0 then
 		self:stop_reload()
 	end
 	if self.reload_left > 0 then
-		self.reload_left -= delta * player.perks:more("reload", Perks.STEP.reload) * (if Config.values.talent=="handling" then 1.06 else 1)
+		self.reload_left -= delta * player.perks:more("reload", Perks.STEP.reload) * (if Gadgets.perk(Config)=="handling" then 1.06 else 1)
 		if self.reload_left<=0 and u.request then u.request("finish",item.kind) end
 		if item.kind == "shotgun" then
 			self:update_shells()
@@ -1164,7 +1166,9 @@ function Weapon:render_camera(pivot: CFrame, alpha: number): (CFrame, number)
 	else
 		view,fov = self:camera_cframe(pivot),self.cam_fov
 	end
-	-- Rotate around the optical axis only. Traces and the reticle keep their center.
+	-- Keep shake centered on the sight line. Neither effect feeds aim or sensitivity.
+	local pulse=lerp(self.recoilState.lastPulse,self.recoilState.pulse,alpha)
+	fov+=pulse*Config.values.shake
 	local roll = self.recoilState:visualRoll(alpha,Config.values.shake)
 	if roll~=0 then view *= Mathx.rotZ(roll) end
 	return view,fov
@@ -1522,8 +1526,8 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		position = position:Lerp(target, self.ads_k)
 		angles *= 1 - self.ads_k
 		position += V(
-			randf_range(-0.025, 0.025) * feel.jitter * self.gun_kick + sin(model.phase) * 0.018 * sway,
-			randf_range(-0.025, 0.025) * feel.jitter * self.gun_kick + sin(model.phase * 2) * 0.02 * sway,
+			self.recoilState.roll * .047 * feel.jitter + sin(model.phase) * 0.018 * sway,
+			self.recoilState.pulse * .036 * feel.jitter + sin(model.phase * 2) * 0.02 * sway,
 			feel.back * 0.6 * self.gun_kick + 0.1 * self.sg_kick)
 		-- пистолет подбрасывает вместе с руками, а не заламывает в кисти
 		local up = feel.up
@@ -1535,7 +1539,7 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		if pistol then
 			angles += V(up * self.gun_kick + 0.6 * self.sg_kick, 0, 0)
 		end
-		angles += V(0, 0, randf_range(-0.15, 0.15) * feel.jitter * self.gun_kick)
+		angles += V(0, 0, self.recoilState.roll * .23 * feel.jitter)
 		-- пока передёргиваешь затвор, винтовка чуть заваливается набок
 		if (item.kind == "sniper" or item.kind == "awp") and self.pump_time < 0.95 then
 			local tip = smoothstep(0.16, 0.3, self.pump_time) * (1 - smoothstep(0.76, 0.94, self.pump_time))
@@ -1681,6 +1685,7 @@ end
 
 -- Луч лазера упирается в то, на что смотрит ствол
 function Weapon:pose_hook(cf)
+	if self.launcher.cup then self.launcher.cup.visible=not self.player.utility:holding() end
 	local model = self.player.model
 	local left = cf * CFrame.new(-.135,.045,-.18)
 	self.launcher.cf, self.hookHand.cf = cf, cf
@@ -1718,7 +1723,7 @@ function Weapon:pose_arms()
 	model.rope_hand = nil
 	if akimbo then
 		-- занятая рука отпускает свой ствол
-		local busy = utility.dartTime ~= nil or utility:blinkReady() or (utility.thrown or 0)>0 or utility.inject ~= nil or (not on_wall and utility:holding() and self.reload_left <= 0)
+		local busy = utility.dartTime ~= nil or utility:throwReady() or (utility.thrown or 0)>0 or utility.inject ~= nil or (not on_wall and utility:holding() and self.reload_left <= 0)
 		local leaning = on_wall and wall.blend >= 0.5
 		parts.guns[2].visible = not busy and not (leaning and wall.side < 0)
 		parts.guns[1].visible = not (leaning and wall.side > 0)
@@ -1730,7 +1735,7 @@ function Weapon:pose_arms()
 		return
 	end
 	model.blinkHand=nil
- if utility:blinkReady() or (utility.thrown or 0)>0 then
+ if utility:throwReady() or (utility.thrown or 0)>0 then
   local t=math.clamp((utility.thrown or 0)/.24,0,1)
   local hand=if Input.aim() then V(-.28,.49,-.36) else V(-.29,.29,-.39)
   if t>0 then hand=V(-.32,.19+.29*t,-.26-.28*t) end
@@ -2151,8 +2156,13 @@ function Weapon:hip_angle(): number
 	local spec = self.specs[self.item.kind]
 	if not spec or spec.hip <= 0 then return 0 end
 	local bloom = if spec.auto then 1 + clamp((self.shots - 3) * .03, 0, .22) else 1
-	local hip = spec.hip * spec.hip_spread * bloom * (.32 + .09 * movement(self))
-	local aimed = spec.ads_spread or (if spec.auto then .075 else .025)
+	local hip = spec.hip * spec.hip_spread * Gadgets.hipSpread(Gadgets.perk(Config)) * bloom * (.32 + .09 * movement(self))
+	local sustained=spec.auto or spec.trigger=="burst"
+	local heat=if sustained then smoothstep(0,8,self.shots) else 0
+	-- An attached magnifier changes the field of view, not the barrel's accuracy.
+	local precision=self.item.kind=="awp" or self.item.kind=="sniper"
+	local aimed=spec.ads_spread or (if precision then .035 elseif sustained then .18 else .095)
+	aimed+=heat*.145+movement(self)*(if precision then .035 else .07)
 	return lerp(hip, aimed, self.ads_k) * self.player.perks:less("accuracy", Perks.STEP.accuracy)
 end
 
@@ -2161,7 +2171,7 @@ function Weapon:spread(): number
 	if not spec or spec.fire ~= "pellets" then
 		spec = self.specs.shotgun
 	end
-	return lerp(spec.pellet_spread * spec.hip_spread * (.82 + .1 * movement(self)), spec.pellet_spread_aim * .9, self.ads_k) * spec.spread
+	return lerp(spec.pellet_spread * spec.hip_spread * Gadgets.hipSpread(Gadgets.perk(Config)) * (.82 + .1 * movement(self)), spec.pellet_spread_aim * .9, self.ads_k) * spec.spread
 		* self.player.perks:less("accuracy", Perks.STEP.accuracy)
 end
 
@@ -2365,7 +2375,7 @@ function Weapon:shoot_bullet()
 			shot.target.id, if shot.zone == "head" then 1 else 0, if shot.zone == "body" then 1 else 0,
 			if shot.zone == "limb" then 1 else 0, point,
 		} }, crates)
-		local amount = spec.damage * ZONE_DAMAGE[shot.zone] * Arsenal.falloff(id, shot.distance, spec) * player.perks:more("damage", Perks.STEP.damage)
+		local amount = spec.damage * Gadgets.damage(Gadgets.perk(Config),spec) * ZONE_DAMAGE[shot.zone] * Arsenal.falloff(id, shot.distance, spec) * player.perks:more("damage", Perks.STEP.damage)
 		self:hit(shot.target, round(amount), shot.zone == "head", point, spec.damage >= 40)
 		Fx.flash(point, 0.08, spark, 0.1)
 	else
@@ -2506,7 +2516,7 @@ function Weapon:shoot_pellets()
 	end
 	for _, target in order do
 		local sum = hits[target]
-		self:hit(target, round(sum.damage * player.perks:more("damage", Perks.STEP.damage)), sum.heads * 2 >= sum.count, sum.point, true)
+		self:hit(target, round(sum.damage * Gadgets.damage(Gadgets.perk(Config),spec) * player.perks:more("damage", Perks.STEP.damage)), sum.heads * 2 >= sum.count, sum.point, true)
 	end
 
 	local force = spec.weight / 2.1
@@ -2607,15 +2617,16 @@ function Weapon:melee_hit()
 	local chest = player.body.pos + V(0, 0.35, 0)
 	local ahead = Mathx.normalized(Mathx.flat(view.LookVector))
 	local hits, list = {}, {}
+	local reach=Gadgets.meleeReach(Gadgets.perk(Config),spec.range)
 	for _, actor in self.bots:targets() do
-		local center=Arena.blade(chest,view.LookVector,actor.pos,spec.range,player.world)
+		local center=Arena.blade(chest,view.LookVector,actor.pos,reach,player.world)
   if center then
 			table.insert(hits, actor)
 			table.insert(list, { actor.id, center })
 		end
 	end
 	local crates, points = {}, {}
-	local wall = player.world:raycast(chest, chest + view.LookVector * spec.range)
+	local wall = player.world:raycast(chest, chest + view.LookVector * reach)
 	if wall then
 		if wall.box.crate then
 			crates, points = { wall.box.crate }, { wall.position }
@@ -2701,6 +2712,7 @@ function Weapon:projectile_hit(projectile, point: Vector3, actor, zone: string?,
 	end
 	local boost = player.perks:more("damage", Perks.STEP.damage)
 	if spec.radius then
+		boost *= Gadgets.damage(Gadgets.perk(Config),spec)
 		-- кого накрыло взрывом
 		for _, target in self.bots:targets() do
 			local center = target.pos + V(0, 0.1, 0)
@@ -2793,7 +2805,7 @@ function Weapon:hit(target, damage: number, head: boolean, point: Vector3, heavy
    self.player.rangeHud:say((if head then "HEAD   " else "HIT   ")..math.round(damage).." DMG")
    if target.hp==0 then
     self.player.rangeHud:kill_confirm("Training dummy",head)
-    if self.player.utility.request and (Config.rangeGadget or Config.values.utility)=="chain" then
+    if self.player.utility.request and Gadgets.perk(Config)=="chain" then
      self.player.utility.request("chain",self.item.kind)
     end
     local paint=Skins.gun(self.item.kind)

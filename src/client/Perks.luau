@@ -15,11 +15,10 @@ local PER_PRICE = 3
 -- шаги усилений: эти же числа читают сервер, оружие и движение
 Perks.STEP = {
 	speed = 0.08, spring = 0.10, slide = 0.12, wall = 0.35, accuracy = 0.25, recoil = 0.22,
-	firerate = 0.12, damage = 0.12, reload = 0.15, vampire = 0.15,
+	firerate = 0.12, damage = 0.12, reload = 0.15,
 }
 Perks.HP_STEP, Perks.SHIELD_STEP = 15, 15
 Perks.POTION_SHIELD, Perks.POTION_SLOW = 25, 0.06
-Perks.VAMPIRE_SHIELD = 10
 Perks.PICK_HEAL = 40
 Perks.DAMAGE_HP = 0.08
 Perks.REGEN = 3
@@ -39,7 +38,6 @@ Perks.LIST = {
 	{ "mag", "Big Mag", { "Bigger magazines", "not for one-shot guns" }, "uncommon", 3 },
 	{ "shield", "Body Armor", { "Max shield +15", "restores 40 now" }, "epic", 3 },
 	{ "hp", "Bull Health", { "Max HP +15", "heals 40 now" }, "uncommon", 3 },
-	{ "vampire", "Vampire", { "15% of damage heals", "Downside: shield -10" }, "killtacular", 2 },
 	{ "regen", "Regeneration", { "+3 HP per second", "while not hit" }, "common", 2 },
 	{ "potion", "Chug", { "+25 shield, fast chug", "Downside: run -6%" }, "killtacular", 1 },
 }
@@ -123,8 +121,6 @@ function Perks:lines(id: string)
 		return { `Max shield +{math.floor(Perks.SHIELD_STEP * gain + 0.5)}`, `restores {Perks.PICK_HEAL} now` }
 	elseif id == "hp" then
 		return { `Max HP +{math.floor(Perks.HP_STEP * gain + 0.5)}`, `heals {Perks.PICK_HEAL} now` }
-	elseif id == "vampire" then
-		return { `+{pct(Perks.STEP.vampire)}% of damage heals`, `Downside: shield -{Perks.VAMPIRE_SHIELD}` }
 	elseif id == "regen" then
 		return { `+{math.floor(Perks.REGEN * gain * 10 + 0.5) / 10} HP per second`, "while not hit" }
 	end
@@ -180,8 +176,7 @@ function Perks:max_hp(): number
 end
 
 function Perks:max_shield(): number
-	return math.floor(Rules.MAX_SHIELD + Perks.SHIELD_STEP * self:stack("shield") + Perks.POTION_SHIELD * self:level("potion")
-		- Perks.VAMPIRE_SHIELD * self:level("vampire") + 0.5)
+	return math.floor(Rules.MAX_SHIELD + Perks.SHIELD_STEP * self:stack("shield") + Perks.POTION_SHIELD * self:level("potion") + 0.5)
 end
 
 -- Три разные карточки: сначала по весам тянется редкость, потом усиление из неё

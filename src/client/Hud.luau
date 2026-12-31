@@ -4,6 +4,7 @@ local GuiService = game:GetService("GuiService")
 local Mathx = require(script.Parent.Mathx)
 local Theme = require(script.Parent.Theme)
 local Config = require(script.Parent.Config)
+local Gadgets = require(script.Parent.GadgetRules)
 local Input = require(script.Parent.Input)
 local Utility = require(script.Parent.Utility)
 local Perks = require(script.Parent.Perks)
@@ -227,8 +228,8 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 	local player = weapon.player
 	local c = self.cross
 	if player.utility:holding() then return end
-	if player.utility:blinkReady() or (player.utility:trackingOrb() and Input.aim()) then
-		local cyan = Utility.LIST.blink.color
+	if player.utility:throwReady() or (player.utility:trackingOrb() and Input.aim()) then
+		local cyan = Utility.info().color
 		if Input.aim() then
 			local path = player.utility:previewPath()
 			local px, py
@@ -243,7 +244,7 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 				end
 				px,py=x,y
 			end
-			local hand = if player.utility:blinkReady() then player.utility.previewHand else nil
+			local hand = if player.utility:throwReady() then player.utility.previewHand else nil
 			for i,p in path do
 				local pt=p.pos
 				if hand and not p.bounce and not p.last then
@@ -257,13 +258,13 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 			if endPoint.ground then
 				-- Project a world-space ring on the floor plane into the HUD, including behind cover.
 				local up=endPoint.up
-				local side=up:Cross(Vector3.new(0,0,1)).Unit
+				local side=up:Cross(if math.abs(up.Z)>.98 then Vector3.xAxis else Vector3.zAxis).Unit
 				local forward=up:Cross(side)
 				local center=endPoint.ground+up*.012
 				px=nil
 				for i=0,36 do
 					local angle=TAU*i/36
-					line(center+(side*math.cos(angle)+forward*math.sin(angle))*.59,.98,2.5)
+					line(center+(side*math.cos(angle)+forward*math.sin(angle))*(endPoint.radius or .59),.98,2.5)
 				end
 			end
 		else
@@ -277,8 +278,12 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 			local x, y, front = project(g, camera, anchor)
 			if front then
 				g:circle(x, y, 5, Theme.Navy, 0.75)
-				g:circle(x, y, 3.5, Theme.Highlight)
+				g:circle(x, y, 3.5, Utility.LIST.grapple.color)
 			end
+		else
+			local x,y=g.w*.5,g.h*.5
+			g:line(x-3,y-3,x+3,y+3,Theme.Critical,.85,2)
+			g:line(x+3,y-3,x-3,y+3,Theme.Critical,.85,2)
 		end
 		return
 	end
@@ -725,13 +730,22 @@ function Hud:utility(g)
 	local count = if self.weapon.slots[5] then 5 else 4
 	local x = if touch then (g.w + (SLOT + GAP) * count - SLOT) / 2 else g.w - w - 22
 	local y = if touch then g.h - SLOT - 18 else g.h - 142
-	local untilAt=math.max(utility.chainUntil or 0,utility.buffUntil or 0,utility.effectUntil or 0)
-	if untilAt>os.clock() then
-		g:text(x,y-8,info.tag.."  "..string.format("%.1fs",untilAt-os.clock()),14,Theme.Highlight,1,"center",w)
+	local now=os.clock()
+	local perk=Gadgets.perk(Config)
+	local effect=(utility.effectUntil or 0)-now
+	if effect>0 then
+		g:text(x,y-10,info.tag.."  "..string.format("%.1fs",effect),14,info.color,1,"center",w)
+	end
+	local remaining=math.max(utility.chainUntil or 0,utility.buffUntil or 0)-now
+	local cooldown=(utility.perfectReady or 0)-now
+	if remaining>0 or (perk=="perfect" and cooldown>0) then
+		local tag=if perk=="chain" then "CHAIN" elseif remaining>0 then "RATE" else "SYNC"
+		local timer=if remaining>0 then string.format("%.1fs",remaining) else math.ceil(cooldown).."s"
+		g:text(x,y-(if effect>0 then 29 else 10),tag.."  "..timer,14,if remaining>0 then Theme.Highlight else WHITE,1,"center",w)
 	end
 	local weapon=self.weapon
-	if Utility.equipped()=="perfect" and weapon.reload_left>0 and utility.cooldown<=0 and not weapon:spec().total then
-		local span=require(script.Parent.GadgetRules).window(weapon.item.mag_size)
+	if perk=="perfect" and weapon.reload_left>0 and cooldown<=0 and not weapon:spec().total then
+		local span=Gadgets.window(weapon.item.mag_size)
 		local duration=if weapon.item.kind=="shotgun" then weapon.sg_total else weapon:spec().reload
 		local t=math.clamp(1-weapon.reload_left/duration,0,1)
 		local l,top=g.w/2-85,g.h/2+96
@@ -749,7 +763,7 @@ function Hud:utility(g)
 			13, if wait > 0 then WHITE else Theme.Text, 1, "center", w)
 	else
 		gear(g, "utility", Utility.equipped(), nil, x + 6, y + 5, 48, 32)
-		g:text(x + 53, y + 26, if wait > 0 then ("%.1f"):format(utility.cooldown) else if info.passive then "ON" elseif Utility.equipped()=="perfect" then Config.key_name("reload") else Config.key_name("utility"),
+		g:text(x + 53, y + 26, if wait > 0 then ("%.1f"):format(utility.cooldown) else Config.key_name("utility"),
 			14, if wait > 0 then Theme.Gold else Theme.Text, 1, "center", 38, 0, Theme.Bold, true)
 	end
 	if utility.boost > 0 or wait > 0 then
@@ -760,7 +774,7 @@ function Hud:utility(g)
 		local word = if utility.cooldown > 0 then "NOT READY" else "NOTHING TO HOOK"
 		centered(g, word, self.feedbackY, 14, C(1.0, 0.45, 0.38), min(utility.deny * 3, 1))
 	elseif utility.state == "target" and not touch then
-		g:text(x - 10, y + 26, if utility:blinkReady() then "RMB  Aim    LMB  Throw" else "LMB  Launch", 14, WHITE, 1, "right", 186, 2)
+		g:text(x - 10, y + 26, if utility:throwReady() then "RMB  Aim    LMB  Throw" else "LMB  Launch", 14, WHITE, 1, "right", 186, 2)
 	end
 end
 
@@ -1060,6 +1074,12 @@ end
 function Hud:levelup(level: number, skulls: number, given)
 	local names = {}
 	for _, key in given or {} do
+		local gun = Arsenal.GUNS[string.match(key, "^gun:(%w+)$")]
+		local perk=Gadgets.perks[string.match(key,"^perk:(%w+)$")]
+		if gun or perk then
+			table.insert(names, (gun or perk).title)
+			continue
+		end
 		local letter, index = string.match(key, "^([cg])(%d+)$")
 		local list = if letter == "c" then Skins.CHARACTERS else Skins.GUNS
 		local look = list[tonumber(index) or 0]

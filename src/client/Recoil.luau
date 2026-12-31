@@ -8,7 +8,7 @@ Recoil.__index = Recoil
 function Recoil.new()
 	return setmetatable({
 		x=0, y=0, vx=0, vy=0, delay=0, back=0, speed=0,
-		roll=0, lastRoll=0, wave=0,
+		roll=0, lastRoll=0, wave=0, pulse=0, lastPulse=0, pulseWave=0,
 	},Recoil)
 end
 
@@ -57,7 +57,8 @@ function Recoil:fire(id, spec, n, side, aim, movement, control)
 	local hold = if pellets then lerp(.58+.08*movement,.4,aim) else lerp(.54+.1*movement,.38,aim)
 	local scale = hold * control * (spec.kick or 1)
 	local rise = y * scale * spec.recoil_y
-	local drift = x * scale * spec.recoil_x
+	local sideKick=math.min(.14,y*.32)*sin((n+1)*1.71)
+	local drift = (x*1.28+sideKick) * scale * spec.recoil_x
 	self.x += drift
 	self.y += rise
 
@@ -69,14 +70,22 @@ function Recoil:fire(id, spec, n, side, aim, movement, control)
 	self.delay = if sustained then math.max(.145,spec.delay+.02) else .09
 
 	-- A short damped roll, independent of both the aim ray and the recoil spring.
-	local strength = clamp(.24*spec.weight*(spec.shot_shake or 1),.16,.54)
+	local strength = clamp(.34*spec.weight*(spec.shot_shake or 1),.23,.57)
 	local direction = if spec.akimbo then (if side==1 then 1 else -1) elseif n%2==0 then 1 else -1
-	self.wave = clamp(self.wave + direction*strength*lerp(1,if spec.zoom then .23 else .44,aim),-.56,.56)
+	local impact=strength*lerp(1,if spec.zoom then .25 else .62,aim)
+	self.wave = clamp(self.wave + direction*impact,-.56,.56)
+	self.pulseWave=math.min(.85,self.pulseWave+impact*1.45)
 	-- Per-shot impulse in degrees, excluding residual motion and visual roll.
 	return drift, rise
 end
 
-function Recoil:compensate(down: number)
+function Recoil:compensate(down: number, yaw: number?)
+	-- Counter-steering sheds the remaining side kick without scaling mouse input.
+	if yaw and yaw*self.x>0 then
+		local keep=1-math.min(.85,.45*math.deg(math.abs(yaw))/math.abs(self.x))
+		self.x*=keep
+		self.vx*=keep
+	end
 	if down <= 0 or self.back <= 0 then return end
 	local remaining = math.max(0,self.back-math.deg(down))
 	self.speed *= remaining/self.back
@@ -86,8 +95,8 @@ end
 function Recoil:step(player, dt: number)
 	if self.x~=0 or self.y~=0 or self.vx~=0 or self.vy~=0 then
 		local x,y = self.x,self.y
-		self.x,self.vx = Mathx.damp(x,self.vx,0,54,dt)
-		self.y,self.vy = Mathx.damp(y,self.vy,0,54,dt)
+		self.x,self.vx = Mathx.damp(x,self.vx,0,48,dt)
+		self.y,self.vy = Mathx.damp(y,self.vy,0,48,dt)
 		player.yaw -= math.rad(x-self.x)
 		local wanted = player.pitch+math.rad(y-self.y)
 		player.pitch = clamp(wanted,-1.2,.9)
@@ -102,6 +111,13 @@ function Recoil:step(player, dt: number)
 		player.pitch = math.max(-1.2,player.pitch-math.rad(back-self.back))
 	end
 
+	self.lastPulse=self.pulse
+	if self.pulse~=0 or self.pulseWave~=0 then
+		local c,s=math.cos(51*dt),sin(51*dt)
+		local fade=math.exp(-26*dt)
+		self.pulse,self.pulseWave=(self.pulse*c+self.pulseWave*s)*fade,(self.pulseWave*c-self.pulse*s)*fade
+		if math.abs(self.pulse)+math.abs(self.pulseWave)<.0001 then self.pulse,self.pulseWave=0,0 end
+	end
 	self.lastRoll = self.roll
 	if self.roll~=0 or self.wave~=0 then
 		local c,s = math.cos(53*dt),sin(53*dt)

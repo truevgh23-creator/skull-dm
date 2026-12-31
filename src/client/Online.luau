@@ -1,3 +1,4 @@
+local Impulse=require(script.Parent.Impulse)
 local Arena=require(script.Parent.Arena)
 local Dart = require(script.Parent.Dart)
 local Fx=require(script.Parent.Fx)
@@ -5,6 +6,7 @@ local Fx=require(script.Parent.Fx)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(script.Parent.Config)
+local Gadgets = require(script.Parent.GadgetRules)
 local Skins = require(script.Parent.Skins)
 
 local folder = ReplicatedStorage:WaitForChild("SkullDM")
@@ -115,6 +117,14 @@ function Online.new(ctx)
 			end)
 		end
 	end
+	ctx.player.utility.onImpulse=function(look)
+		if self.deployed then
+			event:FireServer("impulse",look)
+		elseif ctx.player.rangeHud then
+			local g=Impulse.launch(ctx.player.world,ctx.player.body.pos,look)
+			ctx.player.utility.flightOrb=ctx.flash:throwImpulse(g.pos,g.vel,ctx.player)
+		end
+	end
 	ctx.player.utility.onBlink=function(look)
   if self.deployed then event:FireServer("blink",look)
   elseif ctx.player.rangeHud then ctx.player.utility.flightOrb=ctx.flash:throw(Arena.throwOrigin(ctx.player.world,ctx.player.body.pos,look),look*12+Vector3.new(0,2.4,0),true,ctx.player) end
@@ -134,9 +144,9 @@ function Online.new(ctx)
 			event:FireServer("ability",action,id)
 		elseif ctx.player.rangeHud then
 			local gadget=Config.rangeGadget or Config.values.utility
-			if action=="activate" and (gadget=="glitch" or gadget=="adrenaline") then self:on_ability(gadget)
-			elseif action=="perfect" and gadget=="perfect" then self:on_ability("perfect",id)
-			elseif action=="chain" and gadget=="chain" then self:on_ability("chain",id) end
+			if action=="activate" and Gadgets.extra[gadget] then self:on_ability(gadget)
+			elseif action=="perfect" and Gadgets.perk(Config)=="perfect" then self:on_ability("perfect",id)
+			elseif action=="chain" and Gadgets.perk(Config)=="chain" then self:on_ability("chain",id) end
 		end
 	end
 	event:FireServer("hello")
@@ -185,10 +195,6 @@ end
 
 function Online:buy_skin(kind: string, index: number)
 	event:FireServer("buy_skin", kind, index)
-end
-
-function Online:buy(id: string)
-	event:FireServer("buy", id)
 end
 
 function Online:equip(slot: number, id: string)
@@ -413,6 +419,15 @@ function Online:on_orb(origin,velocity,id)
 	local orb = self.ctx.flash:throw(origin,velocity,true)
 	if id == self.me then self.ctx.player.utility.flightOrb = orb end
 end
+function Online:on_impulse(origin,velocity,id)
+	local g=self.ctx.flash:throwImpulse(origin,velocity)
+	if id==self.me then self.ctx.player.utility.flightOrb=g end
+end
+
+function Online:on_impulsePush(force)
+	if self.deployed then Impulse.apply(self.ctx.player,force) end
+end
+
 function Online:on_blinkRefund()
 	local utility = self.ctx.player.utility
 	utility.flightOrb = nil
@@ -452,12 +467,6 @@ end
 
 function Online:on_rope(id: number, anchor)
 	self.ctx.others:rope(id, anchor or nil)
-end
-
-function Online:on_bought(id: string)
-	if self.menu then
-		self.menu:bought(id)
-	end
 end
 
 function Online:on_crate(id: number, hp: number)
@@ -512,14 +521,13 @@ function Online:on_ability(kind,id,talent)
 	local p,w=self.ctx.player,self.ctx.weapon
 	local u=p.utility
 	if kind=="preset" then
-		Config.values.utility=id
-		Config.values.talent=talent or "none"
-		self.menu.pickGadget=id
+		Config.values.utility,Config.values.talent=Gadgets.normalize(id,talent)
+		self.menu.pickGadget,self.menu.pickPerk=nil,nil
 		return
 	end
 	if p.dead or (not self.deployed and not p.rangeHud) then return end
 	local now=os.clock()
-	local spec=require(script.Parent.GadgetRules).extra[kind]
+	local spec=Gadgets.extra[kind]
 	if spec and spec.cooldown>0 then u.total=spec.cooldown u.cooldown=spec.cooldown end
 	if kind=="perfect" or kind=="chain" then
 		local item=id and w.items[id]
@@ -530,19 +538,18 @@ function Online:on_ability(kind,id,talent)
 				item.ammo+=n item.reserve-=n
 			else item.ammo=item.mag_size end
 		end
-		if kind=="chain" then u.chainUntil=now+3 else u.buffUntil=now+5 end
-	elseif kind=="glitch" then
-		local body=p.body
-		local copy=table.clone(body)
-		copy.vel=CFrame.Angles(0,p.yaw,0).LookVector*15
-		for _=1,6 do p.world:move(copy,1/60) end
-		body.pos=copy.pos
-		u.effectUntil=now+2
+		if kind=="chain" then
+			u.chainUntil=now+3
+		else
+			u.buffUntil=now+5
+			u.perfectReady=now+Gadgets.perks.perfect.cooldown
+		end
+
 	elseif kind=="adrenaline" then u.effectUntil=now+3
 	elseif kind=="cleared" then u.effectUntil=nil end
 end
 
-function Online:on_spawn(pos: Vector3, yaw: number, loadout, mods,cd,gadget)
+function Online:on_spawn(pos: Vector3, yaw: number, loadout, mods,cd,gadget,perfectCD,perk)
 	if not self.deployed then
 		return
 	end
@@ -561,7 +568,8 @@ function Online:on_spawn(pos: Vector3, yaw: number, loadout, mods,cd,gadget)
 	end
 	local u=self.ctx.player.utility
 	self.ctx.player.killCam=nil
-	if gadget then Config.values.utility=gadget end
+	if gadget then Config.values.utility,Config.values.talent=Gadgets.normalize(gadget,perk or Config.values.talent) end
+	u.perfectReady=os.clock()+(perfectCD or 0)
 	if cd and cd>0 then
 		u.cooldown=cd
 		u.total=math.max(cd,require(script.Parent.Utility).info().cooldown)

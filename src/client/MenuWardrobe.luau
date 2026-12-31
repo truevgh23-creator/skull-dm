@@ -1,5 +1,4 @@
--- Гардероб и кейс: наборы, их части по слотам, скины оружия и лента открытия кейса
-local Mods = require(script.Parent.Mods)
+-- Гардероб и кейс: наборы, их части по слотам и лента открытия кейса
 local Arsenal=require(script.Parent.Arsenal)
 local Theme = require(script.Parent.Theme)
 local Config = require(script.Parent.Config)
@@ -23,7 +22,7 @@ local BLACK = C(0, 0, 0)
 local GOOD = C(0.5, 0.92, 0.55)
 local BAD = C(1.0, 0.45, 0.38)
 
-local TABS = { { "weapon", "Weapons" }, { "character", "Outfits" }, { "outfit", "Mix & match" } }
+local TABS = { { "character", "Outfits" }, { "outfit", "Mix & match" } }
 -- куда смотрит камера, когда выбирают вещь в слоте: высота от центра тела и расстояние
 local SLOT_VIEWS = {
 	head = { 0.74, 1.9 }, face = { 0.7, 1.5 }, top = { 0.33, 2.5 }, back = { 0.35, 3.1 }, hands = { 0.22, 2.4 },
@@ -101,7 +100,7 @@ return function(Menu, kit)
 	-- Надеть купленное: набор целиком или раскраску оружия
 	function Menu:wear_skin(kind: string, index: number, gun: string?)
 		if kind=="weapon" then
-			local id=gun or self.wardrobeGun
+			local id=gun
 			if not id or not Arsenal.valid(id) or not self:skin_owned(kind,index) then return end
 			local equipped = self.ctx.online.profile.mods[id]
 			if equipped and equipped.finish then self.ctx.online:mod_equip(id,"finish",nil) end
@@ -212,7 +211,7 @@ return function(Menu, kit)
 	function Menu:set_closet(name: string)
 		local weapon = self.ctx.weapon
 		self.closet = name
-		self.wardrobeGun,self.skin_pick=nil,nil
+		self.skin_pick=nil
 		if name == "outfit" then
 			self.slot = self.slot or "head"
 			self.item_pick = nil
@@ -570,170 +569,22 @@ return function(Menu, kit)
 		dress_self(self)
 	end
 
-	local function options(gun)
-		local looks = table.clone(Skins.GUNS)
-		for rank, id in Mods.track(gun) do
-			if Mods.FINISH[id] then
-				table.insert(looks, {name=Mods.FINISH[id], finish=id, rank=rank})
-			end
-		end
-		return looks
-	end
-
-	local function current(profile, gun, looks)
-		local mods = profile.mods[gun]
-		if mods and mods.finish then
-			for i, look in looks do
-				if look.finish == mods.finish then return i end
-			end
-		end
-		return Skins.selected(gun)
-	end
-
-	local function picture(menu, card, gun, index, x, y, w, h, finish)
-		local mods = table.clone(menu.ctx.online.profile.mods[gun] or {})
-		mods.finish = finish
-		if finish then index = 1 end
-		local view = menu.previews:gun(card, gun, index, x, y, w, h, PANEL, mods)
-		view.BackgroundTransparency = 1
-		view.Ambient = C(.82,.83,.88)
-		view.Active = false
-	end
-
-	local function catalog(menu, host)
-		local filter = menu.weaponCategory or 0
-		local function chip(i, text)
-			menu:button(host, 24 + i * 113, 86, 105, 34, text, function()
-				menu.weaponCategory = i
-				menu:rebuild()
-			end, 13, "center", filter == i, "soft")
-		end
-		chip(0, "ALL  "..#Arsenal.ORDER)
-		for i, category in Arsenal.CATEGORIES do chip(i, category.title) end
-		local ids = if filter == 0 then Arsenal.ORDER else Arsenal.CATEGORIES[filter].list
-		local list = menu:card_list(host, "guns/"..filter, 24, 136, 1000, 452, ceil(#ids/4)*153-9)
-		for n, gun in ids do
-			local x, y = (n-1)%4*252, floor((n-1)/4)*153
-			local looks = options(gun)
-			local idx = current(menu.ctx.online.profile, gun, looks)
-			local look = looks[idx]
-			local card = menu:button(list, x, y, 244, 144, "", function()
-				menu.wardrobeGun = gun
-				menu.skin_pick = {kind="weapon", index=idx}
-				menu:rebuild()
-			end)
-			picture(menu, card, gun, idx, 16, 8, 212, 84, look.finish)
-			title(card, string.upper(Arsenal.GUNS[gun].title), 17, 14, 94, 218, 22)
-			bold(label(card, look.name, 14, if idx==1 then MUTED else ACCENT, 14, 116, 165, 20))
-			if look.effect then bold(label(card, "KILL FX", 11, TEXT, 161, 116, 68, 20, "right")) end
-		end
-	end
-
-	local function finishes(menu, host, gun)
-		local profile = menu.ctx.online.profile
-		local looks = options(gun)
-		local worn = current(profile, gun, looks)
-		local picked = if menu.skin_pick then menu.skin_pick.index else worn
-		local look = looks[picked]
-		local function unlocked(i)
-			if not looks[i].finish then return menu:skin_owned("weapon", i) end
-			return profile.owned[gun] and Mods.unlocked(gun,(profile.weaponXP or {})[gun] or 0,looks[i].finish)
-		end
-		local function status(i)
-			local skin = looks[i]
-			if i == worn then return "EQUIPPED" end
-			if unlocked(i) then return "OWNED" end
-			if skin.rank then return "RANK "..skin.rank end
-			if skin.level then return "LEVEL "..skin.level end
-			if skin.streak then return "7 DAYS" end
-			return Skins.price("weapon", i).." SKULLS"
-		end
-		bold(label(host, "FINISHES   /   "..#looks, 14, MUTED, 24, 85, 390, 26))
-		local list = menu:card_list(host, "skins/"..gun, 24, 120, 402, 466, ceil(#looks/2)*118-8)
-		-- Sort display positions only. Purchases and saved finishes use the original IDs.
-		local order = {}
-		for i in looks do table.insert(order, i) end
-		table.sort(order, function(a,b)
-			local pa = looks[a].price or (if a==1 then 0 else math.huge)
-			local pb = looks[b].price or (if b==1 then 0 else math.huge)
-			return if pa==pb then a<b else pa<pb
-		end)
-		for n, i in order do
-			local skin = looks[i]
-			local x, y = (n-1)%2*205, floor((n-1)/2)*118
-			local card = menu:button(list, x, y, 197, 110, "", function()
-				menu.skin_pick = {kind="weapon", index=i}
-				menu:rebuild()
-			end, 14, "left", i==picked)
-			picture(menu, card, gun, i, 12, 6, 173, 57, skin.finish)
-			bold(label(card, skin.name, 16, if i==picked then ACCENT else TEXT, 12, 64, 174, 21))
-			bold(label(card, status(i), 12, if i==worn then GOOD else MUTED, 12, 85, 115, 18))
-			if skin.effect then bold(label(card,"KILL FX",11,ACCENT,126,85,58,18,"right")) end
-		end
-
-		local hero = frame(host, 452, 86, 580, 500, Color3.fromRGB(57,55,59), .10)
-		corner(hero, 15)
-		bold(label(hero, string.upper(Arsenal.GUNS[gun].title), 16, MUTED, 24, 19, 380, 24))
-		title(hero, string.upper(look.name), 36, 24, 44, 530, 46)
-		if look.effect then bold(label(hero,"KILL FX",14,ACCENT,420,19,136,24,"right")) end
-		picture(menu, hero, gun, picked, 32, 99, 516, 255, look.finish)
-		if gun=="revolver" then
-			menu:button(hero, 408, 48, 148, 32, if Config.values.volt then "VOLT   ON" else "VOLT   OFF", function()
-				Config.values.volt = not Config.values.volt
-				menu.ctx.weapon:set_mods(gun, profile.mods[gun] or {})
-				dress_self(menu)
-				menu:rebuild()
-			end, 14, "center", Config.values.volt)
-		end
-		local owned = unlocked(picked)
-		local locked = look.level or look.streak or look.rank
-		local price = Skins.price("weapon", picked)
-		local ready = profile.loaded and (owned or (not locked and profile.skulls >= price))
-		local word = if worn==picked then "EQUIPPED" elseif owned then "EQUIP"
-			elseif locked then "UNLOCK AT "..status(picked) elseif not profile.loaded then "LOADING"
-			elseif not ready then "NEED "..(price-profile.skulls).." MORE SKULLS" else "BUY & EQUIP   /   "..status(picked)
-		local hint = if look.rank then "Weapon mastery   /   Rank "..look.rank elseif not owned and not locked then "One purchase unlocks this finish for all weapons."
-			elseif picked==1 then "Use the original finish for this weapon."
-			else "Applies only to your "..Arsenal.GUNS[gun].title.."."
-		label(hero, hint, 16, MUTED, 24, 375, 532, 35, "center")
-		menu:button(hero, 24, 422, 532, 54, word, function()
-			if worn==picked or not ready then return end
-			if look.finish then
-				menu:equip_mastery(gun, look.finish)
-			elseif owned then
-				menu:wear_skin("weapon", picked, gun)
-				menu:rebuild()
-			else
-				menu.wanted_skin = {kind="weapon", index=picked, gun=gun}
-				menu.ctx.online:buy_skin("weapon", picked)
-			end
-		end, 20, "center", ready and picked~=worn)
-	end
-
 	function Menu:build_shop(screen)
-		local weapons = self.closet == "weapon"
-		local width, height = if weapons then 1056 else 480, if weapons then 610 else self.h-34
-		local k = if weapons then min(1,(self.w-30)/width,(self.h-48)/height) else 1
-		local x = if weapons then floor((self.w-width*k)/2) else 34
-		local y = if weapons then floor((self.h-height*k)/2) else 24
-		frame(screen, 0, 0, self.w, self.h, PANEL, if weapons then .58 else .83)
-		local shop = Theme.glass(frame(screen, x, y, width, height, PANEL, .09), 19)
-		if k~=1 then make("UIScale",shop,{Scale=k}) end
+		local width=480
+		frame(screen,0,0,self.w,self.h,PANEL,.83)
+		local shop=Theme.glass(frame(screen,34,24,width,self.h-34,PANEL,.09),19)
 		self:mountBack(shop)
-		title(shop, "WARDROBE", 25, 22, 15, 166, 46)
-		local profile = self.ctx.online.profile
-		skull_icon(shop, width-260, 38, .85)
-		bold(label(shop, if profile.loaded then tostring(profile.skulls) else "...", 18, TEXT, width-240, 18, 100, 40))
-		for i, entry in TABS do
-			self:button(shop, (if weapons then 206 else 22)+(i-1)*146, if weapons then 19 else 76, 142, 38,
-				string.upper(entry[2]), function()
-					self:set_closet(entry[1])
-					self:rebuild()
-				end, 16, "center", self.closet==entry[1], "soft")
+		title(shop,"WARDROBE",25,22,15,166,46)
+		local profile=self.ctx.online.profile
+		skull_icon(shop,width-260,38,.85)
+		bold(label(shop,if profile.loaded then tostring(profile.skulls) else "...",18,TEXT,width-240,18,100,40))
+		for i,entry in TABS do
+			self:button(shop,22+(i-1)*220,76,216,38,string.upper(entry[2]),function()
+				self:set_closet(entry[1])
+				self:rebuild()
+			end,16,"center",self.closet==entry[1],"soft")
 		end
-		if weapons then
-			if self.wardrobeGun then finishes(self, shop, self.wardrobeGun) else catalog(self, shop) end
-		elseif self.closet=="outfit" then
+		if self.closet=="outfit" then
 			build_outfit(self, screen)
 		else
 			build_sets(self, screen)

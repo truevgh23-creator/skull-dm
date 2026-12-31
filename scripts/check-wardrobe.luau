@@ -1,9 +1,13 @@
 local load = require("./test-runtime")
 local roblox = require("@lune/roblox")
 local config = require("@lune/luau").load(require("@lune/fs").readFile("src/client/Config.luau"), {
-	environment = { Enum=roblox.Enum, Color3=roblox.Color3, script={Parent={Arsenal="Arsenal"}}, require=load }
+	environment = { Enum=roblox.Enum, Color3=roblox.Color3, script={Parent={Arsenal="Arsenal",GadgetRules="GadgetRules"}}, require=load }
 })()
 local arsenal, skins = load("Arsenal"), load("Skins")
+config.import({utility="perfect"})
+assert(config.values.utility=="grapple" and config.values.talent=="perfect")
+config.import({utility="vamp",talent="ninja"})
+assert(config.values.utility=="grapple" and config.values.talent=="ninja")
 config.import({gun_skin=3})
 for _,id in arsenal.ORDER do assert(config.values["paint_"..id]==3, id) end
 config.values.paint_rifle = 1
@@ -41,22 +45,29 @@ function ui:button(_,_,_,_,_,text,callback)
 	return frame()
 end
 ui.card_list,ui.mountBack,ui.rebuild=frame,empty,empty
-ui.w,ui.h,ui.closet,ui.previews=1152,648,"weapon",previews
+ui.w,ui.h,ui.mod_gun,ui.previews=1340,754,"vector",previews
 ui.ctx={online={profile={loaded=true,skulls=50,mods={},owned={vector=true},weaponXP={vector=0},skins={g9=true}}}}
-ui:build_shop(frame())
-assert(#cards==#arsenal.ORDER)
-cards[table.find(arsenal.ORDER,"vector")]()
-assert(ui.wardrobeGun=="vector" and ui.skin_pick.index==9)
-table.clear(cards)
-previews:release()
-ui:build_shop(frame())
+local actionName
+load("MenuWeaponSkins")(ui,{slab=frame,words=empty,action=function(_,_,_,_,_,_,text,callback)
+	if text=="" then table.insert(cards,callback) else actionName=text end
+	return frame()
+end})
+ui:buildWeaponSkins(frame())
+assert(actionName=="EQUIPPED" and ui.paintPreview==9)
 assert(#cards==#skins.GUNS+3)
 for n,id in {1,3,4,5,2,9,10,6,7,8,11,12,13} do
 	cards[n]()
-	assert(ui.skin_pick.index==id, "wrong finish at "..n)
+	assert(ui.paintPick==id, "wrong finish at "..n)
 end
 cards[1]()
-assert(ui.skin_pick.index==1 and skins.selected("vector")==9)
+assert(ui.paintPick==1 and skins.selected("vector")==9)
+previews:release()
+ui:buildWeaponSkins(frame())
+assert(actionName=="EQUIP SKIN" and ui.paintPreview==1 and skins.selected("vector")==9)
+ui.ctx.online.profile.owned.vector=nil
+previews:release()
+ui:buildWeaponSkins(frame())
+assert(actionName:find("WEAPON LOCKED"))
 for _,tab in {"character","outfit"} do
 	previews:release()
 	ui.closet,ui.skin_pick=tab,nil

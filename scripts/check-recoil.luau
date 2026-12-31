@@ -23,18 +23,20 @@ for _,id in arsenal.ORDER do
 	local w,p,spec = setup(id,0)
 	if spec.fire=="flame" or spec.fire=="melee" then continue end
 	w:recoil(id,spec)
-	local peak,roll = 0,0
+	local peak,roll,pulse = 0,0,0
 	for _=1,60 do
 		w.recoilState:step(p,1/60)
 		local base = w:camera_cframe()
 		values.shake = 1
 		local shaken,fov = w:render_camera(w:pivot(),1)
-		assert((base.LookVector-shaken.LookVector).Magnitude<1e-6 and fov==65,id)
+		assert((base.LookVector-shaken.LookVector).Magnitude<1e-6 and math.abs(fov-65)<.5,id)
+		pulse=math.max(pulse,math.abs(fov-65))
 		values.shake = 0
 		assert(w:render_camera(w:pivot(),1)==base,id)
 		roll = math.max(roll,math.abs(w.recoilState.roll))
 		peak = math.max(peak,p.pitch)
 	end
+	assert(pulse>0 and w.recoilState.pulse==0,id)
 	assert(roll>0 and roll<.35 and w.recoilState.roll==0,id)
 	assert(p.pitch>=0 and p.pitch<peak and w.recoilState.back==0,id)
 	tested+=1
@@ -102,3 +104,34 @@ for _,id in arsenal.ORDER do
 	end
 end
 print("Range shot impulses checked",checked)
+
+do
+	local gun,player,spec=setup("rifle",1)
+	gun.item,gun.specs={kind="rifle"},{rifle=spec}
+	local first=gun:hip_angle()
+	gun.shots=10
+	local burstAngle=gun:hip_angle()
+	player.body.real=V.new(6,0,0)
+	assert(first>.16 and first<burstAngle and burstAngle>.30 and burstAngle<gun:hip_angle() and gun:hip_angle()<.4)
+	local moving=gun:hip_angle()
+	gun.specs.rifle=mods.spec("rifle",{sight="prism3"})
+	assert(gun.specs.rifle.zoom==3 and gun:hip_angle()==moving)
+	gun.specs.awp=mods.spec("awp",{})
+	gun.item.kind="awp"
+	assert(gun:hip_angle()<.08)
+	local left,right=false,false
+	for i=0,12 do
+		local state=Recoil.new()
+		local x=state:fire("rifle",spec,i,1,1,0,1)
+		left=left or x<0
+		right=right or x>0
+		if x~=0 then
+			state:compensate(0,math.rad(-x))
+			assert(state.x==x)
+			state:compensate(0,math.rad(x))
+			assert(math.abs(state.x)<math.abs(x))
+		end
+	end
+	assert(left and right)
+	print("ADS bloom and horizontal counter-steering passed")
+end

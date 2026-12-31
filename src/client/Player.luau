@@ -1,6 +1,7 @@
 -- Движение, здоровье, прокачка и смерть (player.gd)
 local Mathx = require(script.Parent.Mathx)
 local Config = require(script.Parent.Config)
+local Gadgets = require(script.Parent.GadgetRules)
 local Input = require(script.Parent.Input)
 local Audio = require(script.Parent.Audio)
 local Sounds = require(script.Parent.Sounds)
@@ -178,7 +179,7 @@ function Player:run_speed(): number
 end
 
 function Player:sprint_speed(): number
-	return SPRINT_SPEED * self.perks:more("speed", Perks.STEP.speed) * self.perks:more("potion", -Perks.POTION_SLOW) * self:drag() * self:carry() * self.utility:speed_mult()
+	return SPRINT_SPEED * (if Gadgets.perk(Config)=="runner" then 1.06 else 1) * self.perks:more("speed", Perks.STEP.speed) * self.perks:more("potion", -Perks.POTION_SLOW) * self:drag() * self:carry() * self.utility:speed_mult()
 end
 
 function Player:launch(power: number)
@@ -1011,7 +1012,7 @@ function Player:on_footstep(sprint: boolean)
 	self.step_audio.stream = self.step_sounds[Mathx.randi_range(1, #self.step_sounds)]
 	self.step_audio.pitch_scale = Mathx.randf_range(0.9, 1.1)
 	self.step_audio.volume_db = if self.crouching then -17 elseif sprint then -6 else -9
-	if Config.values.talent=="ninja" then self.step_audio.volume_db-=12 end
+	if Gadgets.perk(Config)=="ninja" then self.step_audio.volume_db-=12 end
 	self.step_audio:play()
 end
 
