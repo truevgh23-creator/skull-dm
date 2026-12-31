@@ -127,6 +127,12 @@ assert(actor.rounds.rifle==0 and not enemy.alive)
 local box=m.world:add(r.CFrame.new(0,0,-1),V.one)
 m.crates={{box=box,at=V.new(0,0,-1),hp=100}}
 use("kick")
+assert(not box.off and m.crates[1].hp==100)
+m.time+=.21
+m:step_players(.01)
+assert(not box.off)
+m.time+=.04
+m:step_players(.01)
 assert(box.off and m.crates[1].hp==0)
 actor.talent="lining"
 actor.shield,actor.hp=0,100
@@ -153,7 +159,17 @@ local icons=load("PerkIcons")
 local count=0
 for _,paths in icons do assert(#paths>0) count+=1 end
 assert(count==15)
-print(count,"SVG glyphs loaded")
+local regions={}
+local pickupModule=require("@lune/luau").load(require("@lune/fs").readFile("src/client/Perks.luau"),{
+	environment={Color3=r.Color3,script={Parent={Mathx="Mathx",Rules="Rules"}},require=load}
+})()
+assert(#pickupModule.LIST==count)
+for _,entry in pickupModule.LIST do
+	local pos,size=load("PerkArt").pickupRegion(entry[1])
+	assert(size.X==96 and size.Y==96 and pos.X<480 and pos.Y<288 and not regions[tostring(pos)])
+	regions[tostring(pos)]=true
+end
+print(count,"pickup regions and fallback glyphs loaded")
 local preview=load("Previews")
 for id in load("GadgetRules").extra do
 	local view=preview.icon(id,nil,1.7)

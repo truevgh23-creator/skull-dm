@@ -301,6 +301,11 @@ function Progress:step(delta: number)
 				continue
 			end
 			self:roll(actor)
+			-- Only queue changed profiles. Leaderboard publishing has its own cooldown.
+			self:publish(actor)
+			if actor.profile.dirty then
+				self.match.profiles:flushChanges(actor.id,actor.profile,self.match.time)
+			end
 			if actor.deployed then
 				actor.profile.play.seconds += passed
 				actor.minute = (actor.minute or 0) + passed

@@ -414,8 +414,8 @@ end
 -- Клавиша и перезарядка
 function Utility:update(delta: number)
 	local kick=Input.held("kick")
-	if kick and not self.kickHeld and Input.captured() and not self.player.dead and os.clock()>=(self.kickAt or 0) then
-		self.kickAt=os.clock()+.65
+	if kick and not self.kickHeld and Input.captured() and not self.player.dead and not self.player.mantle and not self.player.model.trick and os.clock()>=(self.kickAt or 0) then
+		self.kickAt=os.clock()+Gadgets.kick.cooldown
 		self.player.model.kickStart=os.clock()
 		if self.request then self.request("kick") end
 	end

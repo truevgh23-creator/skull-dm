@@ -48,7 +48,7 @@ ui.card_list,ui.mountBack,ui.rebuild=frame,empty,empty
 ui.w,ui.h,ui.mod_gun,ui.previews=1340,754,"vector",previews
 ui.ctx={online={profile={loaded=true,skulls=50,mods={},owned={vector=true},weaponXP={vector=0},skins={g9=true}}}}
 local actionName
-load("MenuWeaponSkins")(ui,{slab=frame,words=empty,action=function(_,_,_,_,_,_,text,callback)
+load("MenuWeaponSkins")(ui,{slab=frame,words=empty,make=empty,skull=empty,action=function(_,_,_,_,_,_,text,callback)
 	if text=="" then table.insert(cards,callback) else actionName=text end
 	return frame()
 end})

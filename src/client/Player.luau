@@ -401,6 +401,8 @@ function Player:reset()
 	self.lean, self.lean_x = 0, 0
 	self.slide_blend, self.crouch_blend = 0, 0
 	self.sprinting, self.sprint_locked = false, false
+	self.aimedInAir=false
+	if Input.resetSprint then Input.resetSprint() end
 	self.perks:reset()
 	self.yaw, self.pitch = 0, -0.3
 	self.fall_amount = 0
@@ -505,6 +507,7 @@ function Player:climb(delta: number, dir: Vector3)
 		m = ledge(self, dir)
 		if not m then return end
 		self.mantle = m
+		if self.model then self.model:acrobat(nil) end
 	end
 	local gap = m.target - b.pos
 	local remaining = gap:Dot(m.dir)
@@ -616,7 +619,7 @@ function Player:step(delta: number)
 	if airborne and self:wants_fire() and Input.held("sprint") then
 		self.shift_from_slide = true
 	end
-	if not Input.held("sprint") then
+	if not Input.held("sprint") or Config.values.sprint_toggle then
 		self.shift_from_slide = false
 		self.sprint_locked = false
 	elseif self.shift_from_slide and self:wants_fire() then
@@ -626,6 +629,7 @@ function Player:step(delta: number)
 	-- ПКМ прерывает спринт, даже если Shift удерживается до или после подката.
 	local kind = self.weapon.item.kind
 	local aiming = kind ~= "potion" and kind ~= "katana" and Input.aim() and not utility:busy()
+	if airborne and (aiming or (self.weapon.ads or 0)>.05) then self.aimedInAir=true end
 	self.sprinting = wants_sprint and not aiming and not self.sliding and not self.crouching and not self.sprint_locked
 		and not wall:busy() and not self.weapon:drinking() and not utility:pulling()
 
@@ -761,8 +765,14 @@ function Player:step(delta: number)
 		self.land_audio:play()
 	end
 	if not on_floor and body.on_floor and not self.sliding and not Input.held("crouch")
+		and not self.aimedInAir and not aiming and (self.weapon.ads or 0)<.05
+		and not self.mantle and self.mantle_wait<=0 and not self.model.climbing
 		and (fall < -15 or (fall < -1 and impactSpeed > self:sprint_speed() + .05)) then
 		self.model:acrobat("roll")
+	end
+	if body.on_floor then
+		if self.aimedInAir and self.model.trick=="flip" then self.model:acrobat(nil) end
+		self.aimedInAir=false
 	end
 	self.land *= math.exp(-9 * delta)
 	if body.on_floor and wall:landed() then
@@ -999,7 +1009,8 @@ function Player:jump(direction: Vector3)
 	if floorJump then self:jump_momentum(flat) end
 	self.jump_audio.pitch_scale = if self.jumps_used == 0 then 1 else 1.5
 	self.jump_audio:play()
-	if self.jumps_used == 1 then self.model:acrobat("flip") end
+	if self.jumps_used == 1 and not self.mantle and not self.aimedInAir
+		and not Input.aim() and (self.weapon.ads or 0)<.05 then self.model:acrobat("flip") end
 	self.jumps_used += 1
 	self.jump_buffer = 0
 	self.wall:air_jumped()

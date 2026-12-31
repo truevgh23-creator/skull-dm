@@ -1,5 +1,6 @@
 -- Shared by Armory, the range, profile migration and authoritative match rules.
 local G = {}
+G.kick={contact=.24,cooldown=.65,reach=2.7,enemyDot=.57,crateDot=.40,damage=25}
 G.grapple = {cooldown=30, speed=74, range=25, pullSpeed=25, carrySpeed=19}
 G.order = {"grapple","flash","stim","blink","dart","adrenaline","impulse"}
 G.extra = {

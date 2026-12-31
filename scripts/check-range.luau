@@ -224,3 +224,82 @@ arsenalMenu:pickWeapon("rpg")
 arsenalMenu:pickWeapon("awp")
 assert(kit.loadout[3]=="rpg" and arsenalMenu.mod_gun=="awp" and changes==3)
 print("One-click weapon slots, swaps, heavy and locked previews passed")
+-- Exercise the armory layout and click targets independently of Studio rendering.
+local from=assert(source:find("local function gunBounds",1,true))
+local untilRow=assert(source:find("function Menu:toggle_row",from,true))
+local buttons={}
+local function box(_,x,y,w,h)
+	assert(w>=0 and h>=0)
+	return {}
+end
+local function pressable(_,parent,x,y,w,h,name,fn)
+	local b=box(parent,x,y,w,h)
+	table.insert(buttons,{name=name,click=fn,w=w,h=h})
+	return b,{}
+end
+local ui=arsenalMenu
+ui.mountBack,ui.build_attachments,ui.gear_icon=noop,noop,noop
+ui.picked_mods=empty
+ui.ctx.online.levels={[1]=30}
+ui.ctx.online.me=1
+kit.skulls,kit.mods_owned=100,{}
+require("@lune/luau").load(source:sub(from,untilRow-1),{environment={
+	Menu=ui,Arsenal=arsenal,Previews={icon=empty},Mods=load("Mods"),Config={values={}},Theme={},
+	ARMORY_SCALE=.93,make=empty,words=empty,slab=box,frame=box,action=pressable,
+	shade=noop,skull_icon=noop,Enum=r.Enum,UDim2=r.UDim2,rgb=r.Color3.fromRGB
+}})()
+for _,aspect in {4/3,16/9,21/9} do
+	ui.w,ui.h=math.max(1152,648*aspect)/.86,math.max(648,1152/aspect)/.86
+	for _,id in arsenal.ORDER do
+		ui.mod_gun=id
+		for mode=1,4 do
+			table.clear(buttons)
+			ui.customizing,ui.mastery,ui.showComparison=mode==2,mode==3,mode==4
+			ui:build_gunsmith({})
+			local rows=0
+			for _,button in buttons do
+				if button.w==294 and button.name=="" then rows+=1 end
+			end
+			for _,cat in arsenal.CATEGORIES do
+				if table.find(cat.list,id) then
+					assert(rows==(if mode==2 then 0 else #cat.list))
+				end
+			end
+		end
+	end
+end
+assert(changes==3)
+print("Armory layouts passed",#arsenal.ORDER,"weapons, 3 aspect ratios, 4 states")
+
+-- Exercise actual rail callbacks: target slot, browse a category, equip once.
+ui.customizing,ui.mastery,ui.showComparison=false,false,false
+local function clickRail(width,n)
+	table.clear(buttons)
+	ui:build_gunsmith({})
+	for _,button in buttons do
+		if button.w==width and button.name=="" then
+			n-=1
+			if n==0 then button.click() return end
+		end
+	end
+	error("Missing rail button")
+end
+clickRail(146,2)
+assert(ui.compareSlot==2)
+clickRail(148,4)
+assert(changes==3 and arsenal.category(ui.mod_gun)=="shotguns")
+clickRail(294,1)
+assert(changes==4 and kit.loadout[2]=="shotgun")
+clickRail(294,2)
+assert(changes==4 and ui.mod_gun=="doublebarrel" and kit.loadout[2]=="shotgun")
+local display=load("Armory").new(r.Instance.new("Folder"))
+display.room=r.Instance.new("Model")
+display.blur={}
+display:focus("shotgun",{},1)
+display:clearDisplay()
+assert(display.gun==nil and #display.room:GetChildren()==0)
+local camera=display:view(16/9,.35,.96,.5,.5)
+display:step(.016,camera)
+display:focus("rifle",{},1)
+assert(display.gun.id=="rifle")
+print("Current loadout, category selection, card equip and display transitions passed")

@@ -249,10 +249,12 @@ local function fixed()
 	end
 	if tapped("sens_down") then
 		Config.values.sens = math.max(Config.values.sens - 0.1, 0.1)
+		Config.settingsChanged=true
 		hud:say(("Sensitivity %.1f"):format(Config.values.sens))
 	end
 	if tapped("sens_up") then
 		Config.values.sens = math.min(Config.values.sens + 0.1, 5)
+		Config.settingsChanged=true
 		hud:say(("Sensitivity %.1f"):format(Config.values.sens))
 	end
 	-- только в Studio сервер ответит: посмотреть финал, не набивая тридцать

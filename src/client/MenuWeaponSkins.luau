@@ -54,9 +54,11 @@ return function(Menu,ui)
 		end
 
 		local rail=slab(host,28,72,424,563,ink,.06)
-		words(rail,"WEAPON SKINS",17,9,260,40,23,paper,Theme.Display)
+		words(rail,string.upper(Arsenal.GUNS[gun].title),17,9,260,40,26,paper,Theme.Display)
 		words(rail,#looks.." FINISHES",275,9,130,40,14,fog,ui.mono,"right")
-		local list=self:card_list(rail,"skins/"..gun,14,57,390,490,math.ceil(#looks/2)*119-8)
+		-- Keep the entire selection stroke within the scrolling clip on every edge.
+		local pad=4
+		local list=self:card_list(rail,"skins/"..gun,14-pad,57-pad,390+2*pad,490+2*pad,math.ceil(#looks/2)*162-8+2*pad)
 		-- Sort cards only. Purchase and save IDs retain their original order.
 		local order={}
 		for i in looks do table.insert(order,i) end
@@ -67,28 +69,35 @@ return function(Menu,ui)
 		end)
 		for n,i in order do
 			local skin=looks[i]
-			local card=action(self,list,(n-1)%2*199,math.floor((n-1)/2)*119,191,111,"",function()
+			local card=action(self,list,pad+(n-1)%2*199,pad+math.floor((n-1)/2)*162,191,154,"",function()
 				self.paintPick=i
 				self:rebuild()
-			end,if i==picked then "paper" else "tile")
+			end,if i==picked then "tile" else "dark")
+			if i==picked then
+				ui.make("UIStroke",card,{ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Color=gold,Thickness=1.5})
+			end
 			local mods=table.clone(profile.mods[gun] or {})
 			mods.finish=skin.finish
-			local view=self.previews:gun(card,gun,if skin.finish then 1 else i,10,5,171,56,ink,mods)
+			local view=self.previews:gun(card,gun,if skin.finish then 1 else i,9,8,173,85,ink,mods)
 			view.BackgroundTransparency=1
 			view.Ambient=Color3.new(.82,.83,.88)
 			view.Active=false
-			local color=if i==picked then ink else paper
-			words(card,skin.name,11,62,171,22,16,color,Theme.Heavy)
-			words(card,status(i),11,84,108,19,12,if i==picked then ink elseif i==worn then gold else fog,ui.mono)
-			if skin.effect then words(card,"KILL FX",119,84,60,19,11,color,Theme.Bold,"right") end
+			words(card,string.upper(skin.name),6,94,179,26,17,paper,Theme.Display,"center")
+			local cost=Skins.price("weapon",i)
+			if not unlocked(i) and cost<math.huge and not skin.rank then
+				ui.skull(card,77,135,.62)
+				words(card,tostring(cost),92,122,60,26,15,paper,Theme.Display)
+			else
+				words(card,status(i),7,122,177,25,14,if i==worn then gold else fog,Theme.Display,"center")
+			end
+			if skin.effect then words(card,"KILL FX",112,1,69,19,11,gold,Theme.Bold,"right") end
 		end
 
 		local weapon=Arsenal.GUNS[gun]
 		local width=self.w-506
-		words(host,string.upper(weapon.title),478,77,width,54,38,paper,Theme.Display)
-		local detail=slab(host,478,443,width,192,ink,.035)
-		words(detail,string.upper(look.name),22,10,width-175,42,29,paper,Theme.Display)
-		if look.effect then words(detail,"KILL FX",width-155,10,130,42,17,gold,Theme.Heavy,"right") end
+		words(host,string.upper(look.name),478,86,width-135,57,46,paper,Theme.Display)
+		words(host,string.upper(weapon.title),478,143,width,31,21,gold,Theme.Display)
+		if look.effect then words(host,"KILL FX",self.w-158,96,130,42,17,gold,Theme.Heavy,"right") end
 		local owned=unlocked(picked)
 		local locked=look.level or look.streak or look.rank
 		local price=Skins.price("weapon",picked)
@@ -98,13 +107,16 @@ return function(Menu,ui)
 			elseif worn==picked then "EQUIPPED" elseif owned then "EQUIP SKIN"
 			elseif locked then "UNLOCK AT "..status(picked)
 			elseif not ready then "NEED "..(price-profile.skulls).." MORE SKULLS"
-			else "BUY & EQUIP   /   "..status(picked)
+			else "BUY & EQUIP    "..price
 		local hint=if look.rank then "Weapon mastery   /   Rank "..look.rank
 			elseif not owned and not locked then "One purchase unlocks this finish for all weapons."
 			elseif picked==1 then "Use the original finish for this weapon."
 			else "Applies only to your "..weapon.title.."."
-		words(detail,hint,22,56,width-44,34,16,fog,Theme.Body)
-		action(self,detail,22,112,width-44,57,caption,function()
+		words(host,"DRAG TO ROTATE",478,559,width-334,24,16,paper,Theme.Display)
+		local desc=words(host,hint,478,584,width-339,46,15,fog,Theme.Body)
+		desc.TextWrapped=true
+		local buy=ready and not owned and not locked
+		local button=action(self,host,self.w-348,569,320,58,caption,function()
 			if worn==picked or not ready then return end
 			if look.finish then
 				self:equip_mastery(gun,look.finish)
@@ -115,6 +127,7 @@ return function(Menu,ui)
 				self.wanted_skin={kind="weapon",index=picked,gun=gun}
 				self.ctx.online:buy_skin("weapon",picked)
 			end
-		end,if ready and worn~=picked then "hot" else "tile",19)
+		end,if ready and worn~=picked then "hot" else "tile",17)
+		if buy then ui.skull(button,286,29,.77) end
 	end
 end

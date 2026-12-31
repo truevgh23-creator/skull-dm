@@ -144,7 +144,30 @@ function Online.new(ctx)
 			event:FireServer("ability",action,id)
 		elseif ctx.player.rangeHud then
 			local gadget=Config.rangeGadget or Config.values.utility
-			if action=="activate" and Gadgets.extra[gadget] then self:on_ability(gadget)
+			if action=="kick" then
+				local p=ctx.player
+				local start=p.model.kickStart
+				task.delay(Gadgets.kick.contact,function()
+					if not p.rangeHud or p.dead or p.model.kickStart~=start then return end
+					local origin=p.body.pos
+					local facing=CFrame.Angles(0,p.yaw,0).LookVector
+					local nearest=Gadgets.meleeReach(Gadgets.perk(Config),Gadgets.kick.reach)
+					local target
+					for _,dummy in ctx.others.training or {} do
+						local d=dummy.pos-origin
+						if dummy.hp>0 and d.Magnitude<nearest and d.Unit:Dot(facing)>Gadgets.kick.enemyDot
+							and not p.world:raycast(origin,dummy.pos) then
+							target,nearest=dummy,d.Magnitude
+						end
+					end
+					if target then
+						local amount=math.min(target.hp,Gadgets.kick.damage)
+						target:take_damage(amount)
+						p.rangeHud:damageNumber(target.id,target.pos,0,amount,false)
+						if target.hp==0 then p.rangeHud:kill_confirm("Training dummy",false) end
+					end
+				end)
+			elseif action=="activate" and Gadgets.extra[gadget] then self:on_ability(gadget)
 			elseif action=="perfect" and Gadgets.perk(Config)=="perfect" then self:on_ability("perfect",id)
 			elseif action=="chain" and Gadgets.perk(Config)=="chain" then self:on_ability("chain",id) end
 		end
@@ -264,16 +287,19 @@ end
 -- Раз в кадр: рассказываем серверу, где мы и в какой позе
 -- Настройки и скины уезжают на сервер, когда что-то поменялось
 function Online:saveOptions()
+	Config.settingsChanged=true
 	self.sync_left=0
 	self:sync_settings(0)
 end
 
 function Online:sync_settings(delta: number)
-	self.sync_left = (self.sync_left or 0) - delta
+	if not Config.settingsChanged then return end
+	self.sync_left = (self.sync_left or .25) - delta
 	if not self.settings_ready or self.sync_left > 0 then
 		return
 	end
-	self.sync_left = 2
+	Config.settingsChanged=false
+	self.sync_left = nil
 	local data = Config.export()
 	local mark = fingerprint(data)
 	if mark ~= self.settings_sent then
@@ -522,6 +548,7 @@ function Online:on_ability(kind,id,talent)
 	local u=p.utility
 	if kind=="preset" then
 		Config.values.utility,Config.values.talent=Gadgets.normalize(id,talent)
+		Config.settingsChanged=true
 		self.menu.pickGadget,self.menu.pickPerk=nil,nil
 		return
 	end

@@ -314,6 +314,20 @@ local function keys(set): { string }
 	return out
 end
 
+function Profiles:flushChanges(user_id, profile, now)
+	if not profile.dirty or not profile.persistent or profile.writing then
+		profile.flushAt=nil
+		return
+	end
+	-- Coalesce bursts without postponing saves indefinitely during combat.
+	profile.flushAt=profile.flushAt or math.max(now+2,profile.nextFlush or 0)
+	if now>=profile.flushAt then
+		profile.flushAt=nil
+		profile.nextFlush=now+10
+		self:save(user_id,profile)
+	end
+end
+
 -- wait: дождаться записи (при выключении сервера)
 function Profiles:save(user_id: number, profile, wait: boolean?)
 	if wait then
@@ -322,6 +336,7 @@ function Profiles:save(user_id: number, profile, wait: boolean?)
 	if profile.writing or not self.store or not profile.persistent or not profile.dirty then
 		return
 	end
+	profile.flushAt=nil
 	profile.writing = true
 	profile.dirty = false
 	self.active=(self.active or 0)+1

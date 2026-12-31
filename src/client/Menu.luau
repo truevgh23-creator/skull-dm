@@ -154,7 +154,7 @@ function Menu.new(ctx)
 			self.slider(input.Position.X)
 		elseif self.dragging then
 			if self.armory.shown then
-				self.armory:drag((input.Position.X - self.drag_x) * 0.012)
+				if self.armory.gun then self.armory:drag((input.Position.X - self.drag_x) * 0.012) end
 			else
 				self:turn(self.yaw + (input.Position.X - self.drag_x) * 0.01)
 			end
@@ -530,6 +530,7 @@ function Menu:open_page(name: string, keep: boolean?)
 		-- сразу видно своё оружие: то, что в первом слоте
 		self.armoryTab,self.confirmSave,self.pickGadget,self.pickPerk=nil,nil,nil,nil
 		self.compareSlot,self.paintPick=1,nil
+		self.showComparison,self.mastery=false,false
 		self.customizing = false
 		self.mod_gun = self.ctx.online.profile.loadout[1]
 		self.mod_slot, self.mod_pick, self.denied = "sight", nil, nil
@@ -559,6 +560,10 @@ function Menu:open_page(name: string, keep: boolean?)
 end
 
 function Menu:close_page()
+	if self.page=="settings" then
+		self.waiting=nil
+		if Config.settingsChanged then self.ctx.online:saveOptions() end
+	end
 
 	if self.page == "gunsmith" then
 		self:drop_preview()
@@ -610,7 +615,7 @@ function Menu:camera(delta: number, game_view: CFrame, game_fov: number): (CFram
 	self:tick_live(delta)
 	self:case_step(delta)
 	self.clock += delta
-	local armory = self.state == "main" and IN_ARMORY[self.page] == true and (not self.armoryTab or self.armoryTab=="SKINS")
+	local armory = self.state == "main" and IN_ARMORY[self.page] == true
 	if not armory then
 		self.armory:hide()
 	end
@@ -624,8 +629,8 @@ function Menu:camera(delta: number, game_view: CFrame, game_fov: number): (CFram
 		local pageScale=self.pageScale or 1
 		local scale=pageScale*ARMORY_SCALE
 		local margin=(1-scale)/2
-		local l,r,cy,ht=Menu.gunBounds(self.w)
-		if self.armoryTab=="SKINS" then l,r,cy,ht=478,self.w-28,280,323 end
+		local l,r,cy,ht=Menu.gunBounds(self.w,self.customizing)
+		if self.armoryTab=="SKINS" then l,r,cy,ht=478,self.w-28,340,380 end
 		local from,to=margin+l/self.w*scale,margin+r/self.w*scale
 		local middle=1-pageScale/2+(cy-324)/self.h*scale
 		local tall=ht/self.h*scale
@@ -638,7 +643,11 @@ function Menu:camera(delta: number, game_view: CFrame, game_fov: number): (CFram
 				mods.finish=self.finishPreview
 				paint=self.paintPreview
 			end
-			self.armory:focus(self.mod_gun,mods,paint)
+			if self.armoryTab and self.armoryTab~="SKINS" then
+				self.armory:clearDisplay()
+			else
+				self.armory:focus(self.mod_gun,mods,paint)
+			end
 			self.armoryDirty = false
 		end
 		local target, fov = self.armory:view(self.w / self.h, from, to, middle, tall)
@@ -688,6 +697,16 @@ function Menu:openBench()
 	self.ctx.hud:set_visible(false)
 	self:show("bench")
 end
+function Menu:finishBind(code)
+	if not self.waiting then return end
+	if code~=Enum.KeyCode.Escape then
+		Config.bind(self.waiting,code)
+		Config.settingsChanged=true
+	end
+	self.waiting=nil
+	self:rebuild()
+end
+
 function Menu:on_input(input, processed: boolean)
  if self.vote then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -705,11 +724,7 @@ function Menu:on_input(input, processed: boolean)
  if self.training and not processed and self.state=="game" and not UIS:GetFocusedTextBox() and code==Enum.KeyCode.E then self:openBench() end
  if self.training and code==Enum.KeyCode.T and not processed and not UIS:GetFocusedTextBox() and self.state=="game" then self:exitRange() return end
 	if self.waiting then
-		if code ~= Enum.KeyCode.Escape then
-			Config.bind(self.waiting, code)
-		end
-		self.waiting = nil
-		self:rebuild()
+		self:finishBind(code)
 		return
 	end
 	if UIS:GetFocusedTextBox() then
@@ -884,6 +899,7 @@ end
 
 function Menu:put(key: string, value)
 	Config.values[key] = value
+	Config.settingsChanged=true
 	self:draw_cross(self.cross_preview)
 	self:apply_video()
 	if key == "bots_fire" then
@@ -934,10 +950,11 @@ end
 
 
 function Menu:reset_tab()
+	Config.settingsChanged=true
 	local groups = {
-		game = { "aim_view", "sens", "aim_sens", "invert_y", "outline", "bots_fire" },
+		game = { "sprint_toggle", "aspect", "aim_view", "sens", "aim_sens", "invert_y", "outline", "bots_fire" },
 		aim = { "cross_unified", "cross_dynamic", "crosshair", "cross_size", "cross_gap", "cross_width", "cross_dot", "cross_outline" },
-		camera = { "cam_distance", "cam_side", "cam_height", "cam_shoulder", "fov", "shake", "aspect" },
+		camera = { "cam_distance", "cam_side", "cam_height", "cam_shoulder", "fov", "shake" },
 		video = { "shadows", "bloom", "show_fps" },
 		sound = { "vol_master", "vol_weapon", "vol_hits", "vol_moves", "vol_ui" },
 	}
@@ -961,14 +978,6 @@ function Menu:gear_icon(parent, id: string, mods, x: number, y: number, w: numbe
 	view.Parent = parent
 	if self.page=="gunsmith" and Arsenal.valid(id) and not self.ctx.online.profile.owned[id] then
 		view.ImageTransparency=.47
-		local length=math.sqrt((w*.85)^2+(h*.78)^2)
-		local line=frame(parent,x+(w-length)/2,y+h/2-3,length,6,Theme.Navy,.15)
-		line.Rotation=-math.deg(math.atan2(h*.78,w*.85))
-		line.ZIndex=view.ZIndex+1
-		corner(line,3)
-		local stroke=frame(line,1,1.5,length-2,3,Theme.Hot)
-		stroke.ZIndex=line.ZIndex+1
-		corner(stroke,2)
 	end
 	return view
 end
@@ -1300,7 +1309,7 @@ function Menu:mountBack(panel)
 		else
 			self:close_page()
 		end
-	end,"paper",18)
+	end,if self.page=="gunsmith" then "tile" else "paper",18)
 	back.Name="Back"
 	back.ZIndex=10
 	return back
@@ -1529,15 +1538,70 @@ function Menu:build_main(screen)
 		kitrow(self,screen,w-466,h-105,422,false)
 	end
 end
-require(script.Parent.MenuWeaponSkins)(Menu,{slab=slab,words=words,action=action,mono=mono})
+require(script.Parent.MenuWeaponSkins)(Menu,{slab=slab,words=words,action=action,mono=mono,make=make,skull=skull_icon})
 local oldArmory=Menu.build_gunsmith
-local function gunBounds(w)
-	if D==1 then return 366,w-310,293,310 end
-	if D==2 then return 46,w-368,237,226 end
-	return 478,w-28,250,260
+local function gunBounds(w,customizing)
+	return if customizing then 478 else 509,w-32,322,315
 end
 Menu.gunBounds=gunBounds
-local cats={"RIFLES","SMG","PISTOLS","SHOTGUNS","MG","HEAVY","SPECIAL","MARKSMAN"}
+
+local function weaponRail(self,host,prof,id,group)
+	local rail=frame(host,16,79,462,558)
+	local current
+	for i,cat in Arsenal.CATEGORIES do
+		local active=cat.id==group
+		if active then current=cat end
+		local y=8+(i-1)*52
+		local b=action(self,rail,3,y,148,48,"",function()
+			local pick=cat.list[1]
+			for _,loaded in prof.loadout do
+				if table.find(cat.list,loaded) then pick=loaded break end
+			end
+			self:select_gun(pick)
+		end,if active then "hot" else "clear")
+		local icon=Previews.icon(cat.list[1],nil,2,true)
+		icon.ImageColor3=if active then ink else paper
+		icon.Size=UDim2.fromOffset(48,24)
+		icon.Position=UDim2.fromOffset(8,12)
+		icon.Active=false
+		icon.Parent=b
+		words(b,if cat.id=="machine" then "MG" else cat.title,60,0,86,48,14,if active then ink else paper,display)
+	end
+	frame(rail,157,8,1,411,paper,.89)
+	local step=math.min(96,416/#current.list)
+	for i,gun in current.list do
+		local selected=gun==id
+		local equipped=table.find(prof.loadout,gun)
+		local data=Arsenal.GUNS[gun]
+		local h=step-7
+		local row=action(self,rail,166,8+(i-1)*step,294,h,"",function()
+			self:pickWeapon(gun)
+		end,if selected then "tile" else "dark")
+		if selected then slab(row,0,6,4,h-12,accent,0,2) end
+		self:gear_icon(row,gun,prof.mods[gun],10,(h-52)/2,120,52)
+		local title=words(row,string.upper(data.title),139,h/2-24,149,26,17,paper,display)
+		title.TextScaled=true
+		make("UITextSizeConstraint",title,{MaxTextSize=17})
+		local locked=not prof.owned[gun]
+		if locked then
+			local ring=slab(row,141,h/2+6,10,10,fog,0,5)
+			slab(ring,2,2,6,6,ink,0,3)
+			slab(row,139,h/2+11,14,10,fog,0,2)
+		end
+		local state=if equipped then "SLOT "..equipped elseif locked then "LV "..data.unlockLevel else "OWNED"
+		words(row,state,if locked then 160 else 139,h/2+2,126,24,14,if equipped then accent else fog,display)
+	end
+	frame(rail,3,436,456,1,paper,.86)
+	words(rail,"CURRENT LOADOUT",8,445,330,32,19,paper,display)
+	for slot,weapon in prof.loadout do
+		local active=slot==self:slot_for(id,self.compareSlot)
+		local b=action(self,rail,3+(slot-1)*155,484,146,66,"",function() self:focusSlot(slot) end,"tile")
+		if active then make("UIStroke",b,{ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Color=accent,Thickness=1.5}) end
+		words(b,"0"..slot,8,1,36,19,13,if active then accent else paper,display)
+		self:gear_icon(b,weapon,prof.mods[weapon],8,17,130,45)
+	end
+end
+
 function Menu:build_gunsmith(screen)
 	if self.state~="main" then return oldArmory(self,screen) end
 	local w=self.w
@@ -1548,23 +1612,22 @@ function Menu:build_gunsmith(screen)
 	local spec=Mods.spec(id,self:picked_mods())
 	local owned=prof.owned[id]
 	local group=Arsenal.category(id)
-	local left,right,mid,tall=gunBounds(w)
-	local center=(left+right)/2
-	local pale=D==2
-	local base=if pale then paper else ink
-	local fg=if pale then ink else paper
-	local dim=if pale then rgb(70,87,98) else fog
-	local signal=if pale then rgb(0,116,132) else accent
+	local left,right=gunBounds(w,self.customizing)
+	local width=right-left
 	shade(screen,0,0,w,self.h*.34,90,.93)
-	shade(screen,0,self.h*.55,w,self.h*.45,-90,.94)
+	shade(screen,0,self.h*.52,w,self.h*.48,-90,1)
 	local host=frame(screen,w*(1-ARMORY_SCALE)/2,(self.h-648*ARMORY_SCALE)/2,w,648)
 	make("UIScale",host,{Scale=ARMORY_SCALE})
-
+	local margin=w*(1/ARMORY_SCALE-1)/2
+	local bleed=(self.h/ARMORY_SCALE-648)/2
+	frame(host,-margin,-bleed,w+2*margin,72+bleed,rgb(14,14,17),.04)
+	frame(host,-margin,71,w+2*margin,1,paper,.89)
 	self:mountBack(host)
-	slab(host,28,18,5,40,accent,0,2)
-	words(host,"ARMORY",45,14,140,48,29,paper,display)
+	skull_icon(host,38,36,1.08)
+	words(host,"ARMORY",62,12,138,48,28,paper,display)
 	for i,tab in {"WEAPONS","SKINS","GADGETS","PERKS","LOADOUTS"} do
-		action(self,host,177+(i-1)*104,16,98,44,tab,function()
+		local x=206+(i-1)*105
+		local _,text=action(self,host,x,14,102,44,tab,function()
 			self:drop_preview()
 			self.customizing,self.confirmSave,self.paintPick=false,nil,nil
 			self.armoryTab=if i==1 then nil else tab
@@ -1575,14 +1638,18 @@ function Menu:build_gunsmith(screen)
 				self:show_mods()
 			end
 			self:rebuild()
-		end,if (self.armoryTab or "WEAPONS")==tab then "hot" else "tile",15)
+		end,"clear",16)
+		text.FontFace=display
+		if (self.armoryTab or "WEAPONS")==tab then slab(host,x+9,60,84,3,accent,0,1) end
 	end
-	local slotWidth=math.min(182,(w-1000)/3)
-	for slot,weapon in prof.loadout do
-		local focused=if self.armoryTab=="SKINS" then weapon==id else not self.armoryTab and slot==self:slot_for(id,self.compareSlot)
-		local b=action(self,host,706+(slot-1)*slotWidth,16,slotWidth-8,44,"",function() self:focusSlot(slot) end,if focused then "paper" else "dark")
-		words(b,"0"..slot,12,0,38,44,16,if focused then ink else accent,mono)
-		self:gear_icon(b,weapon,prof.mods[weapon],38,3,slotWidth-54,38)
+	if self.armoryTab=="SKINS" or self.customizing then
+		local slotWidth=math.min(156,(w-1016)/3)
+		for slot,weapon in prof.loadout do
+			local focused=if self.armoryTab=="SKINS" then weapon==id else not self.armoryTab and slot==self:slot_for(id,self.compareSlot)
+			local b=action(self,host,734+(slot-1)*slotWidth,16,slotWidth-8,44,"",function() self:focusSlot(slot) end,if focused then "paper" else "dark")
+			words(b,"0"..slot,0,0,if slotWidth>=84 then 38 else slotWidth-8,44,16,if focused then ink else accent,mono,"center")
+			if slotWidth>=84 then self:gear_icon(b,weapon,prof.mods[weapon],38,3,slotWidth-54,38) end
+		end
 	end
 	words(host,tostring(prof.skulls),w-290,19,106,38,19,paper,mono,"right")
 	skull_icon(host,w-164,38,.84)
@@ -1596,62 +1663,20 @@ function Menu:build_gunsmith(screen)
 		self:equipmentPage(host,prof)
 		return
 	end
-	local list={}
-	local rail=28
-	local railW=if D==1 then 310 elseif D==3 then 424 else w-56
-	slab(host,rail,72,railW,563,base,.09)
+	local railW=if self.customizing then 462 else 486
+	frame(host,-margin,72,railW+margin,576+bleed,rgb(14,14,17),.04)
+	frame(host,railW,72,1,576+bleed,paper,.9)
 	if self.customizing then
-		local rack=frame(host,rail+10,90,404,527)
-
-		local cells=frame(rack,0,8,404,440)
-		self:build_attachments(cells)
+		self:build_attachments(frame(host,28,98,404,440))
 	else
-		local tabX=rail+14
-		for i,cat in Arsenal.CATEGORIES do
-			local active=group==cat.id
-			if active then list=cat.list end
-			local cw=if pale then (w-56)/#cats else (railW-26)/4
-			local x=if pale then 28+(i-1)*cw else tabX+((i-1)%4)*cw
-			local y=if pale then 419 else 89+floor((i-1)/4)*41
-			action(self,host,x,y,cw-4,33,cats[i],function()
-				local pick=cat.list[1]
-				for _,loaded in prof.loadout do
-					if table.find(cat.list,loaded) then pick=loaded break end
-				end
-				self:select_gun(pick)
-			end,if active then "hot" else "dark",13)
-		end
-	for i,gun in list do
-		local selected=gun==id
-		local data=Arsenal.GUNS[gun]
-		local equipped=table.find(prof.loadout,gun)
-		local state=if equipped then "SLOT "..equipped elseif prof.owned[gun] then "OWNED" else "LV "..data.unlockLevel.."  /  LOCKED"
-		local x,y,cw,ch
-		if D==1 then
-			x,y,cw,ch=rail+14,181+(i-1)*88,railW-28,80
-		elseif pale then
-			cw=(w-96)/5
-			x,y,ch=28+(i-1)*(cw+10),469,164
-		else
-			x,y,cw,ch=rail+14+(i-1)%2*202,180+floor((i-1)/2)*149,194,139
-		end
-		local b=action(self,host,x,y,cw,ch,"",function() self:pickWeapon(gun) end,if selected then "hot" elseif pale then "paper" else "tile")
-		if not pale and not selected then b.BackgroundColor3=Theme.Raised end
-		local color=if selected and D~=1 then ink else fg
-		if D==1 then
-			self:gear_icon(b,gun,prof.mods[gun],7,8,104,64)
-			words(b,data.title,120,11,158,30,16,color)
-			words(b,state,120,43,157,24,13,if selected then paper else fog,mono)
-		else
-			words(b,state,15,7,cw-29,21,13,if not prof.owned[gun] and not selected and not pale then accent else color,mono)
-			self:gear_icon(b,gun,prof.mods[gun],12,29,cw-24,ch-67)
-			words(b,data.title,9,ch-36,cw-18,29,16,color,Theme.Heavy,"center")
-		end
+		weaponRail(self,host,prof,id,group)
 	end
-	end
-	local titleX=left
-	local titleY=if pale then 64 else 75
-	words(host,string.upper(info.title),titleX,titleY,right-titleX-194,60,if pale then 41 else 46,paper,display)
+	local at=table.find(prof.loadout,id)
+	local heading=words(host,string.upper(info.title),left,86,width-499,56,46,paper,display)
+	heading.TextScaled=true
+	make("UITextSizeConstraint",heading,{MaxTextSize=46})
+	local status=if at then "EQUIPPED   ·   SLOT "..at elseif owned then "PREVIEW" else "LOCKED   /   LEVEL "..info.unlockLevel
+	words(host,status,left,143,width-360,26,17,accent,display)
 	local heavy=Arsenal.is_heavy(id)
  local slot=if heavy then 3 else self.compareSlot or 1
  local other=prof.loadout[slot]
@@ -1665,55 +1690,57 @@ function Menu:build_gunsmith(screen)
   return {s.damage*(s.pellets or 1),math.round(rpm),reload,s.mag,s.ads,s.move}
  end
  local a,b=metrics(spec),metrics(baseline)
- local plate=slab(host,left,451,right-left,114,ink,.035)
- words(plate,if other==id then "WEAPON STATS" else "VS  "..string.upper(Arsenal.GUNS[other].title),17,4,410,27,15,accent,display)
- if not heavy then
-  for i=1,2 do
-   action(self,plate,right-left-231+(i-1)*111,5,104,26,"SLOT "..i,function() self.compareSlot=i self:rebuild() end,if slot==i then "hot" else "tile",13)
-  end
- end
- local cell=(right-left-22)/6
+	local plate=frame(host,left,502,width,111)
+	local comparing=self.showComparison
+	local compare,txt=action(self,plate,width-137,33,137,42,"COMPARE",function()
+		self.showComparison=not self.showComparison
+		self:rebuild()
+	end,"clear",14)
+	txt.Position=UDim2.fromOffset(43,0)
+	txt.Size=UDim2.fromOffset(90,42)
+	txt.FontFace=display
+	local trackSwitch=slab(compare,4,12,36,18,if comparing then accent else Theme.Raised,0,9)
+	slab(trackSwitch,if comparing then 20 else 2,2,14,14,paper,0,7)
+	if comparing then
+		words(plate,"VS  "..string.upper(Arsenal.GUNS[other].title),0,0,width-150,22,14,accent,display)
+	end
+	local cell=(width-145)/6
  for i,name in {"DAMAGE","RPM","RELOAD","MAG","ADS","MOVE"} do
-  local x=14+(i-1)*cell
+  local x=(i-1)*cell
+  if i>1 then frame(plate,x-12,31,1,50,paper,.78) end
   local v=a[i]
   local fmt=({"%.1f","%.0f","%.2fs","%.0f","%.2fs","%.2fx"})[i]
   local shown=fmt:format(v)
   if i==1 and spec.pellets then shown=spec.pellets.." × "..spec.damage end
   if spec.fire=="melee" and (i==3 or i==4 or i==5) then shown="—" end
-  words(plate,name,x,34,cell-4,17,12,fog,mono)
-  words(plate,shown,x,52,cell-4,29,21,paper,display)
+  words(plate,name,x,25,cell-14,21,15,fog,display)
+  words(plate,shown,x,46,cell-14,36,if spec.pellets then 20 else 25,paper,display)
   local diff=v-b[i]
   local good=if i==3 or i==5 then diff<0 else diff>0
   local change=if shown=="—" or math.abs(diff)<.001 then "—" else (if diff>0 then "+" else "")..fmt:format(diff)
-  words(plate,change,x,81,cell-5,22,14,if change=="—" then fog elseif good then Theme.Health else Theme.Hot,mono)
+  if comparing then words(plate,change,x,81,cell-5,22,14,if change=="—" then fog elseif good then Theme.Health else Theme.Hot,mono) end
  end
 	local track = Mods.track(id)
 	local xp = (prof.weaponXP or {})[id] or 0
 	local rank = Mods.rank(id,xp)
 	local nextRank = math.min(rank+1,#track)
 	local need = Mods.threshold(nextRank)
-	local reward = track[nextRank]
-	local name = Mods.FINISH[reward] or Mods.LIST[reward].title
-	local width = right-left
-	local bar = slab(host,left,if pale then 292 else 381,width,61,ink,.05)
-	local progress = if rank==#track then "MASTERED" else `{xp} / {need} XP   + {name}`
-	words(bar,`R{rank}   {progress}`,12,1,width-164,28,14,paper,mono)
-	local stride = (width-155)/#track
-	for i, prize in track do
-		local baseXP = Mods.threshold(i-1)
-		local f = math.clamp((xp-baseXP)/(Mods.threshold(i)-baseXP),0,1)
-		local x = 12+(i-1)*stride
-		slab(bar,x,32,stride-3,5,Theme.Raised,0,2)
-		if f>0 then slab(bar,x,32,(stride-3)*f,5,accent,0,2) end
-		words(bar,if Mods.FINISH[prize] then "◆" else tostring(i),x,37,stride-3,20,12,if i<=rank then accent else fog,mono,"center")
-	end
-	action(self,bar,width-137,10,125,40,if self.mastery then "STATS" else "REWARDS",function()
-		self.mastery = not self.mastery
+	local bar=frame(host,right-346,93,346,64)
+	local baseXP=Mods.threshold(rank)
+	local progress=if rank==#track then 1 else math.clamp((xp-baseXP)/math.max(1,need-baseXP),0,1)
+	words(bar,"MASTERY  "..rank,0,0,119,30,17,paper,display)
+	words(bar,if rank==#track then "MAX" else xp.." / "..need.." XP",115,0,135,30,14,fog,display)
+	local _,rewardText=action(self,bar,251,-2,95,34,if self.mastery then "STATS" else "REWARDS",function()
+		self.mastery=not self.mastery
 		self:rebuild()
-	end,"tile",14)
+	end,"clear",15)
+	rewardText.TextColor3=accent
+	rewardText.FontFace=display
+	slab(bar,0,35,346,7,Theme.Raised,0,4)
+	if progress>0 then slab(bar,0,35,346*progress,7,accent,0,4) end
 	if self.mastery then
-		plate.Visible = false
-		local panel = slab(host,left,if pale then 168 else 451,width,114,ink,.02)
+		plate.Visible=false
+		local panel=slab(host,left,502,width,114,ink,.02)
 		local cols = math.ceil((#track+1)/3)
 		local cellW = (width-12)/cols
 		local current = prof.mods[id] and prof.mods[id].finish
@@ -1738,6 +1765,7 @@ function Menu:build_gunsmith(screen)
  if id=="revolver" then
   action(self,host,right-180,137,180,35,if Config.values.volt then "VOLT   ON" else "VOLT   OFF",function()
    Config.values.volt=not Config.values.volt
+   Config.settingsChanged=true
    self.ctx.weapon:set_mods(id,self:picked_mods())
    if self.armory.gun then self.armory.gun.key="" end
    self.armory:focus(id,self:picked_mods())
@@ -1745,36 +1773,22 @@ function Menu:build_gunsmith(screen)
   end,if Config.values.volt then "hot" else "tile",15)
  end
 
-	local equipX=left
-	local equipY=if pale then 355 else 581
-	local equipW=right-left
+	local equipY=94
 	local modAvailable=false
 	for _,part in Mods.SLOTS do
 		if #Mods.options(id,part.id)>0 then modAvailable=true break end
 	end
-	if D==1 then
-		local desc=words(host,info.about,left,504,equipW-280,60,16,paper,Theme.Body)
-		desc.TextWrapped=true
-	end
-	local available=equipW-(if owned and modAvailable then 196 else 0)
-	if owned then
-		local at=table.find(prof.loadout,id)
-		local line=slab(host,equipX,equipY,available,50,ink,.08)
-		local status=if at==slot then "EQUIPPED" elseif at then "IN SLOT "..at else "PREVIEW"
-		words(line,status,16,0,122,50,15,if at==slot then accent else paper,display)
-		words(line,if heavy then "Heavy weapons use slot 3" else "Click a weapon to set slot "..slot,140,0,available-152,50,15,fog,Theme.Body,"right")
-	else
-		local lock=slab(host,equipX,equipY,available,50,ink,.06)
-		words(lock,"LOCKED   /   LEVEL "..info.unlockLevel,16,0,290,50,18,accent,display)
+	if owned and modAvailable then
+		local _,text=action(self,host,right-493,equipY,135,42,if self.customizing then "DONE" else "ATTACHMENTS",function()
+			self:customize(not self.customizing)
+		end,"tile",15)
+		text.FontFace=display
+	elseif not owned then
 		local online=self.ctx.online
 		local level=online.levels[online.me] or MetaRef.level(online.meta and online.meta.xp or 0)
-		words(lock,"YOUR LEVEL   "..level,available-230,0,210,50,15,fog,mono,"right")
-	end
-	if owned and modAvailable then
-		action(self,host,right-184,equipY,184,50,if self.customizing then "DONE" else "ATTACHMENTS",function() self:customize(not self.customizing) end,if self.customizing then "paper" else "tile")
+		words(host,"YOUR LEVEL   "..level,right-493,equipY,135,42,14,fog,display)
 	end
 end
-
 
 function Menu:toggle_row(panel,y,text,key,_)
 	local on=Config.values[key]
@@ -1832,6 +1846,7 @@ function Menu:build_settings(screen)
 			local chosen=math.abs(values.cam_distance-preset[2])<.01 and math.abs(values.cam_side-preset[3])<.01 and math.abs(values.cam_height-preset[4])<.01
 			action(self,p,24+(i-1)*115,21,108,38,preset[1],function()
 				values.cam_distance,values.cam_side,values.cam_height=preset[2],preset[3],preset[4]
+				Config.settingsChanged=true
 				self:rebuild()
 			end,if chosen then "hot" else "dark",15)
 		end
@@ -1841,7 +1856,6 @@ function Menu:build_settings(screen)
 		self:slider_row(p,230,"Height","cam_height",-.3,1,.05,"%.2f m",145)
 		self:slider_row(p,273,"Field of view","fov",65,100,1,"%d",145)
 		self:slider_row(p,316,"Shake","shake",0,1.5,.05,"%",145)
-		self:choice_row(p,354,"Stretch","aspect",{0,1,2,3},{"Native","16:10","4:3","5:4"},119)
 		action(self,host,24,493,164,43,"RESET CAMERA",reset,"dark",15)
 		action(self,host,322,493,174,43,"DONE",close,"hot",18)
 		return
@@ -1868,17 +1882,21 @@ function Menu:build_settings(screen)
 		words(panel,s,26,y,600,26,15,accent,Theme.Heavy)
 	end
 	if self.tab=="game" then
-		section("INPUT",78)
-		local a=block(110,166)
-		self:slider_row(a,18,if Input.touch then "Look sensitivity" else "Mouse sensitivity","sens",.2,3,.05,"%.2fx",224)
-		self:slider_row(a,67,"Aim sensitivity","aim_sens",.2,1.5,.05,"%.2fx",224)
-		self:toggle_row(a,116,"Invert vertical look","invert_y",224)
-		section("COMBAT",301)
-		local b=block(337,165)
-		self:choice_row(b,20,"Aim view","aim_view",{1,2},{"First person","Third person"},224)
+		section("INPUT",52)
+		local a=block(81,185)
+		self:slider_row(a,8,if Input.touch then "Look sensitivity" else "Mouse sensitivity","sens",.2,3,.05,"%.2fx",224)
+		self:slider_row(a,51,"Aim sensitivity","aim_sens",.2,1.5,.05,"%.2fx",224)
+		self:toggle_row(a,94,"Invert vertical look","invert_y",224)
+		if not Input.touch then
+			self:choice_row(a,138,"Sprint","sprint_toggle",{false,true},{"Hold","Toggle"},224)
+		end
+		section("COMBAT & VIEW",282)
+		local b=block(313,186)
+		self:choice_row(b,112,"Stretch","aspect",{0,1,2,3},{"Native","16:10","4:3","5:4"},224)
+		self:choice_row(b,12,"Aim view","aim_view",{1,2},{"First person","Third person"},224)
 		local names,numbers={},{}
 		for i,entry in Config.OUTLINES do names[i],numbers[i]=entry[1],i end
-		self:choice_row(b,93,"Enemy outline","outline",numbers,names,190)
+		self:choice_row(b,61,"Enemy outline","outline",numbers,names,190)
 	elseif self.tab=="aim" then
 		local box=slab(panel,26,91,224,225,Color3.fromRGB(57,62,64),0)
 		self.cross_preview=box
@@ -1887,6 +1905,7 @@ function Menu:build_settings(screen)
 		for i,set in {{"Dot",0,0,4,true},{"Cross",7,4,2,false},{"Fine",5,3,1,true}} do
 			action(self,panel,26+(i-1)*76,369,71,38,set[1],function()
 				values.cross_size,values.cross_gap,values.cross_width,values.cross_dot=set[2],set[3],set[4],set[5]
+				Config.settingsChanged=true
 				self:rebuild()
 			end,"dark",15)
 		end
@@ -1918,7 +1937,7 @@ function Menu:build_settings(screen)
 		local n=math.ceil(#rows/2)
 		for i,row in rows do
 			local px=20+math.floor((i-1)/n)*370
-			local py=80+(i-1)%n*(if Input.touch then 61 else 49)
+			local py=66+(i-1)%n*(if Input.touch then 61 else 45)
 			local tile=slab(panel,px,py,357,if Input.touch then 56 else 43,ink,.34)
 			if Input.touch then
 				words(tile,row[1],14,3,329,24,15,accent)
@@ -1931,7 +1950,9 @@ function Menu:build_settings(screen)
 				action(self,tile,207,5,144,33,if self.waiting==id then "Press a key" else key,function()self.waiting=id self:rebuild()end,if self.waiting==id then "hot" else "paper",14)
 			end
 		end
-		if not Input.touch then words(panel,"LMB  Fire        RMB  Aim        1–5  Gear        M  Menu",26,478,717,30,14,fog,mono) end
+		if not Input.touch then
+			words(panel,if self.waiting then "Press a key   /   Esc to cancel" else "LMB  Fire        RMB  Aim        1–5  Gear        M  Menu",26,478,717,30,14,fog,mono)
+		end
 	elseif self.tab=="video" then
 		section("LIGHTING",83)
 		local p=block(117,143)
@@ -1995,11 +2016,8 @@ local function badge(parent,id,x,y,size,locked)
 	})
 end
 
-local function description(panel,text,y,height,size,color)
-	local line=words(panel,text,26,y,382,height,size,color,Theme.Body)
-	line.TextWrapped=true
-	line.TextTruncate=Enum.TextTruncate.None
-	line.TextYAlignment=Enum.TextYAlignment.Top
+local function outlineCard(tile,color,thickness)
+	make("UIStroke",tile,{ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Color=color,Thickness=thickness})
 end
 
 local function accountLevel(online)
@@ -2015,62 +2033,57 @@ function Menu:buildEquipment(host,perks)
 	local pick=if options[self[key]] then self[key] elseif options[equipped] then equipped else order[1]
 	local info=options[pick]
 	local active=pick==equipped
-	local width=math.min(1192,self.w-56)
-	local x=(self.w-width)/2
-	local left=width-448
-	local grid=slab(host,x,76,left,556,ink,.035,10)
-	words(grid,if perks then "PERKS" else "GADGETS",24,15,232,42,30,paper,display)
-	words(grid,if perks then "PLAYER LEVEL   "..level else "01   /   ACTIVE SLOT",left-292,18,268,34,15,accent,mono,"right")
-	local pair=Utility.info().title.."    +    "..perkTitle(Config.values.talent)
-	words(grid,"EQUIPPED    /    "..string.upper(pair),25,58,left-50,26,15,fog,mono)
-	local cell=(left-58)/2
+	local left=if perks then math.min(910,math.floor(self.w*.57)) else 358
+	local grid=frame(host,0,72,left,576,ink,.055)
+	frame(grid,left-1,0,1,576,paper,.88)
+	local cell=(left-63)/4
 	for i,id in order do
 		local item=options[id]
 		local selected=pick==id
 		local using=equipped==id
-		local w=if i==#order and i%2==1 then left-48 else cell
-		local locked=perks and level<item.unlockLevel
-		local gap=if perks then 6 else 10
-		local height=if perks then 68 else 100
-		local tile=action(self,grid,24+(i-1)%2*(cell+10),100+math.floor((i-1)/2)*(height+gap),w,height,"",function()
+		local x=if perks then 18+(i-1)%4*(cell+9) else 16
+		local y=if perks then 16+math.floor((i-1)/4)*183 else 15+(i-1)*78
+		local w=if perks then cell else left-32
+		local tile=action(self,grid,x,y,w,if perks then 174 else 70,"",function()
 			self[key]=id
 			self:rebuild()
-		end,if selected then "paper" else "tile")
-		local color=if selected then ink else paper
-		local tint=if selected then ink else item.color
+		end,if selected then "tile" else "dark")
 		if perks then
-			badge(tile,id,12,7,54,locked)
-			if locked then
-				local slash=slab(tile,9,32,60,3,Theme.Hot,0,2)
-				slash.Rotation=-38
-				words(tile,"LV "..item.unlockLevel,w-64,9,54,24,13,tint,mono,"right")
-			end
-			words(tile,string.upper(item.title),77,7,w-(if locked then 141 else 86),28,18,color,display)
-			words(tile,if using then "EQUIPPED" else item.stat.."  "..item.detail,77,34,w-86,24,14,
-				if using then tint elseif selected then ink else fog,Theme.Bold)
+			local locked=level<item.unlockLevel
+			local size=math.min(136,cell-12)
+			badge(tile,id,(w-size)/2,72-size/2,size,locked)
+			if selected then outlineCard(tile,accent,2) end
+			if locked then words(tile,"LV "..item.unlockLevel,6,3,w-12,19,12,fog,mono,"right") end
+			words(tile,string.upper(item.title),3,139,w-6,29,math.min(17,w/9),if using then accent else paper,display,"center")
 		else
-			self:gear_icon(tile,id,nil,8,16,79,68)
-			words(tile,item.cooldown.."s  /  ACTIVE",94,12,w-102,19,13,tint,mono)
-			words(tile,string.upper(item.title),94,32,w-103,34,21,color,display)
-			words(tile,if using then "EQUIPPED" else item.tag,94,66,w-102,23,14,if using then tint elseif selected then ink else fog,Theme.Bold)
+			self:gear_icon(tile,id,nil,9,6,126,58)
+			if selected then slab(tile,0,4,4,62,accent,0,2) end
+			words(tile,string.upper(item.title),143,0,w-147,70,17,if using then accent else paper,display)
 		end
-		if using then slab(tile,0,12,5,height-24,item.color,0,2) end
 	end
-
-	local panel=slab(host,x+left+14,76,434,556,ink,.015,10)
-	local hero=slab(panel,14,14,406,183,Theme.Raised,0,7)
-	make("UIGradient",hero,{Rotation=55,Color=ColorSequence.new(paper,info.color)})
-	words(hero,if perks then info.tag else "ACTIVE",15,9,160,20,14,info.color,mono)
-	words(hero,string.format("%02d / %02d",table.find(order,pick),#order),271,9,120,20,14,fog,mono,"right")
-	if perks then badge(hero,pick,131,20,144)
-	else self:gear_icon(hero,pick,nil,53,18,300,155) end
-	words(panel,string.upper(info.title),25,209,384,43,32,paper,display)
-	words(panel,if perks then info.stat.."   "..string.upper(info.detail) else info.cooldown.."s   COOLDOWN",26,256,382,32,19,info.color,Theme.Bold)
-	description(panel,info.about,304,83,18,paper)
-	description(panel,info.how,393,78,16,fog)
+	local width=self.w-left-58
+	local panel=frame(host,left+30,80,width,555)
+	words(panel,string.upper(info.title),0,1,width,55,if perks then 40 else 49,paper,display)
+	local buttonWidth=if perks then math.min(322,width) else 236
+	local buttonX=if perks then (width-buttonWidth)/2 else width-buttonWidth
+	if perks then
+		words(panel,info.stat,0,57,155,42,32,accent,display)
+		words(panel,info.detail,152,59,width-153,38,19,paper,display)
+		badge(panel,pick,(width-270)/2,103,270)
+	else
+		words(panel,"COOLDOWN",0,58,140,38,22,paper,display)
+		words(panel,info.cooldown.."s",140,58,160,38,26,accent,display)
+		self:gear_icon(panel,pick,nil,20,99,width-40,330)
+	end
+	local descWidth=if perks then width else width-buttonWidth-20
+	local y=if perks then 375 else 439
+	local about=words(panel,info.about,0,y,descWidth,54,17,paper,Theme.Bold,if perks then "center" else "left")
+	about.TextWrapped=true
+	local how=words(panel,info.how,0,y+54,descWidth,48,15,fog,Theme.Body,if perks then "center" else "left")
+	how.TextWrapped=true
 	local locked=perks and level<info.unlockLevel
 	local caption=if locked then "UNLOCK AT LEVEL "..info.unlockLevel elseif active then (if perks then "REMOVE PERK" else "EQUIPPED") elseif perks then "EQUIP PERK" else "EQUIP GADGET"
-	action(self,panel,22,479,390,55,caption,function()
+	action(self,panel,buttonX,488,buttonWidth,55,caption,function()
 		if locked then return end
 		if perks then
 			Config.values.talent=if active then "none" else pick
@@ -2083,44 +2096,50 @@ function Menu:buildEquipment(host,perks)
 end
 
 function Menu:equipmentPage(host,profile)
-	local width=math.min(1096,self.w-48)
-	local pane=slab(host,(self.w-width)/2,78,width,548,ink,.04,12)
-	words(pane,"LOADOUTS",24,16,width-48,42,30,paper,display)
-	local gadget=Utility.LIST[Utility.equipped()]
-	words(pane,"CURRENT    /    "..gadget.title.."    +    "..perkTitle(Config.values.talent),24,58,width-48,32,16,fog,Theme.Bold)
-	local w=(width-76)/3
+	local width=math.min(1460,self.w-52)
+	local pane=frame(host,(self.w-width)/2,92,width,530)
+	local w=(width-32)/3
 	for i=1,3 do
 		local entry=(profile.presets or {})[tostring(i)]
 		local active=isCurrent(entry,profile)
 		local requiredLevel=0
-		local tile=slab(pane,24+(i-1)*(w+14),105,w,419,Theme.Raised,.12)
-		words(tile,"LOADOUT  0"..i,16,12,w-126,34,19,paper,display)
-		words(tile,if active then "ACTIVE" elseif entry then "SAVED" else "EMPTY",w-110,12,94,34,14,if active then accent else fog,mono,"right")
+		local tile=slab(pane,(i-1)*(w+16),0,w,530,ink,.05)
+		outlineCard(tile,if active then accent else Theme.Raised,if active then 2 else 1)
+		words(tile,"LOADOUT  0"..i,18,8,w-125,48,25,paper,display)
+		words(tile,if active then "ACTIVE" elseif entry then "SAVED" else "EMPTY",w-112,10,94,44,17,if active then accent else fog,display,"right")
+		frame(tile,0,62,w,1,paper,.87)
 		if entry then
 			for slot,id in entry.gear do
 				local mods=(entry.mods or {})[id] or {}
-				local y=52+(slot-1)*71
-				self:gear_icon(tile,id,mods,12,y+5,101,55)
-				words(tile,Arsenal.GUNS[id].title,124,y+6,w-132,28,16,paper,Theme.Bold)
+				local row=slab(tile,13,75+(slot-1)*89,w-26,81,Theme.Raised,.55)
+				local px=math.floor(w*.5)
+				self:gear_icon(row,id,mods,7,5,px-13,70)
+				words(row,string.upper(Arsenal.GUNS[id].title),px,12,w-px-31,30,17,paper,display)
 				local count=0
 				for key in mods do if key~="finish" then count+=1 end end
 				local locked=not profile.owned[id]
 				local level=Arsenal.GUNS[id].unlockLevel
 				if locked then requiredLevel=math.max(requiredLevel,level) end
-				local note=if locked then "Unlock at level "..level elseif count==0 then "Stock" else count.." mods"
-				words(tile,note,124,y+33,w-132,22,14,if locked then accent else fog,Theme.Body)
+				local note=if locked then "LEVEL "..level elseif count==0 then "STOCK" else count.." ATTACHMENT"..(if count==1 then "" else "S")
+				words(row,note,px,43,w-px-30,24,14,if locked then accent else fog,display)
 			end
 			local perkLevel=Gadgets.required(entry.talent)
 			if perkLevel>accountLevel(self.ctx.online) then requiredLevel=math.max(requiredLevel,perkLevel) end
 			local spec=Utility.LIST[entry.gadget]
-			if spec then self:gear_icon(tile,entry.gadget,nil,20,274,76,51) end
-			words(tile,if spec then spec.title else "Gadget",124,274,w-132,24,16,paper,Theme.Bold)
-			words(tile,perkTitle(entry.talent)..(if perkLevel>accountLevel(self.ctx.online) then "  /  LV "..perkLevel else ""),124,299,w-132,24,15,accent,Theme.Body)
+			frame(tile,16,351,w-32,1,paper,.85)
+			frame(tile,w/2,370,1,61,paper,.85)
+			if spec then self:gear_icon(tile,entry.gadget,nil,9,370,56,60) end
+			if Gadgets.perks[entry.talent] then badge(tile,entry.talent,w/2+6,372,56) end
+			for n,label in {"GADGET","PERK"} do
+				local tx=67+(n-1)*w/2
+				words(tile,label,tx,365,w/2-70,24,13,fog,display)
+				local title=if n==1 then (if spec then spec.title else "None") else perkTitle(entry.talent)
+				words(tile,string.upper(title),tx,389,w/2-72,46,15,paper,display).TextWrapped=true
+			end
 		else
-			words(tile,"EMPTY SLOT",12,126,w-24,38,22,fog,display,"center")
-			local text=words(tile,"Save your current weapons, attachments, gadget and perk here.",28,170,w-56,92,16,fog,Theme.Body,"center")
-			text.TextWrapped=true
-			text.TextTruncate=Enum.TextTruncate.None
+			local plus=slab(tile,(w-76)/2,178,76,76,Theme.Raised,.22)
+			words(plus,"+",0,0,76,76,53,paper,Theme.Bold,"center")
+			words(tile,"EMPTY LOADOUT SLOT",12,266,w-24,38,21,fog,display,"center")
 		end
 		local function send(mode)
 			if not profile.loaded or os.clock()<(self.nextPreset or 0) then return end
@@ -2130,18 +2149,18 @@ function Menu:equipmentPage(host,profile)
 		end
 		local half=(w-40)/2
 		if active then
-			words(tile,"CURRENT BUILD",16,356,w-32,46,16,accent,display,"center")
+			words(tile,"CURRENT BUILD",16,456,w-32,46,16,accent,display,"center")
 		elseif not entry then
-			action(self,tile,16,356,w-32,46,"SAVE CURRENT",function() send("save") end,"paper",16)
+			action(self,tile,16,456,w-32,46,"SAVE CURRENT",function() send("save") end,"tile",16)
 		elseif self.confirmSave==i then
-			action(self,tile,16,356,half,46,"CANCEL",function() self.confirmSave=nil self:rebuild() end,"dark",15)
-			action(self,tile,24+half,356,half,46,"CONFIRM SAVE",function() send("save") end,"hot",14)
+			action(self,tile,16,456,half,46,"CANCEL",function() self.confirmSave=nil self:rebuild() end,"dark",15)
+			action(self,tile,24+half,456,half,46,"CONFIRM SAVE",function() send("save") end,"hot",14)
 		else
-			action(self,tile,16,356,half,46,"OVERWRITE",function() self.confirmSave=i self:rebuild() end,"dark",14)
+			action(self,tile,24+half,456,half,46,"OVERWRITE",function() self.confirmSave=i self:rebuild() end,"dark",14)
 			if requiredLevel>0 then
-				words(tile,"LEVEL "..requiredLevel,24+half,356,half,46,16,accent,display,"center")
+				words(tile,"LEVEL "..requiredLevel,16,456,half,46,16,accent,display,"center")
 			else
-				action(self,tile,24+half,356,half,46,"LOAD",function() send("load") end,"paper",16)
+				action(self,tile,16,456,half,46,"LOAD",function() send("load") end,"hot",16)
 			end
 		end
 	end

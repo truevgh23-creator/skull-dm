@@ -8,6 +8,7 @@ local Config = require(script.Parent.Config)
 
 -- virtual: «нажатые клавиши» от пальцев на телефоне, touch: играем пальцами
 local I = { latched = {}, virtual = {}, touch = false, wheel = 0, focused = true }
+local sprintOn = false
 local RMB = Enum.UserInputType.MouseButton2
 local aimHeld = false
 
@@ -30,6 +31,10 @@ function I.start()
 	end)
 	UIS.InputBegan:Connect(function(input, processed)
 		I.focused = true
+		if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Config.keys.sprint
+			and Config.values.sprint_toggle and I.captured() and not Config.frozen then
+			sprintOn = not sprintOn
+		end
 		if input.UserInputType == RMB then
 			setAim(true, if processed then "processed" else "input")
 			return
@@ -49,6 +54,7 @@ function I.start()
 		end
 	end)
 	GuiService.MenuOpened:Connect(function()
+		sprintOn = false
 		aimHeld = false
 	end)
 	UIS.InputChanged:Connect(function(input)
@@ -60,6 +66,7 @@ function I.start()
 		I.focused = true
 	end)
 	UIS.WindowFocusReleased:Connect(function()
+		sprintOn = false
 		I.focused = false
 		aimHeld = false
 	end)
@@ -82,6 +89,9 @@ end
 function I.held(action: string): boolean
 	if Config.frozen or not I.captured() then
 		return false
+	end
+	if action=="sprint" and Config.values.sprint_toggle then
+		return sprintOn or I.virtual.sprint==true
 	end
 	if down(Config.keys[action]) or I.virtual[action] == true or I.latched[action] == true then
 		return true
@@ -135,7 +145,14 @@ function I.scores(): boolean
 	return I.captured() and UIS:IsKeyDown(Enum.KeyCode.Tab)
 end
 
+function I.resetSprint()
+	sprintOn=false
+end
+
 function I.after_step()
+	if Config.locked or Config.frozen or not I.focused or GuiService.MenuIsOpen or not Config.values.sprint_toggle then
+		sprintOn=false
+	end
 	table.clear(I.latched)
 end
 

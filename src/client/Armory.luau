@@ -124,60 +124,47 @@ end
 local function workbench(room)
 	local rgb = Color3.fromRGB
 	local black, iron, steel = rgb(22, 27, 32), rgb(39, 49, 56), rgb(74, 86, 91)
-	local canvas, brass = rgb(48,43,43), rgb(173, 137, 82)
-	local metal = Enum.Material.Metal
-	local function box(x, y, z, w, h, d, color, material)
-		-- Камера смещена влево из-за списка оружия. Компенсируем параллакс
-		-- отдельно для дальней стены и предметов на переднем плане.
-		local shift = if z < -1 then 0.24 else 0.1
-		return block(room, V(w, h, d), V(x + shift, y, z), color, material)
+	local metal=Enum.Material.Metal
+	local amber=rgb(255,182,79)
+	-- Recessed range bay, kept clear around the turntable.
+	local function box(x,y,z,w,h,d,color,material)
+		return block(room,V(w,h,d),V(x+.24,y,z),color,material)
 	end
-
-	box(0, 0, -1.88, 24, 8, 0.18, iron)
-	box(0, 0, -1.73, 3.42, 3, 0.12, rgb(115,99,82))
-	box(0, 1.21, -1.46, 3.55, 0.28, 0.65, black, metal)
-	box(0, 1.05, -1.35, 2.45, 0.075, 0.38, iron)
-	box(0, 1.006, -1.35, 2.32, 0.018, 0.31, rgb(255,202,79), Enum.Material.Neon)
-	box(0, -0.85, -0.69, 20, 0.14, 2.1, steel, metal)
-	box(0, -0.77, -0.55, 2.87, 0.02, 1.49, iron)
-	box(0, -1.89, -0.6, 20, 2, 1.8, black)
-
-	for _, side in { -1, 1 } do
-		-- Боковые ниши с полками и запасными магазинами.
-		local function shelf(x, y, z, w, h, d, color)
-			box(side*x, y, z, w, h, d, color, metal)
-		end
-		shelf(1.76, 0, -1.51, 0.1, 3.4, 0.52, black)
-		shelf(2.94, 0, -1.51, 0.12, 3.4, 0.52, black)
-		for _, y in { -0.13, 0.65, 1.18 } do
-			shelf(2.35, y, -1.47, 1.12, 0.07, 0.61, black)
-		end
-		for i = 0, 3 do
-			local x = 1.96 + 0.145*i
-			shelf(x, 0.12, -1.44, 0.106, 0.43, 0.23, iron)
-			shelf(x, -0.07, -1.44, 0.125, 0.05, 0.26, black)
-			shelf(x, 0.33, -1.44, 0.09, 0.047, 0.21, steel)
-			shelf(x, 0.371, -1.44, 0.047, 0.038, 0.17, brass)
-		end
-		for i = 0, 2 do
-			shelf(2.34, 0.75 + i*0.14, -1.45, 0.82, 0.12, 0.4, canvas)
-			shelf(2.12, 0.75 + i*0.14, -1.24, 0.17, 0.065, 0.02, steel)
-		end
-
-		-- Полевые кейсы с утопленной ручкой, замками и усиленными углами.
-		local cx = side * 2.03
-		box(cx, -0.56, -0.76, 1.06, 0.44, 0.66, canvas, metal)
-		box(cx, -0.445, -0.76, 1.08, 0.026, 0.68, black)
-		for _, sign in { -1, 1 } do
-			box(cx+sign*0.45, -0.56, -0.76, 0.09, 0.47, 0.69, iron)
-			box(cx+sign*0.29, -0.47, -0.417, 0.095, 0.15, 0.038, black)
-			box(cx+sign*0.29, -0.47, -0.39, 0.064, 0.096, 0.03, brass, metal)
-			box(cx+sign*0.12, -0.56, -0.405, 0.04, 0.046, 0.09, steel)
-		end
-		box(cx, -0.56, -0.36, 0.26, 0.048, 0.05, black)
+	box(0,0,-2.36,26,10,.16,black)
+	for i=-5,5 do
+		box(i*.97,0,-2.22,.96,4,.10,if i==0 then rgb(75,81,91) else rgb(61,67,77))
 	end
-	lamp(room, V(0.24, 0.78, -1.02), 2.75, 1.55, rgb(255,202,138))
-	lamp(room, V(-0.55, 0.49, 0.95), 3.2, 0.78, rgb(255, 242, 222))
+	box(0,-.96,-1,22,.12,4,iron)
+	box(0,-.85,-2.08,22,.10,.08,black)
+	for _,side in {-1,1} do
+		local x=side*1.93
+		box(x,0,-1.99,.16,3,.32,black,metal)
+		box(x,.58,-1.77,.49,.10,.15,iron)
+		box(x,.565,-1.687,.36,.031,.023,amber,Enum.Material.Neon)
+		box(side*1.57,-.895,-1.10,.046,.008,1.96,rgb(176,126,56))
+		-- Matte silhouettes at the edges, away from the gun.
+		for i=0,1 do
+			local px=x+side*(i*.52-.17)
+			local z=-1.52-i*.16
+			if side>0 then
+				box(px,-.58,z,.038,.64,.04,black)
+				box(px,-.16,z,.31,.46,.045,steel)
+				box(px,.13,z,.16,.13,.045,steel)
+				box(px,-.14,z+.027,.19,.28,.012,iron)
+				box(px,-.12,z+.036,.055,.07,.009,rgb(146,123,93))
+			else
+				for j=0,i do
+					local y=-.72+j*.36
+					box(px,y,z,.50,.35,.42,iron)
+					box(px,y+.11,z,.51,.024,.43,black)
+					box(px,y+.03,z+.22,.15,.035,.025,steel)
+				end
+			end
+		end
+	end
+	lamp(room,V(.24,.22,-1.42),2.55,1.24,rgb(209,222,255))
+	lamp(room,V(-.55,.55,1.02),3.25,.84,rgb(235,240,255))
+	lamp(room,V(.35,.68,-.46),1.46,1.38,rgb(255,185,108))
 end
 
 function Armory:build()
@@ -186,7 +173,7 @@ function Armory:build()
 	workbench(room)
 	self.room = room
 	local blur = Instance.new("DepthOfFieldEffect")
-	blur.FarIntensity = 0.48
+	blur.FarIntensity = 0.63
 	blur.NearIntensity = 0
 	blur.InFocusRadius = 1.7
 	blur.Enabled = false
@@ -234,20 +221,29 @@ function Armory:focus(id: string, equipped: { [string]: string }, paint: number?
 	holder.Parent = self.room
 end
 
+function Armory:clearDisplay()
+	if not self.gun then return end
+	self.gun.root:destroy()
+	self.gun.holder:Destroy()
+	self.gun=nil
+	self.spin=0
+end
+
 function Armory:drag(amount: number)
 	self.spin += amount
 end
 
 function Armory:step(delta: number, camera: CFrame)
 	self.clock += delta
+	self.blur.FocusDistance = (camera.Position - ORIGIN).Magnitude * S
 	local gun = self.gun
+	if not gun then return end
 	local k = self.fit * (1 - 0.045 * math.exp(-17 * self.clock))
 	local flat = gun.id == "vector"
 	local yaw = math.pi / 2 + self.spin + (if flat then 0 else sin(self.clock * 0.6) * 0.3)
 	local base = CFrame.new(ORIGIN) * CFrame.Angles(if flat then 0 else 0.12, 0, 0) * CFrame.Angles(0, yaw, 0)
 	gun.root.scale = V(k, k, k)
 	gun.root:render(base * CFrame.new(-gun.center * k), gun.holder)
-	self.blur.FocusDistance = (camera.Position - ORIGIN).Magnitude * S
 end
 
 -- Масштабируем только оружие, чтобы верстак не прыгал при смене модели.
@@ -256,7 +252,7 @@ function Armory:view(aspect: number, from: number, to: number, middle: number, t
 	local height = 2 * tan(rad(FOV / 2)) * distance
 	local width = height * aspect
 	local gun = self.gun
-	self.fit = min(width * (to - from) * 0.84 / gun.length, height * tall * 0.8 / gun.height, 2 / gun.length)
+	if gun then self.fit = min(width * (to - from) * 0.84 / gun.length, height * tall * 0.8 / gun.height, 2.65 / gun.length) end
 	return CFrame.new(ORIGIN + V((0.5 - (from + to) / 2) * width, (middle - 0.5) * height, distance)), FOV
 end
 

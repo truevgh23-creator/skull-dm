@@ -56,7 +56,11 @@ function Canvas:take(kind: string)
 	local item = pool[index]
 	if not item then
 		local object
-		if kind == "text" then
+		if kind == "sprite" then
+			object = Instance.new("ImageLabel")
+			object.BackgroundTransparency = 1
+			item = { object = object, cache = {} }
+		elseif kind == "text" then
 			object = Instance.new("TextLabel")
 			object.BackgroundTransparency = 1
 			object.FontFace = Theme.Bold
@@ -101,6 +105,16 @@ function Canvas:take(kind: string)
 	set(item, "ZIndex", self.z)
 	set(item, "Visible", true)
 	return item
+end
+
+function Canvas:sprite(content, offset, rect, x, y, size, alpha)
+	local item = self:take("sprite")
+	set(item, "ImageContent", content)
+	set(item, "ImageRectOffset", offset)
+	set(item, "ImageRectSize", rect)
+	set(item, "Position", UDim2.fromOffset(x, y))
+	set(item, "Size", UDim2.fromOffset(size, size))
+	set(item, "ImageTransparency", 1-alpha)
 end
 
 function Canvas:finish()

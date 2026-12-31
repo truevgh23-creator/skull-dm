@@ -15,10 +15,14 @@ end
 local function climb(height, ceiling, dt)
 	local p=fixture()
 	p.delta=dt
+	p.model=load("Stickman").new()
+	p.model:acrobat("flip")
+	p.model:animate(.18,forward,0,0,1)
 	p.world:add(CF.new(0,height/2,-1.52),V.new(4,height,2))
 	if ceiling then p.world:add(CF.new(0,2.7,0),V.new(4,.25,4)) end
 	p:climb(dt,forward)
 	if not p.mantle then return false end
+	assert(not p.model.trick and not p.model.trickExit and p.model.root.cf==CF.identity)
 	for _=1,90 do
 		p:move()
 		p:climb(dt,forward)
@@ -76,6 +80,7 @@ local input,mathx = load("Input"),load("Mathx")
 load("Perks").POTION_SLOW = 0
 local key = "sprint"
 input.held = function(name) return name == key end
+input.aim=function() return false end
 local function jumper()
 	local p = fixture()
 	p.body.vel = forward*9.4
@@ -83,11 +88,17 @@ local function jumper()
 	p.body.on_floor = true
 	p.utility.poisoned = function() return false end
 	p.utility.speed_mult = function() return 1 end
+	p.weapon={ads=0}
 	p.jump_audio = {play=function() end}
 	p.wall.air_jumped = function() end
 	p.model = load("Stickman").new()
 	return p
 end
+local adsJump=jumper()
+adsJump.jumps_used=1
+adsJump.weapon.ads=1
+adsJump:jump(forward)
+assert(not adsJump.model.trick)
 for _,direction in {forward,V.zero,V.new(1,0,0)} do
 	local p = jumper()
 	p:jump(forward)

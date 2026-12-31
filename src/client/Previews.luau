@@ -185,13 +185,28 @@ local function gadget(kind: string)
 		local function block(x,y,z,w,h,d,c)
 			return Node.box(root,V(w,h,d),V(x,y,z),c)
 		end
-		local lit=extra.color
-		block(0,0,0,.175,.28,.14,lit)
-		for _,k in {-1,1} do block(0,k*.16,0,.2,.06,.17,dark) end
-		block(0,.21,0,.09,.05,.09,steel)
-		block(0,0,-.077,.12,.038,.02,steel)
-		block(0,0,-.077,.038,.12,.021,steel)
-		root.cf=CFrame.Angles(.16,-.32,-.13)
+		-- Red medical injector for the equipment display only.
+		local red=C(.85,.055,.085)
+		local shell=C(.94,.94,.93)
+		local rubber=C(.11,.12,.15)
+		block(0,0,0,.32,.042,.042,steel)
+		block(.008,0,0,.148,.073,.073,red)
+		block(.008,.025,-.037,.139,.009,.003,C(1,.53,.44))
+		for _,side in {-1,1} do
+			block(.008,side*.046,0,.16,.014,.066,rubber)
+			block(.008+side*.083,0,0,.022,.114,.11,dark)
+		end
+		block(-.14,0,0,.108,.13,.12,shell)
+		block(-.211,0,0,.036,.142,.133,rubber)
+		block(-.24,0,0,.023,.099,.098,dark)
+		block(-.14,.074,0,.05,.024,.062,red)
+		block(-.14,0,-.061,.026,.076,.005,red)
+		block(-.14,0,-.061,.076,.026,.006,red)
+		block(.128,0,0,.052,.11,.105,shell)
+		block(.166,0,0,.03,.096,.094,rubber)
+		block(.195,0,0,.04,.055,.053,red)
+		block(.264,0,0,.104,.007,.007,steel)
+		root.cf=CFrame.Angles(.08,-.24,rad(-17))
 	elseif kind == "potion" then
 		Guns.potion(root, Stickman.SKIN)
 	elseif kind == "dart" then
