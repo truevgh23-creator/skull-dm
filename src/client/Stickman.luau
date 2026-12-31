@@ -963,6 +963,9 @@ function Stickman:hold(gun, left_hand: Vector3, right_hand: Vector3, support: nu
 	self:reach_arm(2, gun.cf:PointToWorldSpace(right_hand))
 end
 
+-- Запас на каждую грань в метрах. Применяется только при проверке выстрела.
+local HIT_MARGIN = { head = 0.008, body = 0.012, limb = 0.012 }
+
 -- Все блоки с зоной попадания: по ним строятся хитбоксы
 function Stickman:hit_parts(root: CFrame)
 	local list = {}
@@ -994,7 +997,9 @@ function Stickman:hit_parts(root: CFrame)
 			return
 		end
 		if min(size.X, size.Y, size.Z) >= 0.02 then
-			table.insert(list, { cf = cf, size = size, zone = if head[node] then "head" elseif limbs[node] then "limb" else "body" })
+			local zone = if head[node] then "head" elseif limbs[node] then "limb" else "body"
+			local padded = size + Vector3.one * (2 * HIT_MARGIN[zone])
+			table.insert(list, { cf = cf, size = padded, coreHalf = size * 0.5, zone = zone })
 		end
 	end, false, true)
 	return list

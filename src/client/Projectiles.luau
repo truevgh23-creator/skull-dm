@@ -207,8 +207,8 @@ local function advance(self, projectile, delta: number): boolean
   projectile.vel-=V(0,(spec.gravity or 0)*delta,0)
   to=from+projectile.vel*delta
  end
-local actor = if projectile.own then self.others:ray(from, to) else nil
 	local wall = self.world:raycast(from, to)
+	local actor = if projectile.own then self.others:ray(from, to, if wall then wall.distance else nil) else nil
 	if actor and (not wall or actor.distance < wall.distance) then
 		projectile.pos = actor.position
 		impact(self, projectile, actor.position, actor, actor.normal)
