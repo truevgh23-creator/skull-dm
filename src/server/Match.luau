@@ -42,7 +42,6 @@ local HISTORY = 0.6 -- секунд храним, где цель была: пи
 local MAX_SPEED = 45.0
 local SNAPSHOT = 1 / 20
 local SCORES = 0.25 -- как часто сверяется таблица черепов
-local SAVE_EVERY = 10.0
 
 local SKULL_MAGNET = 3.0
 local SKULL_DELAY = 0.5
@@ -56,7 +55,7 @@ Match.__index = Match
 function Match.new(world, data, send)
 	local self = setmetatable({
 		world = world, send = send, actors = {}, darts = {}, skulls = {}, skull_id = 0, time = 0, snapshot_left = 0,
-		spawns = {}, crates = {}, scores = "", scores_left = 0, save_left = SAVE_EVERY,
+		spawns = {}, crates = {}, scores = "", scores_left = 0,
 		profiles = Profiles.new(),
 	}, Match)
 	self.progress = Progress.new(self)
@@ -276,6 +275,7 @@ function Match:vitals(actor, reason: string?)
 end
 
 function Match:spawn(actor)
+	actor.kickContact=nil
 	local spot, yaw = self:pick_spawn(actor)
 	actor.debt,actor.deferUntil,actor.buffUntil=0,0,0
 	actor.debtSource=nil
@@ -319,6 +319,7 @@ end
 
 -- how: чем убили ({ gun, head }), для киллфида
 function Match:kill(victim, attacker, from: Vector3?, how)
+	victim.kickContact=nil
 	victim.alive = false
 	victim.deaths = (victim.deaths or 0) + 1
 	victim.dead_left = if victim.kind == "bot" then Rules.BOT_RESPAWN else Rules.RESPAWN_TIME
@@ -857,28 +858,8 @@ function Match:message(player, what, ...)
 		local gadget=actor.gadget
 		local poisoned=(actor.poisonUntil or 0)>now
 		if action=="kick" and now>=(actor.kickAt or 0) then
-			actor.kickAt=now+.65
-			local dir=rotY(actor.yaw).LookVector
-			local best,dist,which=nil,Gadgets.meleeReach(actor.talent,2.4),nil
-			for i,crate in self.crates do
-				local d=crate.at-actor.pos
-				if crate.hp>0 and d.Magnitude<dist and d.Unit:Dot(dir)>.48 then
-					local hit=self.world:raycast(actor.pos,crate.at)
-					if not hit or hit.box==crate.box then best,dist,which=crate,d.Magnitude,i end
-				end
-			end
-			if best then
-				self:break_crate(actor,which,best)
-			else
-				local target
-				for _,other in self.actors do
-					local d=other.pos-actor.pos
-					if actor~=other and other.alive and d.Magnitude<dist and d.Unit:Dot(dir)>.65 and self:clear_line(actor,other.pos) then
-						target,dist=other,d.Magnitude
-					end
-				end
-				if target then self:damage(target,25,actor,actor.pos,{gun="kick"}) end
-			end
+			actor.kickAt=now+Gadgets.kick.cooldown
+			actor.kickContact=now+Gadgets.kick.contact
 			self.send.others(player,"kick",actor.id)
 			return
 		end
@@ -1209,6 +1190,30 @@ end
 
 -- Шаг сервера ---------------------------------------------------------------
 
+function Match:kickImpact(actor)
+	local dir=rotY(actor.yaw).LookVector
+	local best,dist,which=nil,Gadgets.meleeReach(actor.talent,Gadgets.kick.reach),nil
+	for i,crate in self.crates do
+		local d=crate.at-actor.pos
+		if crate.hp>0 and d.Magnitude<dist and d.Unit:Dot(dir)>Gadgets.kick.crateDot then
+			local hit=self.world:raycast(actor.pos,crate.at)
+			if not hit or hit.box==crate.box then best,dist,which=crate,d.Magnitude,i end
+		end
+	end
+	if best then
+		self:break_crate(actor,which,best)
+	else
+		local target
+		for _,other in self.actors do
+			local d=other.pos-actor.pos
+			if actor~=other and other.alive and d.Magnitude<dist and d.Unit:Dot(dir)>Gadgets.kick.enemyDot and self:clear_line(actor,other.pos) then
+				target,dist=other,d.Magnitude
+			end
+		end
+		if target then self:damage(target,Gadgets.kick.damage,actor,actor.pos,{gun="kick"}) end
+	end
+end
+
 function Match:step_players(delta: number)
 	for _, actor in self.actors do
 		if actor.kind ~= "player" or not actor.deployed then
@@ -1220,6 +1225,10 @@ function Match:step_players(delta: number)
 				self:spawn(actor)
 			end
 			continue
+		end
+		if actor.kickContact and self.time>=actor.kickContact then
+			actor.kickContact=nil
+			if not self.finale then self:kickImpact(actor) end
 		end
 		if (actor.debt or 0)>0 and self.time>=actor.deferUntil then
 			local debt=actor.debt
@@ -1463,11 +1472,6 @@ function Match:step(delta: number)
 	self:step_crates(delta)
 	self:step_scores(delta)
 	self.progress:step(delta)
-	self.save_left -= delta
-	if self.save_left <= 0 then
-		self.save_left = SAVE_EVERY
-		self:save_all()
-	end
 	self.snapshot_left -= delta
 	if self.snapshot_left <= 0 then
 		self.snapshot_left = max(self.snapshot_left + SNAPSHOT, 0)

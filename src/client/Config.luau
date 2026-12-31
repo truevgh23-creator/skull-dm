@@ -8,7 +8,7 @@ C.DEFAULTS = {
 	crosshair = 1, -- номер в C.CROSSHAIRS
 	outline = 1, -- номер в C.OUTLINES
 	fov = 80.0,
-	aspect = 0,
+	aspect = 0, sprint_toggle = false,
 	shake = 1.0, -- тряска экрана
 	cam_distance = 2.1,
 	cam_side = 0.9,
@@ -205,6 +205,23 @@ function C.import(data)
 		end)
 		if ok and code and not C.RESERVED[code] then
 			C.keys[id] = code
+		end
+	end
+	-- Retire the two legacy side-button aliases without stealing other bindings.
+	local used = {}
+	for id, code in C.keys do
+		if id ~= "crouch2" then used[code] = true end
+	end
+	for _, action in C.ACTIONS do
+		local id, default = action[1], action[3]
+		if C.keys[id] == Enum.KeyCode.F13 or C.keys[id] == Enum.KeyCode.F14 then
+			if used[default] then
+				for _, other in C.ACTIONS do
+					if not used[other[3]] then default = other[3] break end
+				end
+			end
+			C.keys[id] = default
+			used[default] = true
 		end
 	end
 	syncSlideKey()

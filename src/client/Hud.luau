@@ -456,6 +456,7 @@ function Hud:rewards(g)
 end
 
 -- Подробности прогресса видны вместе с таблицей матча.
+local PickupArt=require(script.Parent.PerkArt)
 function Hud:collected(g, top: number)
 	local player = self.weapon.player
 	local perks = player.perks
@@ -477,7 +478,9 @@ function Hud:collected(g, top: number)
 	for _, entry in Perks.LIST do
 		local level = perks:level(entry[1])
 		if level > 0 then
-			g:circle(x + 19, y - 5, 3, Perks.color(entry[1]))
+			if not PickupArt.pickup(g,entry[1],x+19,y-5,min(20,step),1) then
+				g:circle(x + 19, y - 5, 3, Perks.color(entry[1]))
+			end
 			g:text(x + 31, y, entry[2], 14, WHITE)
 			g:text(x + 206, y, `×{level}`, 13, Theme.Muted, 1, "right", 35)
 			y += step
@@ -520,8 +523,10 @@ function Hud:offer(g,scoreBottom)
   local mid=y+21+(if touch then s*6 else 0)
   g:rect(x+9,mid-13,32,26,WHITE,a,"tile")
   g:text(x+9,mid+14*.34,if touch then "TAP" else Config.key_name(PERK_KEYS[i]),14,Theme.Navy,a,"center",32,0,Theme.Bold,false)
-  g:text(x+48,mid+6,info[2],21-5*s,WHITE,a,"left",w-91,0,Theme.Display,true)
-  perkMark(g,id,x+w-37,mid-12,tint,a)
+  g:text(x+48,mid+6,info[2],21-5*s,WHITE,a,"left",w-96,0,Theme.Display,true)
+  if not PickupArt.pickup(g,id,x+w-24,mid,46-6*s,a) then
+   perkMark(g,id,x+w-36,mid-12,tint,a)
+  end
 local opacity=a*math.max(0,1-4*s)
   if opacity>0 then
    for j,line in perks:lines(id) do g:text(x+12,y+39+j*17,line,15,Theme.Muted,opacity,"left",w-24,0,Theme.Body,true) end

@@ -495,7 +495,8 @@ local function kickLink(link, length, pitch, outward, weight)
 	return V(lateral,-radius*cos(angle),-radius*sin(angle))
 end
 
-local FLIP_TIME,ROLL_TIME = .56,.60
+local CONTACT = require(script.Parent.GadgetRules).kick.contact
+local FLIP_TIME,ROLL_TIME = .50,.60
 
 function Stickman:acrobat(kind)
 	-- При раннем приземлении продолжаем уже начатый оборот через плечо.
@@ -513,8 +514,8 @@ function Stickman:acrobat(kind)
 end
 
 -- Интеграл плавного разгона и торможения с ровной скоростью в середине оборота.
-local function turnProgress(t)
-	local ramp = .30
+local function turnProgress(t, roll)
+	local ramp = if roll then .30 else .28
 	local edge = min(t,1-t)
 	local u = edge/ramp
 	local part = if edge < ramp then ramp*u^3*(1-.5*u) else edge-ramp*.5
@@ -526,7 +527,9 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 	tuck: number?, land: number?, crouch: number?, wall: number?, wall_side: number?, wall_gap: number?)
 	local sl, ar, tk, ld, cr, wl = slide or 0, air or 0, tuck or 0, land or 0, crouch or 0, wall or 0
 	local foldBody = 0
-	if self.trick and (self.climbing or wl > .4 or sl > .3) then
+	if self.climbing and (self.trick or self.trickExit) then
+		self:acrobat(nil)
+	elseif self.trick and (wl > .4 or sl > .3) then
 		self.trickExit,self.foldFrom = self.root.cf,self.flipFold
 		self.trick,self.trickFrom,self.trickTime = nil,nil,0
 	end
@@ -540,7 +543,7 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 		local roll = self.trick == "roll"
 		self.trickTime += delta
 		local phase = min(self.trickTime / (if roll then ROLL_TIME else FLIP_TIME), 1)
-		local turn = turnProgress(phase)
+		local turn = turnProgress(phase,roll)
 		local gather = smoothstep(0,if roll and not self.touchdown then .35 else .32,phase)
 		foldBody = lerp(self.foldFrom,1,gather) * (1-smoothstep(.64,1,phase))
 		local spin = rotX(-TAU*turn)
@@ -651,13 +654,13 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 	local kick, strike, kickDrive = 0, 0, 0
 	if self.kickStart then
 		local t=os.clock()-self.kickStart
-		kick=smoothstep(0,.155,t)*(1-smoothstep(.35,.565,t))
+		kick=smoothstep(0,.145,t)*(1-smoothstep(.36,.57,t))
 		kick*=(1-lobby)*(1-climb)*(1-foldBody)*(1-.55*sl)
-		strike=smoothstep(.15,.24,t)*(1-smoothstep(.275,.41,t))
+		strike=smoothstep(.145,CONTACT,t)*(1-smoothstep(CONTACT+.045,.418,t))
 		kickDrive=kick*strike
-		sway-=.068*kick
+		sway-=.094*kick-.021*kickDrive
 		hip_y+=.024*kick-.035*kickDrive
-		if t>=.565 then self.kickStart=nil end
+		if t>=.57 then self.kickStart=nil end
 	end
 	local tilt_axis = UP:Cross(-dir)
 	tilt_axis = if tilt_axis.Magnitude > 1e-6 then tilt_axis.Unit else RIGHT
@@ -677,8 +680,8 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 	self.tilt = rotX(-.68 * foldBody - CROUCH_LEAN * bend - ready - 0.16 * gather - ld * 0.55 - climb * (0.47 - 0.2 * over)) * axis(tilt_axis, SLIDE_TILT * extend - lean_angle)
 	upper_pos += V(0, -0.022 * max(jolt, 0), 0.05 * jolt * (1 - sl))
 	if kick>0 then
-		upper_pos+=V(0,0,.025*kick-.105*kickDrive)
-		self.tilt=rotX(.09*kick+.16*kickDrive)*rotZ(.075*kick)*self.tilt
+		upper_pos+=V(-.027*kick,.013*kickDrive,.04*kick-.145*kickDrive)
+		self.tilt=rotY(-.115*kick+.23*kickDrive)*rotX(.12*kick+.18*kickDrive)*rotZ(.092*kick)*self.tilt
 	end
 	self.upper.cf = CFrame.new(upper_pos) * self.tilt * rotY((self.torso_turn + self.aim_turn) * (1 - run) + shift * 0.06)
 		* rotX(self.aim_pitch * Stickman.TORSO_PITCH + 0.15 * jolt) * rotY(-0.11 * jolt)
@@ -710,7 +713,7 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 	self.chest_turn = lerp(self.chest_turn, self.chest_goal, 1 - math.exp(-12 * delta))
 	local turn = self.chest_turn * (1 - run) * (1 - self.carry) * (1-lobby)
 	self.chest.cf = CFrame.new(0, inhale * 0.011, 0) * rotY(turn + twist)
-	self.waist.cf = rotY(turn * 0.5 - twist * 0.65 + .22*kickDrive)
+	self.waist.cf = rotY(turn * 0.5 - twist * 0.65 - .14*kick + .43*kickDrive)
 
 	for i = 1, 2 do
 		local side = if i == 1 then -1 else 1
@@ -822,8 +825,8 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 		end
 		if i==2 and kick>0 then
 			local shin=foot+UP*.1-knee
-			knee=hip+kickLink(knee-hip,THIGH,lerp(2.07,1.76,strike),.045,kick)
-			foot=knee+kickLink(shin,SHIN,lerp(-.48,1.48,strike),-.02,kick)-UP*.1
+			knee=hip+kickLink(knee-hip,THIGH,lerp(2.09,1.76,strike),.10-.075*strike,kick)
+			foot=knee+kickLink(shin,SHIN,lerp(-.50,1.48,strike),-.055+.04*strike,kick)-UP*.1
 			toe=lerp(toe,lerp(-.46,1.19,strike),kick)
 		end
 		local leg = self.legs[i]

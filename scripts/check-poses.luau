@@ -137,14 +137,14 @@ for _,fps in {30,60,120} do
 		local _,angle=last:ToObjectSpace(model.root.cf):ToAxisAngle()
 		assert(math.abs(angle)<18/fps)
 		last=model.root.cf
-		if frame==math.floor(.28*fps) then
+		if frame==math.floor(.25*fps) then
 			assert(model.flipFold>.99 and last.UpVector.Y<-.9)
 			for _,leg in model.legs do
 				assert(leg[1].cf.Y>.08 and leg[3].cf.Y>-.4)
 			end
 		end
 		if not model.trick then
-			assert(frame/fps>=.559 and frame/fps<.56+1.01/fps)
+			assert(frame/fps>=.499 and frame/fps<.50+1.01/fps)
 			break
 		end
 	end

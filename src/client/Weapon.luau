@@ -725,6 +725,7 @@ function Weapon:step(delta: number)
 	local view_key = Input.held("aim_view")
 	if view_key and not self.view_was then
 		Config.values.aim_view = if Config.values.aim_view == 1 then 2 else 1
+		Config.settingsChanged=true
 		self.view_hint = 1.6
 	end
 	self.view_was = view_key
@@ -733,6 +734,7 @@ function Weapon:step(delta: number)
 	local swap = Input.held("shoulder")
 	if swap and not self.shoulder_was then
 		Config.values.cam_shoulder = -Config.values.cam_shoulder
+		Config.settingsChanged=true
 	end
 	self.shoulder_was = swap
 
