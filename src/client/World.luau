@@ -82,17 +82,18 @@ function World:near(minx, maxx, minz, maxz, out, miny, maxy)
 end
 
 -- Луч против одного блока. Возвращает долю пути и нормаль грани
-local function rayBox(box, from: Vector3, dir: Vector3): (number?, Vector3?)
+local function rayBox(box, from: Vector3, dir: Vector3, halfSize: Vector3?): (number?, Vector3?, boolean)
 	local o = from - box.c
 	local tin, tout = -math.huge, math.huge
 	local normal = nil
 	for i = 1, 3 do
 		local axis = if i==1 then box.r elseif i==2 then box.u else box.b
-		local h = if i==1 then box.hx elseif i==2 then box.hy else box.hz
+		local h = if halfSize then (if i==1 then halfSize.X elseif i==2 then halfSize.Y else halfSize.Z)
+			else (if i==1 then box.hx elseif i==2 then box.hy else box.hz)
 		local lo, ld = o:Dot(axis), dir:Dot(axis)
 		if math.abs(ld) < 1e-9 then
 			if math.abs(lo) > h then
-				return nil
+				return nil, nil, false
 			end
 		else
 			local t1 = (-h - lo) / ld
@@ -108,15 +109,15 @@ local function rayBox(box, from: Vector3, dir: Vector3): (number?, Vector3?)
 			end
 			tout = math.min(tout, t2)
 			if tin > tout then
-				return nil
+				return nil, nil, false
 			end
 		end
 	end
-	-- изнутри блока луч его не видит (как в Godot)
+	-- Изнутри блока луч его не видит. Третий результат нужен для выстрелов в упор.
 	if tin < 0 or tin > 1 then
-		return nil
+		return nil, nil, tin < 0 and tout >= 0
 	end
-	return tin, normal
+	return tin, normal, false
 end
 
 World.rayBox = rayBox

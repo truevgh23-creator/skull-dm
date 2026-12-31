@@ -41,6 +41,45 @@ assert(not remote:ray(start,finish,4) and #actor.boxes==0)
 assert(remote:ray(start,finish).bot==actor)
 print("Wall occlusion and weapon-independent hitboxes passed")
 
+-- Probe individual faces in local space, including rotated limbs and close shots.
+local function probe(parts,origin,dir,wallDistance)
+	local target={pos=V.zero,present=true,hp=100,flags=0,boxes={},model={hit_parts=function() return parts end}}
+	local view=setmetatable({frame_no=1,list={target}},Others)
+	return view:ray(origin,origin+dir,wallDistance)
+end
+local seen={}
+for _,part in after do
+	local margin=if part.zone=="head" then .008 else .012
+	local extra=part.size*.5-part.coreHalf
+	assert((extra-V.one*margin).Magnitude<1e-5)
+	seen[part.zone]=true
+	local frame=part.cf.Rotation*CF.Angles(.2,.6,0)
+	local test={cf=frame,size=part.size,zone=part.zone,coreHalf=part.coreHalf}
+	local function fire(offset,z,wallDistance)
+		local from=frame*V.new(part.coreHalf.X+offset,0,z or 2)
+		return probe({test},from,frame.LookVector*4,wallDistance)
+	end
+	assert(fire(margin-.001).zone==part.zone)
+	assert(not fire(margin+.001))
+	assert(not fire(margin-.001,2,2-part.size.Z*.5-.001))
+	local close=fire(-.001,part.coreHalf.Z+margin*.5)
+	assert(close and math.abs(close.distance-margin*.5)<1e-5)
+end
+assert(seen.head and seen.body and seen.limb)
+-- A grazing arm must not turn a direct headshot into body damage, or vice versa.
+local function block(zone,x,z,pad)
+	return {zone=zone,cf=CF.new(x,0,z),coreHalf=V.one*.1,size=V.one*(.2+2*pad)}
+end
+local arm,head=block("body",.11,.5,.012),block("head",0,0,.008)
+for _,parts in {{arm,head},{head,arm}} do
+	local hit=probe(parts,V.new(0,0,2),V.new(0,0,-4))
+	assert(hit.zone=="head" and math.abs(hit.distance-1.9)<1e-5)
+end
+local graze=block("head",.106,.5,.008)
+assert(probe({graze,block("body",0,0,.012)},V.new(0,0,2),V.new(0,0,-4)).zone=="body")
+assert(not probe({head},V.new(0,0,2),V.new(0,0,-4),1.896))
+print("Hit margins, cover, close shots and direct-hit priority passed")
+
 -- Cross-check grid traversal against direct intersections, including cell edges.
 local world=World.new()
 local function check(a,b)

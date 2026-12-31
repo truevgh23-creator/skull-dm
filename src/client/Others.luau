@@ -448,6 +448,7 @@ function Others:ray(from: Vector3, to: Vector3, wallDistance: number?)
 		return nil
 	end
 	local best, result = 2, nil
+	local bestEdge, edgeResult = 2, nil
 	local visibleEnd = if wallDistance then min(1,wallDistance/math.sqrt(length2)) else 1
 	for _,actor in self.training or self.list do
 		if not actor.present or actor.dead or actor.hp <= 0 or bit32.band(actor.flags, Net.SAFE) ~= 0 then
@@ -464,17 +465,30 @@ function Others:ray(from: Vector3, to: Vector3, wallDistance: number?)
 			for _, part in actor.model:hit_parts(actor.root) do
 				local box = World.makeBox(part.cf, part.size)
 				box.zone = part.zone
+				box.coreHalf = part.coreHalf
 				table.insert(actor.boxes, box)
 			end
 		end
 		for _, box in actor.boxes do
-			local at, normal = World.rayBox(box, from, dir)
-			if at and at < best then
-				best = at
-				result = { bot = actor, zone = box.zone, normal = normal }
+			local at, normal, inside = World.rayBox(box, from, dir)
+			if not at and not inside then continue end
+			if at and (at > visibleEnd or at >= best) then continue end
+
+			-- Край рукава не должен перехватывать точный выстрел в голову.
+			local direct, face = at, normal
+			if box.coreHalf then
+				direct, face = World.rayBox(box, from, dir, box.coreHalf)
+			end
+			if direct and direct < best and direct <= visibleEnd then
+				best = direct
+				result = { bot = actor, zone = box.zone, normal = face }
+			elseif not direct and not result and at and at < bestEdge then
+				bestEdge = at
+				edgeResult = { bot = actor, zone = box.zone, normal = normal }
 			end
 		end
 	end
+	if not result then best, result = bestEdge, edgeResult end
 	if result then
 		result.position = from + dir * best
 		result.distance = (result.position - from).Magnitude
