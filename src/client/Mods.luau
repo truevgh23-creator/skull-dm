@@ -95,8 +95,8 @@ option("stop","vgrip","Hand Stop","tighter hip fire, less shake","slower to aim"
 option("coupler","quickmag","Pull Tab","15% faster reload","slower equip")
 option("fieldstock","lightstock","Field Stock","faster aim strafe, less shake","slower sprint")
 -- комбо: два прицела сразу, переключаются клавишей
-option("magnifier","scope","Holo + 2x","holo that flips to a 2x lens","slower aim and draw")
-option("hybrid","scope","3x + Dot","3x lens with a top red dot","much slower aim")
+option("magnifier","scope","Holo + 2x","holo that flips to 2x","slower aim and draw")
+option("hybrid","scope","3x + Dot","3x with a top red dot","much slower aim")
 
 -- насколько оружие управляемо без обвесов (полоска Control)
 local CONTROL = { awp=.18, mp7=.67, fiveseven=.72, badger=.4, val=.63, fal=.39, mp5=.75, rifle = 0.55, shotgun = 0.32, smg = 0.62, revolver = 0.24, lmg = 0.38, sniper = 0.2,

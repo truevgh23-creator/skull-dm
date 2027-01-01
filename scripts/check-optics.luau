@@ -41,7 +41,7 @@ local function peak(equipped)
 end
 local bare, braced = peak({}), peak({ stock = "heavystock" })
 assert(braced < bare * .75, `heavy stock shake {braced} against {bare}`)
-print("Optics passed: combo modes, 2x/3x lens zoom, shake reduction", bare, braced)
+print("Optics passed: combo modes, 2x/3x zoom, shake reduction", bare, braced)
 
 -- сетки в линзе и подсказка комбо рисуются без ошибок
 local Hud = load("Hud")
