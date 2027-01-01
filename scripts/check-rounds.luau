@@ -3,7 +3,8 @@ local load=require("./test-runtime")
 local V=r.Vector3.new
 local R,M=load("Rounds"),load("Match")
 local catalog=load("VictoryCatalog")
-assert(#catalog.list==7 and catalog.valid(0)==1 and catalog.valid(8)==1 and catalog.valid("3")==1)
+assert(#catalog.order==2 and catalog.order[1]==2 and catalog.order[2]==3)
+for _,id in {0,1,4,5,6,7,8,"3"} do assert(catalog.valid(id)==2) end
 for id in catalog.list do assert(catalog.valid(id)==id) end
 local function noop() end
 local world=load("World").new()

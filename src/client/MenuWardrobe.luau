@@ -618,19 +618,20 @@ return function(Menu, kit)
     self.victoryArena=index%#Arena.names+1
     self:rebuild()
    end,15,"center",false,"soft")
-   local entries=Catalog.list
+   local entries=Catalog.order
    local scroll=self:card_list(shop,"victory",22,166,width-44,self.h-215,146*#entries)
-   local colors={ACCENT,Color3.fromRGB(255,154,184),Color3.fromRGB(255,191,85),GOOD,Color3.fromRGB(109,208,255),Color3.fromRGB(206,162,255),ACCENT}
-   for i,entry in entries do
-    local on=Config.values.cinematic~=false and selected==i
+   local colors={Color3.fromRGB(255,154,184),Color3.fromRGB(255,191,85)}
+   for i,id in entries do
+    local entry=Catalog.list[id]
+    local on=Config.values.cinematic~=false and selected==id
     local card=Theme.glass(frame(scroll,0,(i-1)*146,width-44,137,PANEL,.1),12)
     bold(label(card,string.format("%02d   /   %s",i,entry[1]),22,colors[i],16,8,408,32,"left"))
     label(card,entry[2],16,MUTED,16,42,405,25,"left")
     self:button(card,16,79,151,43,"PREVIEW",function()
-     self:showVictoryPreview(i)
+     self:showVictoryPreview(id)
     end,16,"center",false,"soft")
     self:button(card,177,79,239,43,if on then "EQUIPPED   /   REMOVE" else "EQUIP",function()
-     Config.values.victoryScene=i
+     Config.values.victoryScene=id
      Config.values.cinematic=not on
      self.ctx.online:saveOptions()
      self:rebuild()

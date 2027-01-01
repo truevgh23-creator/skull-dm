@@ -1,14 +1,9 @@
 -- Stable ids are saved with the player's wardrobe options.
 local scenes={
-	{"BLOOM RUPTURE","Crush a skull and split the ground."},
-	{"PETAL ASCENSION","Rise through a spiral of petals."},
-	{"AURA FARM","Take the throne. Let the skulls do the talking."},
-	{"DEAD CENTER","Turn on the lens and take the shot."},
-	{"FAULT LINE","Drop from above and crack the ground."},
-	{"ORBIT","Send a skull spinning and catch it in one hand."},
-	{"LAST TRAIN","Slide under fire and return a final burst."},
+	[2]={"PETAL ASCENSION","Rise through a spiral of petals."},
+	[3]={"AURA FARM","Take the throne. Let the skulls do the talking."},
 }
 local function valid(id)
-	return if type(id)=="number" and scenes[id] then id else 1
+	return if type(id)=="number" and scenes[id] then id else 2
 end
-return {list=scenes,valid=valid}
+return {list=scenes,order={2,3},valid=valid}

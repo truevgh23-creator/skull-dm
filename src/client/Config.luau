@@ -27,7 +27,7 @@ C.DEFAULTS = {
 	gun_skin = 1,
 	killFx = 0,
 	cinematic = true,
-	victoryScene = 1,
+	victoryScene = 2,
 	-- вещи гардероба поверх набора skin, по слотам: "" значит как в наборе
 	wear_head = "",
 	wear_face = "",
