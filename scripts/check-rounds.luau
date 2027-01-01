@@ -2,6 +2,9 @@ local r=require("@lune/roblox")
 local load=require("./test-runtime")
 local V=r.Vector3.new
 local R,M=load("Rounds"),load("Match")
+local catalog=load("VictoryCatalog")
+assert(#catalog.list==7 and catalog.valid(0)==1 and catalog.valid(8)==1 and catalog.valid("3")==1)
+for id in catalog.list do assert(catalog.valid(id)==id) end
 local function noop() end
 local world=load("World").new()
 world:add(r.CFrame.new(0,-1,0),V(100,2,100))
@@ -102,12 +105,17 @@ assert(a.pos.Z==-b.pos.Z and not R.reserve(m,c))
 R.leave(m,b)
 assert(m.short and R.reserve(m,b) and not m.short)
 b.deployed,b.alive,a.alive=true,true,true
+local finaleArena,finaleScene
+m.send.all=function(event,...)
+	if event=="finale" then finaleArena,finaleScene=select(7,...) end
+end
+a.victoryScene=3
 a.kills,b.kills=8,0
 m:kill(b,a)
 assert(not m.finale)
 b.alive=true
 m:kill(b,a)
-assert(m.finale and a.kills==10)
+assert(m.finale and a.kills==10 and finaleArena==Arena.YARD and finaleScene==3)
 start(4)
 assert(m.arena==1)
 R.leave(m,b)

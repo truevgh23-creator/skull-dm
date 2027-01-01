@@ -63,6 +63,7 @@ loading.Parent = gui
 -- Give HUD sheets first priority, then the four shared material tiles.
 local art = require(script.Parent.PerkArt)
 art.preparePickups()
+task.wait() -- Stage the two editable image uploads on separate frames.
 art.content()
 local gardenFinishes = require(script.Parent.GardenFinishes)
 gardenFinishes.prepare()

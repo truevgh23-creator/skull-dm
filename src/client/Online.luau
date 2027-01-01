@@ -753,11 +753,10 @@ function Online:on_finale(id: number, name: string, skin: number, wear,podium,ci
 	end
 	self.ctx.projectiles:clear()
 	local world=self.ctx.player.world
- local bloom=Arena.garden(arena)
- if cinematic~=false then Arena.show(world,if bloom then arena else 1) end
+ if cinematic~=false then Arena.show(world,arena) end
  local team=podium and podium[1] and podium[1].team
  local mine=if team then self.teams[self.me]==team else id==self.me
- finale:start(name,mine,skin,wear,podium,cinematic,if bloom then world.rooms[arena] else nil,scene)
+ finale:start(name,mine,skin,wear,podium,cinematic,world.rooms[arena],scene)
 end
 
 function Online:on_new_match()

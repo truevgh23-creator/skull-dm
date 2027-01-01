@@ -7,6 +7,7 @@ local Meta=require(client:WaitForChild("Meta"))
 local Gadgets=require(client:WaitForChild("GadgetRules"))
 local Impulse=require(client:WaitForChild("Impulse"))
 local PackFlight=require(client:WaitForChild("PackFlight"))
+local VictoryCatalog=require(client:WaitForChild("VictoryCatalog"))
 local Arena=require(client:WaitForChild("Arena"))
 local Mathx = require(client:WaitForChild("Mathx"))
 local Rules = require(client:WaitForChild("Rules"))
@@ -484,7 +485,7 @@ function Match:start_finale(winner)
 		local a=self.actors[row[1]]
 		table.insert(podium,{name=a.name,skin=a.skin,wear=a.wear,k=a.kills,d=a.deaths,a=a.assists or 0,team=a.team,duel=self.mode==4,hold=if self.mode==3 then floor(a.hold) else nil})
 	end
-	self.send.all("finale", winner.id, winner.name, winner.skin, winner.wear,podium,winner.cinematic~=false,self.arena,if winner.victoryScene==2 and Arena.garden(self.arena) then 2 else 1)
+	self.send.all("finale", winner.id, winner.name, winner.skin, winner.wear,podium,winner.cinematic~=false,self.arena,VictoryCatalog.valid(winner.victoryScene))
 	table.clear(self.darts)
 end
 
@@ -1187,7 +1188,7 @@ function Match:message(player, what, ...)
 			actor.volt=volt==true
 			actor.fx=if type(fx)=="number" and fx%1==0 and fx>=0 and fx<=8 then fx else 0
 			actor.cinematic=cinematic~=false
-			actor.victoryScene=if scene==2 then 2 else 1
+			actor.victoryScene=VictoryCatalog.valid(scene)
 		end
 		skin = index(skin, #Skins.CHARACTERS)
 		-- чужой скин без покупки не надеть

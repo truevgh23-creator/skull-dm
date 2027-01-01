@@ -3,12 +3,14 @@
 local Art = {}
 local cells = { ninja=0, runner=1, handling=2, quickdraw=3, lining=4, visor=5, perfect=6, chain=7, steady=8, commando=9, danger=10, stopping=11 }
 local cell = 144
-local content
+local content, perkBuffer
 
 local function unpackAtlas(name,size)
 	local encoder = game:GetService("EncodingService")
-	local packed = script.Parent:WaitForChild(name,5).Value
-	local compressed = encoder:Base64Decode(buffer.fromstring(string.gsub(packed,"%s","")))
+	local source=script.Parent:WaitForChild(name,10)
+	assert(source,"Missing "..name)
+	local packed=source.Value
+	local compressed = encoder:Base64Decode(buffer.fromstring((packed:gsub("%s",""))))
 	local pixels = encoder:DecompressBuffer(compressed, Enum.CompressionAlgorithm.Zstd)
 	assert(buffer.len(pixels)==size.X*size.Y*4, "Invalid perk atlas dimensions")
 	return pixels
@@ -29,10 +31,12 @@ function Art.content()
 	if content==nil then
 		local ok,result = pcall(function()
 			local size=Vector2.new(cell*4,cell*3)
-			return upload(unpackAtlas("PerkPixels",size),size)
+			perkBuffer=unpackAtlas("PerkPixels",size)
+			return upload(perkBuffer,size)
 		end)
 		if not ok then warn("Perk renders unavailable",result) end
-		content = if ok then result else false
+		content = if ok then result elseif perkBuffer then false else nil
+		if ok then perkBuffer=nil end
 	end
 	return content
 end
@@ -65,7 +69,7 @@ function Art.preparePickups()
 	end
 end
 
-local function scanlines(id,offset)
+local function scanlines(id,offset,pixels,width,step)
 	if rows[id] then return rows[id] end
 	local strips={}
 	for y=0,31 do
@@ -75,14 +79,14 @@ local function scanlines(id,offset)
 			for i=0,16 do
 				local x=math.min(31,half*16+i)
 				local r,g,b,a=0,0,0,0
-				local start=((offset.Y+y*3)*480+offset.X+x*3)*4
+				local start=((offset.Y+math.floor(y*step))*width+offset.X+math.floor(x*step))*4
 				for dy=0,2 do
 					for dx=0,2 do
-						local p=start+(dy*480+dx)*4
-						local w=buffer.readu8(backup,p+3)
-						r+=w*buffer.readu8(backup,p)
-						g+=w*buffer.readu8(backup,p+1)
-						b+=w*buffer.readu8(backup,p+2)
+						local p=start+(dy*width+dx)*4
+						local w=buffer.readu8(pixels,p+3)
+						r+=w*buffer.readu8(pixels,p)
+						g+=w*buffer.readu8(pixels,p+1)
+						b+=w*buffer.readu8(pixels,p+2)
 						a+=w
 					end
 				end
@@ -100,14 +104,36 @@ local function scanlines(id,offset)
 	return strips
 end
 
+-- Use the packed artwork even on devices without editable image support.
+function Art.backupBadge(label,id)
+	local key="perk_"..id
+	if not rows[key] then
+		if not perkBuffer then perkBuffer=unpackAtlas("PerkPixels",Vector2.new(cell*4,cell*3)) end
+		local pixels=perkBuffer
+		scanlines(key,Art.region(id),pixels,cell*4,cell/32)
+	end
+	for _,row in rows[key] do
+		local strip=Instance.new("Frame")
+		strip.BackgroundColor3=Color3.new(1,1,1)
+		strip.BackgroundTransparency=label.ImageTransparency
+		strip.BorderSizePixel=0
+		strip.Position=UDim2.fromScale(row[1]/2,row[2]/32)
+		strip.Size=UDim2.fromScale(.5,1/32)
+		local gradient=Instance.new("UIGradient")
+		gradient.Color,gradient.Transparency=row[3],row[4]
+		gradient.Parent=strip
+		strip.Parent=label
+	end
+end
+
 function Art.pickup(g,id,x,y,size,alpha)
 	if not pickups[id] then return false end
 	Art.preparePickups()
 	local offset,rect=Art.pickupRegion(id)
 	if pickupContent then
-		g:sprite(pickupContent,offset,rect,x-size/2,y-size/2,size,alpha)
+		return g:sprite(pickupContent,offset,rect,x-size/2,y-size/2,size,alpha)
 	elseif backup then
-		g:pickupRows(scanlines(id,offset),x-size/2,y-size/2,size,alpha)
+		g:pickupRows(scanlines(id,offset,backup,480,3),x-size/2,y-size/2,size,alpha)
 	else
 		return false
 	end

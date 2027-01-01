@@ -15,6 +15,8 @@ local Audio = require(script.Parent.Audio)
 local Sounds = require(script.Parent.Sounds)
 local Fx = require(script.Parent.Fx)
 local Stage=require(script.Parent.StageFX)
+local Catalog=require(script.Parent.VictoryCatalog)
+local Shots=require(script.Parent.VictoryShots)
 local Ascension=require(script.Parent.PetalAscension)
 
 local S = Mathx.S
@@ -229,7 +231,7 @@ function Finale:pose(delta: number, override)
 	palm.cf = CFrame.new(rh)
 	self.hands[1].size = V(0.115, 0.115, 0.115)
 	self.hands[1].cf = CFrame.new(p.lh)
-	model:pose_leg(1, V(-0.112, p.hip, p.shift), p.lf)
+	model:pose_leg(1, V(-0.112, p.hip, p.shift), p.lf, p.lk)
 	model:pose_leg(2, V(0.112, p.hip, p.shift), p.rf, p.rk)
 
 	-- плащи и хвосты развеваются от ауры
@@ -243,7 +245,7 @@ function Finale:pose(delta: number, override)
 	end
 
 	model.root.scale = V(grow, grow, grow)
-	local root = CFrame.new(self.stage + V(0, BODY * grow + p.lift, 0)) * rotY(FACE)
+	local root = CFrame.new(self.stage + (p.offset or Vector3.zero) + V(0, BODY * grow + p.lift, 0)) * rotY(FACE+(p.yaw or 0))
 	self.root_cf = root
 	model.root:render(root, self.actor_folder)
 	self.hand_at = model.upper:world(root) * rh
@@ -393,22 +395,22 @@ function Finale:prepare_map()
   if part:IsA("BasePart") and part.Transparency<.99 then
    local d=part.Position/S-stage
    local priority=d.X*d.X+d.Z*d.Z
-   if self.bloom and priority>54*54 then continue end
+   if (self.bloom or self.compact) and priority>54*54 then continue end
    table.insert(candidates,{part,priority})
   end
  end
- if self.bloom then table.sort(candidates,function(a,b) return a[2]<b[2] end) end
+ if self.bloom or self.compact then table.sort(candidates,function(a,b) return a[2]<b[2] end) end
  for _,candidate in candidates do
   local part=candidate[1]
-		if self.bloom and #pieces>=1350 then break end
+		if (self.bloom or self.compact) and #pieces>=1350 then break end
 		local size = part.Size / S
 		local home = part.CFrame
 		local at = home.Position / S
 		local flat = V(at.X - stage.X, 0, at.Z - stage.Z).Magnitude
-		if self.bloom and (max(size.X,size.Z)>85
+		if (self.bloom or self.compact) and (max(size.X,size.Z)>85
    or (flat>25 and size.Magnitude<1.6)) then continue end
   local slab = size.Y <= 2 and size.X * size.Z > 300
-  if self.bloom and flat<4.8 and math.abs(at.Y+size.Y*.5-stage.Y)<.85 then
+  if (self.bloom or self.compact) and flat<4.8 and math.abs(at.Y+size.Y*.5-stage.Y)<.85 then
    if size.X>7 or size.Z>7 then slab=true else continue end
   end
 		local tower = size.Y > 11 and (size.X > 3 or size.Z > 3)
@@ -653,6 +655,12 @@ function Finale:view(): (Vector3, Vector3, number)
 	-- отъезд: весь город разлетается вокруг него, а в конце наезд обратно на победителя
 	local k = smoothstep(T.slam + 0.42, T.rise, t)
 	local back = smoothstep(T.rise + 0.1, T.out - 0.1, t)
+	if self.compact then
+		local move=smoothstep(T.slam+.42,T.slam+1.87,t)
+		local eye=P+V(-1.6,.4,2.25):Lerp(V(1.7,3.8,4.6),move)
+		local target=P+V(0,.55,.45):Lerp(V(0,1.3,0),move)
+		return eye:Lerp(P+V(-.9,.55,3.1),back),target,62+10*move-22*back
+	end
 	if self.bloom then
 		local move=smoothstep(T.slam+.42,T.slam+1.87,t)
 		local arc=sin(PI*move)
@@ -742,6 +750,28 @@ function Finale:startDemo(kind,name,skin,wear,room,scene,restore)
 	self:start(actor.name,true,actor.skin,actor.wear,rows,kind=="victory",room,scene,true,demo)
 end
 
+local function location(world,room)
+	if not room then return STAGE end
+	if room.stage then return room.stage end
+	if room.lobby then return V(0,room.y+4,room.lobby.Z) end
+	-- Imported arenas have several floor levels. Find a flat set with camera clearance.
+	for _,spot in room.spawns do
+		local clear=true
+		for _,x in {-1.9,0,1.9} do
+			for _,z in {0,2,4.6} do
+				local p=spot+V(x,0,z)
+				local floorHit=world:raycast(p,p-V(0,1.4,0))
+				if not floorHit or math.abs(floorHit.position.Y-spot.Y+1.05)>.18 or not world:fits(p+V(0,1,0),3.9,.85) then
+					clear=false break
+				end
+			end
+			if not clear then break end
+		end
+		if clear then return spot-V(0,1.05,0) end
+	end
+	return room.spawns[1]-V(0,1.05,0)
+end
+
 function Finale:start(name: string, mine: boolean, skin: number, wear,podium,cinematic,room,scene,preview,demo)
 	if self.active then
 		self:stop()
@@ -753,12 +783,14 @@ function Finale:start(name: string, mine: boolean, skin: number, wear,podium,cin
 	self.t, self.white, self.shake, self.name, self.mine = 0, 0, 0, name, mine
 	self.spark_left,self.winding=0,false
 	self.crushed, self.slammed = false, false
-	self.bloom=room~=nil
+	self.bloom=room~=nil and room.lobby~=nil
+ self.compact=room~=nil and not self.bloom
+ self.scene=Catalog.valid(scene)
  self.mapModel=if room then room.model else self.ctx.map
  self.podium=podium or {}
  if #self.podium==0 then self.podium={{name=name,skin=skin,wear=wear,k=Rules.FINALE_KILLS,d=0,a=0}} end
  self.resultsAt=if cinematic==false then 0 else T.stop
- self.stage=if room then (room.stage or V(0,room.y+4,room.lobby.Z)) else STAGE
+ self.stage=location(self.ctx.world,room)
  local down=self.ctx.world:raycast(self.stage+V(0,if room then .9 else 12,0),self.stage-V(0,3,0))
  if down then self.stage=V(self.stage.X,down.position.Y,self.stage.Z) end
  local folder = Instance.new("Model")
@@ -788,7 +820,9 @@ function Finale:start(name: string, mine: boolean, skin: number, wear,podium,cin
 		self:build_actor(skin,wear)
 	end
 	if cinematic~=false then self.vfx=Stage.new(folder,self.stage) end
-	if cinematic~=false and scene==2 and room then
+	if cinematic~=false and self.scene>=3 then
+  self.shot=Shots.new(self,self.scene)
+ elseif cinematic~=false and self.scene==2 then
   self.garden=Ascension.new()
  elseif cinematic~=false then
   self:build_aura()
@@ -804,7 +838,7 @@ function Finale:stop()
 		return
 	end
 	self.active = false
- self.garden,self.vfx,self.outline=nil,nil,nil
+ self.garden,self.vfx,self.outline,self.shot=nil,nil,nil,nil
  self.preview=false
  for _,voice in self.sounds do voice:stop() end
  if self.winners then
@@ -857,6 +891,7 @@ function Finale:step(delta: number): (CFrame, number)
  self.shake *= math.exp(-4.5 * delta)
 	self.white *= math.exp(-6 * delta)
 	self.vfx:step(t)
+	if self.shot then return Shots.frame(self,delta,stand()) end
 	if self.garden then return Ascension.frame(self,delta) end
 	self:pose(delta)
 	self:pose_skull()
@@ -905,7 +940,7 @@ function Finale:draw(g)
  end
  local bar = g.h * 0.09 * smoothstep(0, 0.4, t)
 	local black = C(0, 0, 0)
-	if not self.garden and t > T.crush and t < T.slam then
+	if not self.shot and not self.garden and t > T.crush and t < T.slam then
 		local k = smoothstep(T.crush, T.charged + 0.4, t)
 		for _, side in { "left", "right", "bottom", "top" } do
 			g:edge(side, 120, C(0.75, 0.0, 0.02), 0.29 * k)
@@ -925,7 +960,7 @@ function Finale:draw(g)
 		g:text(0, bar + 92, if win.team then (if self.mine then "YOUR TEAM WON" else "TEAM DEFEAT") elseif self.mine then "YOU ENDED THE MATCH" else `{self.name} IS UNSTOPPABLE`, 22, C(1, 1, 1),
 			head, "center", g.w, 7)
 	end
-	local name = if shortPreview then (if self.garden then "PETAL ASCENSION" else "BLOOM RUPTURE") elseif self.mine then "YOU" else self.name
+	local name = if shortPreview then Catalog.list[self.scene][1] elseif self.mine then "YOU" else self.name
 	g:text(0, g.h - bar * 0.5 + 9, name, 26, C(1, 1, 1), smoothstep(0.3, 0.7, t), "center", g.w, 5)
 	local out = smoothstep(T.out, T.stop - 0.25, t)
 	if out > 0.001 then

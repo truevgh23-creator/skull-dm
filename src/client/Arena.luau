@@ -20,6 +20,9 @@ function R.build(world,crates)
 		model.Name=R.names[i] or "FIRING RANGE"
 		local room={model=model,spawns={},y=y,targets={}}
 		world.rooms[i]=room
+		if i==R.YARD then room.stage=V(0,y,6)
+		elseif i==2 then room.stage=V(0,y,7)
+		elseif i==3 then room.stage=V(9,y,0) end
 		if i==R.YARD then Yard(world,room) continue end
 		if R.garden(i) then
 			local build=if i==R.BLOOM then Bloom else BloomV2

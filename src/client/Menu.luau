@@ -2111,18 +2111,23 @@ end
 -- Reuse the same rendered item on the card, in the preview and at the range.
 local function badge(parent,id,x,y,size,locked)
 	local atlas=PerkArt.content()
-	if not atlas then
-		-- Keep the cards legible if the device has exhausted its image budget.
-		words(parent,string.upper(string.sub(Gadgets.perks[id].tag,1,3)),x,y,size,size,16,fog,mono,"center")
-		return
-	end
 	local offset,rect=PerkArt.region(id)
-	make("ImageLabel",parent,{
+	local label=make("ImageLabel",parent,{
 		Name="Perk_"..id, BackgroundTransparency=1,
 		Position=UDim2.fromOffset(x,y), Size=UDim2.fromOffset(size,size),
-		ImageContent=atlas, ImageRectOffset=offset, ImageRectSize=rect,
+		ImageContent=atlas or Content.none, ImageRectOffset=offset, ImageRectSize=rect,
 		ImageTransparency=if locked then .33 else 0,
 	})
+	task.delay(if atlas then .85 else 0,function()
+		if not label.Parent or (atlas and label.IsLoaded) then return end
+		local ok=pcall(PerkArt.backupBadge,label,id)
+		if not label.Parent then return end
+		if ok then
+			label.ImageTransparency=1
+		else
+			words(parent,string.upper(string.sub(Gadgets.perks[id].tag,1,3)),x,y,size,size,16,fog,mono,"center")
+		end
+	end)
 end
 
 local function outlineCard(tile,color,thickness)

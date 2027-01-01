@@ -115,6 +115,7 @@ function Canvas:sprite(content, offset, rect, x, y, size, alpha)
 	set(item, "Position", UDim2.fromOffset(x, y))
 	set(item, "Size", UDim2.fromOffset(size, size))
 	set(item, "ImageTransparency", 1-alpha)
+	return item.object.IsLoaded
 end
 
 function Canvas:pickupRows(rows,x,y,size,alpha)
