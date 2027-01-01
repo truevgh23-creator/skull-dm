@@ -240,7 +240,7 @@ function Mods.spec(gun: string, equipped)
 		-- с глушителем пуля слабеет вдали даже у дальнобойных
 		spec.full = math.min(spec.full * 0.75, 30)
 		spec.half = math.min(spec.half * 0.75, 65)
-		spec.floor *= 0.8
+		spec.floor = math.max(.74, spec.floor - .04)
 		spec.recoil_y *= 0.92
 		spec.ads *= 1.1
 	elseif has(on, "longbarrel") then

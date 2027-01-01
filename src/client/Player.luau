@@ -771,7 +771,7 @@ function Player:step(delta: number)
 		self.model:acrobat("roll")
 	end
 	if body.on_floor then
-		if self.aimedInAir and self.model.trick=="flip" then self.model:acrobat(nil) end
+		if self.aimedInAir and self.model.trick=="flip" then self.model:releaseTrick() end
 		self.aimedInAir=false
 	end
 	self.land *= math.exp(-9 * delta)

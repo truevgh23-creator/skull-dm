@@ -78,9 +78,9 @@ function Online.new(ctx)
 	ctx.player.on_pick = function(i)
 		event:FireServer("perk", i)
 	end
-	ctx.weapon.on_shot = function(kind, points, hits, crates)
+	ctx.weapon.on_shot = function(kind, points, hits, crates, body, origin)
 		if self.deployed then
-			event:FireServer("shot", kind, points, hits, crates)
+			event:FireServer("shot", kind, points, hits, crates, body, origin)
 		end
 	end
 	ctx.weapon.on_launch = function(kind, pid, origin, velocity)

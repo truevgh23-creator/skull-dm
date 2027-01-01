@@ -449,6 +449,7 @@ function Weapon:aim_forward(): Vector3
 end
 
 function Weapon:camera_cframe(pivot_cf: CFrame?): CFrame
+	if not pivot_cf and self.firingView then return self.firingView end
 	local base = pivot_cf or self:pivot()
 	local third = base * CFrame.new(self.arm.X, self.arm.Y, self.arm.Z) * CFrame.new(0, 0, self.arm_length) * self.cam_rot
 	if self.fp <= 0 then
@@ -759,8 +760,10 @@ function Weapon:step(delta: number)
 	end
 	self.trigger_was = firing
 	self.click_left = if firing or self.click_left > 0 then max(self.click_left - delta, 0) else 0
+	self.firingView = if active then self:shotView() else nil
 	self:update_trigger(delta, item, spec, firing, not sprinting and not hooked)
 	self:update_extras(delta, item, aim_key)
+	self.firingView = nil
 
 	self.recoilState:step(player,delta)
 
@@ -1161,6 +1164,22 @@ function Weapon:look_scale(): number
 	local fov = lerp(self.prevFocusFov or values.fov,self.focusFov,t)
 	local ratio = math.tan(rad(fov)*.5) / math.tan(rad(values.fov)*.5)
 	return ratio * lerp(1,values.aim_sens,zoom)
+end
+
+-- Keep the rendered eye in the same frame as the remote targets. Apply
+-- the latest mouse rotation without replacing it with a previous-frame yaw.
+function Weapon:shotView()
+	local player = self.player
+	if not self.presentedView or (player.body.pos - self.presentedBody).Magnitude >= 1 then return nil end
+	return CFrame.new(self.presentedPivot) * euler(player.pitch,player.yaw,0) * self.presentedView
+end
+
+function Weapon:rememberView(view, pivot)
+	local player = self.player
+	self.presentedBody = player.body.pos
+	self.presentedPivot = pivot.Position
+	local basis = CFrame.new(pivot.Position) * euler(player.pitch, player.yaw, 0)
+	self.presentedView = basis:ToObjectSpace(view)
 end
 
 -- Keep mouse rotation current while filling the gaps between physics ticks.
@@ -2196,9 +2215,9 @@ function Weapon:pellet_angle(): number
 end
 
 -- Сообщить серверу о выстреле: куда летели пули и в кого, по нашим хитбоксам, попали
-function Weapon:report(kind: string, points, hits, crates)
+function Weapon:report(kind: string, points, hits, crates, origin: Vector3?)
 	if self.on_shot then
-		self.on_shot(kind, points, hits, crates or {})
+		self.on_shot(kind, points, hits, crates or {}, origin and self.player.body.pos, origin)
 	end
 end
 
@@ -2233,7 +2252,7 @@ function Weapon:shot_origin(): Vector3
 	local center = player.body.pos + V(0, height, 0)
 	local offset = self:pivot().RightVector * (player.lean_x + 0.2)
 	local chest = center + offset
-	if player.lean_x ~= 0 and offset.Magnitude > 0.001 then
+	if offset.Magnitude > 0.001 then
 		local hit = player.world:raycast(center, chest)
 		if hit then return center + offset.Unit * max(hit.distance - 0.02, 0) end
 	end
@@ -2386,7 +2405,7 @@ function Weapon:shoot_bullet()
 		self:report(id, { point }, { {
 			shot.target.id, if shot.zone == "head" then 1 else 0, if shot.zone == "body" then 1 else 0,
 			if shot.zone == "limb" then 1 else 0, point,
-		} }, crates)
+		} }, crates, shot.origin)
 		local amount = spec.damage * Gadgets.damage(Gadgets.perk(Config),spec) * ZONE_DAMAGE[shot.zone] * Arsenal.falloff(id, shot.distance, spec) * player.perks:more("damage", Perks.STEP.damage)
 		self:hit(shot.target, round(amount), shot.zone == "head", point, spec.damage >= 40)
 		Fx.flash(point, 0.08, spark, 0.1)
@@ -2494,7 +2513,7 @@ function Weapon:shoot_pellets()
 				hits[shot.target] = sum
 				table.insert(order, shot.target)
 			end
-			sum.damage += spec.damage * ZONE_DAMAGE[shot.zone] * Arsenal.falloff(id, shot.distance, spec)
+			sum.damage += spec.damage * ZONE_DAMAGE[shot.zone]
 			sum.count += 1
 			if shot.zone == "head" then
 				sum.heads += 1
@@ -2522,12 +2541,13 @@ function Weapon:shoot_pellets()
 		local sum = hits[target]
 		table.insert(report, { target.id, sum.heads, sum.bodies, sum.limbs, sum.point })
 	end
-	self:report(id, points, report, crates)
+	self:report(id, points, report, crates, self.aim_info.origin)
 	if crate_at then
 		self:crate_mark(crate_at)
 	end
 	for _, target in order do
 		local sum = hits[target]
+		sum.damage *= Arsenal.falloff(id, (sum.point - self.aim_info.origin).Magnitude, spec)
 		self:hit(target, round(sum.damage * Gadgets.damage(Gadgets.perk(Config),spec) * player.perks:more("damage", Perks.STEP.damage)), sum.heads * 2 >= sum.count, sum.point, true)
 	end
 
@@ -2585,8 +2605,8 @@ function Weapon:shoot_flame()
 		end
 	end
 	if best then
-		local point = best.pos + V(0, 0.2, 0)
-		self:report(id, { point }, { { best.id, 0, 1, 0, point } }, crates)
+		local point = best.pos + V(0, 0.1, 0)
+		self:report(id, { point }, { { best.id, 0, 1, 0, point } }, crates, chest)
 		local amount = spec.damage * Arsenal.falloff(id, nearest, spec) * player.perks:more("damage", Perks.STEP.damage)
 		self:hit(best, round(amount), false, point, false)
 	else
@@ -2650,12 +2670,13 @@ function Weapon:melee_hit()
 	if self.on_melee and (#list > 0 or #crates > 0) then
 		self.on_melee(id, list, points, crates)
 	end
-	local amount = round(spec.damage * player.perks:more("damage", Perks.STEP.damage))
+	local baseDamage = spec.damage * player.perks:more("damage", Perks.STEP.damage)
 	if #hits > 0 then
 		self.blade_audio:play()
 	end
 	for _, actor in hits do
 		local point = actor.pos + V(0, 0.25, 0)
+		local amount = round(baseDamage * Arsenal.falloff(id, (actor.pos - chest).Magnitude, spec))
 		self:hit(actor, amount, false, point, true)
 		Fx.flash(point, 0.16, if self:plated(actor) then SHIELD_SPARK else BLOOD, 0.12)
 		self.shake = min(self.shake + 0.9, 2.0)
@@ -2723,6 +2744,7 @@ function Weapon:projectile_hit(projectile, point: Vector3, actor, zone: string?,
 		self.on_impact(projectile.pid, point, if actor then actor.id else 0, zone or "body", crate or 0)
 	end
 	local boost = player.perks:more("damage", Perks.STEP.damage)
+	boost *= Arsenal.falloff(projectile.kind, (point - projectile.origin).Magnitude, spec)
 	if spec.radius then
 		boost *= Gadgets.damage(Gadgets.perk(Config),spec)
 		-- кого накрыло взрывом
