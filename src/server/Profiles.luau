@@ -26,11 +26,20 @@ function Profiles.new()
 	return setmetatable({ store = store }, Profiles)
 end
 
+-- конверсии не покупаются и не открываются опытом
+function Profiles.free_mods()
+	local out = {}
+	for _, key in Mods.free_keys() do
+		out[key] = true
+	end
+	return out
+end
+
 function Profiles.blank()
 	return {
 		skulls = 2500, owned = { rifle = true, shotgun = true, launcher = true }, loadout = table.clone(Arsenal.DEFAULT_LOADOUT),
 		-- купленные обвесы ("ствол:обвес") и что на каком стволе стоит
-		mods_owned = {}, mods = {}, weaponXP = {},
+		mods_owned = Profiles.free_mods(), mods = {}, weaponXP = {},
 		-- купленные скины ("c2", "g3") и отдельные вещи гардероба ("i:head:fedora")
 		skins = {},
 		-- сколько кейсов подряд открыто без аньюжки
@@ -209,6 +218,9 @@ local function merge(profile, data)
 		table.clear(profile.mods_owned)
 	else
 		profile.previousGrant = data.previousGrant
+	end
+	for key in Profiles.free_mods() do
+		profile.mods_owned[key] = true
 	end
 	for _, gun in Arsenal.ORDER do
 		for _, id in Mods.track(gun) do

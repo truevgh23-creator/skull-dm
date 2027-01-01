@@ -133,7 +133,8 @@ function Others:arm(actor)
 		local gun = Guns[kind](actor.model.upper, Stickman.SKIN)
 		if i < 4 then
 			Guns.attach(gun, kind, Mods.clean(kind, actor.mods[i]))
-			gun.reloadTime = Mods.spec(kind, actor.mods[i]).reload
+			local spec = Mods.spec(kind, actor.mods[i])
+			gun.reloadTime, gun.quiet, gun.voice_of = spec.reload, spec.silenced, spec.voice_of
 		end
 		gun.node.nohit = true
 		gun.node.visible = i == 1
@@ -1021,7 +1022,7 @@ function Others:fire(id: number, kind: string, points)
 		return
 	end
 	local me = self.player.body.pos + V(0, 0.6, 0)
-	local silenced = (gun and gun.suppressed) or actor.mods[slot] and actor.mods[slot].muzzle == "silencer"
+	local silenced = (gun and gun.suppressed) or held.quiet
 	local fire = gun and gun.fire
 	for _, point in points do
 		if fire == "beam" then
@@ -1047,12 +1048,13 @@ function Others:fire(id: number, kind: string, points)
 		end
 	end
 	local shotgun = fire == "pellets"
-	local voice = Arsenal.VOICES[kind]
+	local sound = if held.voice_of and Arsenal.VOICES[held.voice_of] then held.voice_of else kind
+	local voice = Arsenal.VOICES[sound]
 	if silenced then
 		-- глушитель: ни вспышки, ни трассера, и слышно только вблизи
 		actor.quiet_audio = actor.quiet_audio or Audio.player(self.rifle_shot, -15, "Weapon", 4)
 		actor.quiet_audio.muffle = true
-		actor.quiet_audio.stream = self.gun_shots[kind] or self.rifle_shot
+		actor.quiet_audio.stream = self.gun_shots[sound] or self.rifle_shot
 		actor.quiet_audio.pitch_scale = randf_range(1.12, 1.24)
 		actor.quiet_audio:play(muzzle, 5, -6, 45)
 		return
@@ -1064,7 +1066,7 @@ function Others:fire(id: number, kind: string, points)
 	if shotgun then
 		audio.pitch_scale = randf_range(0.93, 1.07) * (gun.boom_pitch or 1)
 	elseif voice then
-		audio.stream = self.gun_shots[kind] or self.rifle_shot
+		audio.stream = self.gun_shots[sound] or self.rifle_shot
 		audio.volume_db = voice[1] - 1
 		audio.pitch_scale = randf_range(voice[2], voice[3])
 	else

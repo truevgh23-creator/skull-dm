@@ -46,7 +46,7 @@ local VIEWS = {
 -- на этих страницах хаба камера уходит в оружейную комнату
 local IN_ARMORY = { gunsmith = true }
 local ARMORY_SCALE = .93
-local SLOT_SHORT = { sight = "Optic", muzzle = "Muzzle", mag = "Mag", grip = "Grip", stock = "Stock" }
+local SLOT_SHORT = { kit = "Kit", sight = "Optic", muzzle = "Muzzle", mag = "Mag", grip = "Grip", stock = "Stock" }
 local GOOD = C(0.5, 0.92, 0.55)
 local BAD = C(1.0, 0.45, 0.38)
 local LIST_W = 340
@@ -1123,8 +1123,8 @@ function Menu:build_attachments(host)
 	local equipped = profile.mods[gun] or {}
 	title(host, "ATTACHMENTS", 22, 32, 0, 330, 30)
 	for i, slot in Mods.SLOTS do
-		local usable = #Mods.options(gun, slot.id) > 0
-		local tab, word = self:button(host, 32 + (i - 1) * 69, 46, 64, 36, SLOT_SHORT[slot.id], function()
+		local usable = #Mods.options(gun, slot.id) > 0 and not Mods.blocked(equipped, slot.id)
+		local tab, word = self:button(host, 32 + (i - 1) * 57, 46, 54, 36, SLOT_SHORT[slot.id], function()
 			if usable then
 				self:drop_preview()
 				self.mod_slot = slot.id
@@ -1139,8 +1139,15 @@ function Menu:build_attachments(host)
 	end
 
 	local rows = { "none" }
+	local taken = Mods.blocked(equipped, self.mod_slot)
+	if taken then
+		label(host, `Built into {taken}`, 15, MUTED, 32, 96, 340, 24)
+		rows = {}
+	end
 	for _, id in Mods.options(gun, self.mod_slot) do
-		table.insert(rows, id)
+		if not taken and not Mods.blocked(equipped, self.mod_slot, id) then
+			table.insert(rows, id)
+		end
 	end
 	local current = equipped[self.mod_slot] or "none"
 	local pick = self.mod_pick or current
@@ -1177,7 +1184,7 @@ function Menu:build_attachments(host)
 				label(row, "− " .. mod.con, 12, BAD, 10, line_y[3], 220, 16)
 			end
 		else
-			label(row, "Stock", 17, TEXT, 10, 0, 200, tall)
+			label(row, if self.mod_slot == "kit" then "Standard" else "Stock", 17, TEXT, 10, 0, 200, tall)
 		end
 		if current == id then
 			local box = frame(host, 274, y, 98, tall, WHITE, 0.88)

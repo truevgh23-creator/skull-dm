@@ -308,6 +308,7 @@ function Weapon:set_mods(id: string, equipped)
 	Guns.attach(item.parts, id, clean)
  if id=="revolver" then self.voltShown=Config.values.volt end
 	item.equip_time = spec.equip
+	item.title = spec.title
 	local size = spec.mag + self.player.perks:mag_extra(spec.mag_bonus)
 	-- смена обвеса посреди жизни не добавляет тяжёлых патронов
 	local left = if spec.total then math.min(item.ammo + item.reserve, spec.total) else size
@@ -2364,7 +2365,7 @@ end
 -- remain independent of the camera shake setting.
 function Weapon:recoil(id: string, spec)
 	local player = self.player
-	local dx,dy = self.recoilState:fire(id,spec,self.shots,self.side,self.ads_k,movement(self),
+	local dx,dy = self.recoilState:fire(spec.pattern or id,spec,self.shots,self.side,self.ads_k,movement(self),
 		player.perks:less("recoil",Perks.STEP.recoil))
 	if player.rangeHud then
 		player.rangeHud.lastKick = math.sqrt(dx*dx + dy*dy)
@@ -2381,9 +2382,18 @@ function Weapon:recoil(id: string, spec)
 end
 
 function Weapon:voice(id: string, spec, pitch: number?)
-	local voice = Arsenal.VOICES[id]
+	-- у конверсии свой голос; "boom" это раскат дробовика, ниже обычного
+	local key = spec.voice_of or id
+	if key == "boom" then
+		self.boom_audio.stream = pick(self.boom_sounds)
+		self.boom_audio.volume_db = SG_VOLUME
+		self.boom_audio.pitch_scale = randf_range(.72, .8) * (pitch or 1)
+		self.boom_audio:play()
+		return
+	end
+	local voice = Arsenal.VOICES[key]
 	local audio = if spec.silenced then self.quiet_audio else self.shot_audio
-	audio.stream = pick(self.voice_streams[id])
+	audio.stream = pick(self.voice_streams[key])
 	audio.volume_db = voice[1] - (if spec.silenced then 5 else 0)
 	audio.pitch_scale = randf_range(voice[2], voice[3]) * (if spec.silenced then 1.18 else 1) * (pitch or 1)
 	audio:play()

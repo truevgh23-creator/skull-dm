@@ -4,6 +4,8 @@ local Arsenal = require(script.Parent.Arsenal)
 local Mods = {}
 
 Mods.SLOTS = {
+	-- конверсия меняет ствол целиком: вид, режим огня, урон
+	{ id = "kit", title = "Conversion" },
 	{ id = "sight", title = "Optic" },
 	{ id = "muzzle", title = "Muzzle" },
 	{ id = "mag", title = "Magazine" },
@@ -12,7 +14,7 @@ Mods.SLOTS = {
 }
 
 -- порядок в мастерской
-Mods.ORDER = { "wrap", "reddot", "scope", "comp", "silencer", "longbarrel", "choke", "extmag", "quickmag", "vgrip", "laser", "lightstock", "heavystock" }
+Mods.ORDER = { "wrap", "reddot", "scope", "comp", "silencer", "longbarrel", "choke", "extmag", "quickmag", "vgrip", "laser", "lightstock", "heavystock", "marksman", "badger", "rpk", "slug", "carbine" }
 
 Mods.LIST = {
  wrap={slot="grip",title="Grip tape",guns=table.clone(Arsenal.ORDER),pro="12% faster equip",con="Uses grip slot"},
@@ -65,6 +67,69 @@ Mods.LIST = {
 		pro = "22% less kick, 35% less shake", con = "20% slower to aim and move",
 	},
 }
+
+-- Конверсии. set: что меняется в числах ствола, drop: что у ствола отнимается,
+-- blocks: места и обвесы, которые уже встроены в конверсию
+Mods.LIST.marksman = { slot = "kit", title = "Marksman Kit", guns = { "rifle", "ak", "burst" },
+	pro = "semi-auto, 50 damage, long range", con = "slow fire, slow aim",
+	blocks = { stock = true, longbarrel = true },
+	drop = { "trigger", "shots_per_burst" },
+	set = { damage = 50, delay = .27, auto = false, mag = 20, mag_bonus = 5, reload = 2.1, kick = 1.25, recover = .64,
+		full = 55, half = 125, floor = .93, burst = 3, equip = .5, ads = .3, move = .95, aim_move = .7, hip = 4.4, fov = 44,
+		weight = 2.0, pattern = "fal", voice_of = "fal" },
+}
+Mods.LIST.badger = { slot = "kit", title = "Badger .300", guns = { "rifle", "burst" },
+	pro = "silent, full auto, fast on its feet", con = "climbs hard, short range",
+	blocks = { muzzle = true, stock = true },
+	drop = { "trigger", "shots_per_burst" },
+	set = { damage = 29, delay = .11, auto = true, mag = 20, mag_bonus = 7, reload = 1.75, suppressed = true, kick = 1.7,
+		full = 22, half = 56, floor = .78, burst = 6, equip = .28, ads = .17, move = 1.06, aim_move = .9, hip = 2.6, fov = 52,
+		weight = 1.4, pattern = "badger", voice_of = "badger" },
+}
+Mods.LIST.rpk = { slot = "kit", title = "RPK Kit", guns = { "ak" },
+	pro = "75-round drum, more range", con = "slow to aim and move",
+	blocks = { mag = true, stock = true, longbarrel = true },
+	set = { damage = 25, delay = .112, mag = 75, mag_bonus = 25, reload = 3.4, kick = 1.05, full = 42, half = 100, floor = .9,
+		equip = .62, ads = .38, move = .87, aim_move = .6, hip = 5, weight = 1.5, pattern = "lmg", voice_of = "lmg" },
+}
+Mods.LIST.slug = { slot = "kit", title = "Slug Barrel", guns = { "shotgun" },
+	pro = "one accurate slug, long range", con = "no pellets, must aim",
+	blocks = { muzzle = true },
+	drop = { "fire", "pellets", "pellet_spread", "pellet_spread_aim" },
+	set = { damage = 105, kick = 1.5, recover = .75, full = 30, half = 70, floor = .7, equip = .45, ads = .26,
+		move = .95, aim_move = .8, hip = 3.2, fov = 46, pellet_kick = 5, weight = 2.4, voice_of = "boom" },
+}
+Mods.LIST.carbine = { slot = "kit", title = "Auto Carbine", guns = { "fiveseven" },
+	pro = "full auto, 30 rounds", con = "weak hits, slower aim",
+	blocks = {},
+	drop = { "recover" },
+	set = { damage = 17, delay = .072, auto = true, mag = 30, mag_bonus = 10, reload = 1.75, kick = 1.05, full = 20, half = 58,
+		floor = .78, burst = 8, equip = .3, ads = .19, move = 1.07, aim_move = .92, hip = 3.1, weight = .6,
+		pattern = "smg", voice_of = "mp5" },
+}
+
+-- конверсии даются сразу вместе со стволом: опыт и пороги обвесов не меняются
+function Mods.free_keys(): { string }
+	local out = {}
+	for _, id in Mods.ORDER do
+		local mod = Mods.LIST[id]
+		if mod and mod.slot == "kit" then
+			for _, gun in mod.guns do
+				table.insert(out, gun .. ":" .. id)
+			end
+		end
+	end
+	return out
+end
+
+-- название конверсии, если она уже закрывает это место или обвес
+function Mods.blocked(equipped, slot: string, mod: string?): string?
+	local kit = equipped and equipped.kit and Mods.LIST[equipped.kit]
+	if kit and slot ~= "kit" and (kit.blocks[slot] or (mod and kit.blocks[mod])) then
+		return kit.title
+	end
+	return nil
+end
 
 local compatibility = {
 	badger = {"reddot","scope","vgrip","laser","extmag","quickmag","lightstock","heavystock"},
@@ -146,7 +211,7 @@ for _, gun in Arsenal.ORDER do
 		local replacement = Mods.replacements[gun] and Mods.replacements[gun][id]
 		if replacement then
 			if not table.find(track,replacement) then table.insert(track,replacement) end
-		elseif not table.find(extra,id) and Mods.fits(gun,id) then
+		elseif not table.find(extra,id) and Mods.fits(gun,id) and Mods.LIST[id].slot ~= "kit" then
 			table.insert(track,id)
 		end
 	end
@@ -187,6 +252,11 @@ function Mods.clean(gun: string, equipped): { [string]: string }
 				out[slot.id] = mod
 			end
 		end
+		for slot, mod in table.clone(out) do
+			if slot ~= "finish" and Mods.blocked(out, slot, mod) then
+				out[slot] = nil
+			end
+		end
 	end
 	return out
 end
@@ -208,8 +278,16 @@ end
 -- Числа оружия вместе с обвесами
 function Mods.spec(gun: string, equipped)
 	local base = Arsenal.GUNS[gun]
-	local spec = table.clone(base)
 	local on = Mods.clean(gun, equipped)
+	-- конверсия переписывает сам ствол, остальные обвесы считаются уже от него
+	local kit = on.kit and Mods.LIST[on.kit]
+	if kit then
+		base = table.clone(base)
+		for _, key in kit.drop or {} do base[key] = nil end
+		for key, value in kit.set do base[key] = value end
+		base.title = kit.title
+	end
+	local spec = table.clone(base)
 	if on.grip=="wrap" then spec.equip*=.88 end
  local mag_bonus = if on.mag then 1 else 0
 	spec.recoil_x, spec.recoil_y = 1, 1
