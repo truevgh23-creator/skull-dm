@@ -12,6 +12,18 @@ end
 assert(mods.spec("rifle", { sight = "scope" }).zoom == 2)
 assert(mods.spec("rifle", { sight = "prism3" }).zoom == 3)
 
+-- ровно шесть прицелов, новые стоят в конце дорожки
+local sights = mods.options("rifle", "sight")
+assert(#sights == 6, #sights)
+local track = mods.track("rifle")
+assert(track[#track - 1] == "reflex" and track[#track] == "tube")
+assert(not mods.fits("fiveseven", "reflex") and not mods.fits("revolver", "tube"))
+for _, id in sights do
+	local parts = guns.rifle(nil, roblox.Color3.new(.5, .4, .3))
+	guns.attach(parts, "rifle", { sight = id })
+	assert(parts.optic, "no optic point " .. id)
+end
+
 assert(mods.spec("rifle", {}).shake == 1)
 assert(mods.spec("rifle", { muzzle = "comp", grip = "vgrip", stock = "heavystock" }).shake >= .45)
 local function peak(equipped)
@@ -39,7 +51,7 @@ local canvas = setmetatable({ w = 1280, h = 720 }, { __index = function(_, name)
 end })
 local utility = { holding = function() return false end, throwReady = function() return false end,
 	trackingOrb = function() return false end, state = "idle" }
-for _, id in { "reddot", "holo", "scope", "prism3" } do
+for _, id in { "reddot", "holo", "reflex", "tube", "scope", "prism3" } do
 	local spec = mods.spec("rifle", { sight = id })
 	local weapon = { player = { utility = utility, sprinting = false }, item = { kind = "rifle" }, fp = 1,
 		scopeBlend = 0, reload_left = 0, spec = function() return spec end,

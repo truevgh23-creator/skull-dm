@@ -373,7 +373,18 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 		precision(c,weapon.scopeBlend)
 	elseif not player.sprinting then
 		if optic then
-			if optic == "scope" then
+			if optic == "scope" and spec.sight == "prism3" then
+				-- шеврон и лесенка поправок
+				for _, side in {-1,1} do
+					c:line(0,0,9*side,10,red,1,2.4)
+					c:line(22*side,0,70*side,0,BLACK,.94,2)
+				end
+				c:line(0,14,0,64,BLACK,.94,1.4)
+				for i=1,4 do
+					local w = 13-i*2
+					c:line(-w,14+i*11,w,14+i*11,BLACK,.94,1.4)
+				end
+			elseif optic == "scope" then
 				for _, side in {-1,1} do
 					c:line(7*side,0,30*side,0,BLACK,.94,2)
 					c:line(0,7*side,0,30*side,BLACK,.94,2)
@@ -381,10 +392,17 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 				end
 			else
 				if optic == "holo" then
+					-- кольцо с четырьмя рисками
+					c:arc(0,0,15,0,math.pi*2,40,red,.9,1.6)
 					for _,s in {-1,1} do
-						c:line(8*s,-3,8*s,3,red,.93,2)
-						c:line(-3,8*s,3,8*s,red,.93,2)
+						c:line(12*s,0,20*s,0,red,.93,2)
+						c:line(0,12*s,0,20*s,red,.93,2)
 					end
+				elseif optic == "reflex" then
+					for _,s in {-1,1} do
+						c:line(7*s,0,17*s,0,red,.93,2)
+					end
+					c:line(0,7,0,17,red,.93,2)
 				end
 				c:circle(0,0,3.8,red,.2)
 				c:circle(0,0,1.7,red)

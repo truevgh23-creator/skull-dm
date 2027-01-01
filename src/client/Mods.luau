@@ -80,7 +80,7 @@ for gun, options in compatibility do
 end
 
 -- Keep existing finish thresholds when adding new options.
-local extra = {"holo","prism3","brake","ported","angled","stop","coupler","fieldstock"}
+local extra = {"holo","prism3","brake","ported","angled","stop","coupler","fieldstock","reflex","tube"}
 local function option(id, base, title, pro, con)
 	local source = Mods.LIST[base]
 	Mods.LIST[id] = {slot=source.slot, guns=source.guns, title=title, pro=pro, con=con}
@@ -88,6 +88,16 @@ local function option(id, base, title, pro, con)
 end
 option("holo","reddot","Holo","open ring, faster aim","slightly more kick")
 option("prism3","scope","3x Prism","3x zoom","slower aim and strafe")
+option("reflex","reddot","Reflex","tall window, less shake","slower to aim")
+option("tube","reddot","Tube Dot","less climb","slowest dot to aim")
+-- крупные корпуса на пистолет не ставятся
+for _, id in {"reflex","tube"} do
+	local guns = {}
+	for _, gun in Mods.LIST[id].guns do
+		if gun ~= "fiveseven" and gun ~= "revolver" then table.insert(guns,gun) end
+	end
+	Mods.LIST[id].guns = guns
+end
 option("brake","comp","Side Brake","less side kick and shake","15% more climb")
 option("ported","choke","Spreader","wider pellet fan","shorter reach")
 option("angled","vgrip","Angled Grip","faster aim, less climb and shake","more side kick")
@@ -218,6 +228,14 @@ function Mods.spec(gun: string, equipped)
 		spec.zoom, spec.fov = 3, 28
 		spec.ads *= 1.72
 		spec.aim_move *= .72
+	elseif has(on,"reflex") then
+		spec.fov -= 6
+		spec.ads *= 1.16
+		spec.shake *= .9
+	elseif has(on,"tube") then
+		spec.fov -= 6
+		spec.ads *= 1.2
+		spec.recoil_y *= .94
 	elseif has(on, "reddot") then
 		spec.fov -= 6
 		spec.ads *= 1.12
