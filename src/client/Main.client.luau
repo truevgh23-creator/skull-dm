@@ -274,6 +274,7 @@ local function fixed()
 		online:bots_fire()
 	end
 
+	player.model:savePose()
 	player:step(STEP)
 	local pitch,yaw = player.pitch,player.yaw
 	weapon:step(STEP)
@@ -313,10 +314,11 @@ local function fade_bushes(eye: Vector3, me: Vector3)
 	if not map_model.Parent then return end
 	for _, bush in bushes do
 		local near = false
-		for _, at in { eye, me } do
-			local off = at - bush.at
+		for i = 1, 2 do
+			local off = (if i == 1 then eye else me) - bush.at
 			if math.abs(off.Y) < 1.8 and off.X * off.X + off.Z * off.Z < (bush.reach + 0.5) ^ 2 then
 				near = true
+				break
 			end
 		end
 		if near ~= bush.faded then
@@ -328,7 +330,7 @@ local function fade_bushes(eye: Vector3, me: Vector3)
 	end
 end
 
-local ticks = 0
+local actorChecks, skullChecks = 0, 0
 
 -- The 3D world fills the viewport, while the HUD stays at native resolution.
 local ratios = {16/10, 4/3, 5/4}
@@ -379,6 +381,8 @@ local function presentCamera(base, fov, scale)
 		end
 	end
 	Projection.begin(base,camera.FieldOfView,scale,camera.ViewportSize)
+	others:drawModels(base,camera.FieldOfView,scale,camera.ViewportSize)
+	return base.Position / Mathx.S
 end
 
 local function frame(delta: number)
@@ -387,10 +391,12 @@ local function frame(delta: number)
 	weapon.frameScale = framing(camera.ViewportSize, Config.values.aspect)
 	local captured = Input.captured()
 	local cinema = finale.active and not finale.preview
-	UIS.MouseBehavior = if (captured or cinema) and not touch.on then Enum.MouseBehavior.LockCenter
+	local behavior = if (captured or cinema) and not touch.on then Enum.MouseBehavior.LockCenter
 		else Enum.MouseBehavior.Default
-	UIS.MouseIconEnabled = not (captured or cinema)
-	camera.CameraType = Enum.CameraType.Scriptable
+	if UIS.MouseBehavior ~= behavior then UIS.MouseBehavior = behavior end
+	local showCursor = not (captured or cinema)
+	if UIS.MouseIconEnabled ~= showCursor then UIS.MouseIconEnabled = showCursor end
+	if camera.CameraType ~= Enum.CameraType.Scriptable then camera.CameraType = Enum.CameraType.Scriptable end
 	look(captured)
 	touch:update()
 
@@ -407,9 +413,7 @@ local function frame(delta: number)
 		accum -= STEP
 		steps += 1
 	end
-	if steps == 6 then
-		accum = 0
-	end
+	-- Keep the fractional remainder even on a frame that took six ticks.
 	online:step(delta)
 	others:update(delta)
 	projectiles:step(delta)
@@ -433,20 +437,33 @@ local function frame(delta: number)
 	if finale.active then
 		view, fov = finale:step(delta)
 	end
+	if captured and not player.dead and not finale.active and menu.state == "game" then
+		weapon:rememberView(gameView, pivot)
+	else
+		weapon.presentedView = nil
+	end
 	player.model.root.visible = not menu:hides_player() and not finale.active
 	weapon:view_model(view, CFrame.new(pos) * turn, alpha)
 	local body = CFrame.new(pos) * turn
+	local poseAlpha = alpha + (1-alpha) * math.clamp((weapon.fp or 0) * 2, 0, 1)
+	local blended = player.model.root.visible and weapon.lobby == "" and not player.dead and player.model:blendPose(poseAlpha)
 	player.model.root:render(body, me_folder)
+	if blended then player.model:restorePose() end
 	ghosts:update(delta, if player.dead then nil else player.utility:trail(), player.model, pos, view.Position)
 	player.utility:draw(CFrame.new(pos) * turn, me_folder)
 	local stretch = not finale.active and (menu.state == "game" or menu.previewing or menu.state == "pause")
-	presentCamera(Mathx.studs(view), fov, if stretch then weapon.frameScale else 1)
+	local eye = presentCamera(Mathx.studs(view), fov, if stretch then weapon.frameScale else 1)
 	Audio.listener = view
 
 	-- обводка только тех, кого видно из камеры
-	ticks += 1
-	others:watch(view.Position, 4)
-	skulls:watch(view.Position, 3)
+	-- Spread visibility rays across frames at high refresh rates.
+	actorChecks += math.min(4, delta * 240)
+	skullChecks += math.min(3, delta * 180)
+	local n, m = math.floor(actorChecks), math.floor(skullChecks)
+	actorChecks -= n
+	skullChecks -= m
+	others:watch(eye, n)
+	skulls:watch(eye, m)
 
 	weapon:render_lamp()
 	skulls:render(delta, view.Position)

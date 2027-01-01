@@ -126,9 +126,7 @@ end
 local parts, frames = table.create(128), table.create(128)
 
 -- Ставит все части модели на место
-function Node:render(root: CFrame, folder: Instance)
-	table.clear(parts)
-	table.clear(frames)
+function Node:queueRender(root: CFrame, folder: Instance, parts, frames)
 	self:walk(root, Vector3.one, true, function(node, cf, scale, visible, fade)
 		local part = node.part
 		if not part then
@@ -166,6 +164,12 @@ function Node:render(root: CFrame, folder: Instance)
 		table.insert(parts, part)
 		table.insert(frames, Mathx.studs(cf))
 	end, true)
+end
+
+function Node:render(root: CFrame, folder: Instance)
+	table.clear(parts)
+	table.clear(frames)
+	self:queueRender(root, folder, parts, frames)
 	if #parts > 0 then
 		workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 	end

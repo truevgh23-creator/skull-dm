@@ -71,7 +71,7 @@ function Match.new(world, data, send)
 		self.crates[id] = { at = crate.at, box = crate.box, reach = crate.reach, hp = Rules.CRATE_HP, back = 0 }
 	end
 	self.citySpawns = self.spawns
-	self.arena = if game:GetService("RunService"):IsStudio() then Arena.BLOOM_V2 else Arena.BLOOM
+	self.arena = Arena.BLOOM
 	self.spawns = world.rooms[self.arena].spawns
  return self
 end
@@ -599,14 +599,25 @@ function Match:clear_line(shooter, point: Vector3): boolean
 	return false
 end
 
-local function near_history(target, point: Vector3): boolean
-	if (target.pos - point).Magnitude <= HIT_SLACK then
-		return true
-	end
-	for _, past in target.history do
-		if (past.pos - point).Magnitude <= HIT_SLACK then
-			return true
+-- A rendered target can be between two network samples. Never bridge teleports,
+-- expired samples or a missing stretch of history.
+local function near_history(target, point: Vector3, now: number): boolean
+	if (target.pos - point).Magnitude <= HIT_SLACK then return true end
+	local previous
+	for i = #target.history, 1, -1 do
+		local past = target.history[i]
+		if now - past.at > HISTORY then break end
+		local delta = point - past.pos
+		if delta.Magnitude <= HIT_SLACK then return true end
+		if previous and previous.at - past.at <= .125 then
+			local span = previous.pos - past.pos
+			local d2 = span:Dot(span)
+			if d2 > 1e-6 and d2 < 36 then
+				local t = math.clamp(delta:Dot(span) / d2, 0, 1)
+				if (delta - span*t).Magnitude <= HIT_SLACK then return true end
+			end
 		end
+		previous = past
 	end
 	return false
 end
@@ -663,8 +674,23 @@ local function recordShot(actor,kind)
 	actor.reloading=nil
 end
 
-function Match:shot(actor, kind, points, hits, crates)
-	if type(points) ~= "table" or type(hits) ~= "table" or #points > MAX_PELLETS then
+-- The reliable shot may arrive before the 30 Hz movement packet. Validate
+-- a short, unobstructed displacement without moving the authoritative actor.
+local function firingOrigin(match, actor, body, muzzle)
+	if not vector(body) or not vector(muzzle) then return nil end
+	local offset = muzzle - body
+	if offset.Y < -.26 or offset.Y > .46 or offset.X^2 + offset.Z^2 > .66^2 then return nil end
+	local age = math.clamp(match.time - (actor.state_at or match.time), 1/30, .08)
+	local gap = (body - actor.pos).Magnitude
+	if gap > MAX_SPEED * age + .12 then return nil end
+	local center = body + V(0, offset.Y, 0)
+	if gap > .001 and match.world:raycast(actor.pos, body) then return nil end
+	if match.world:raycast(body, center) or match.world:raycast(center, muzzle) then return nil end
+	return muzzle
+end
+
+function Match:shot(actor, kind, points, hits, crates, body, muzzle)
+	if type(points) ~= "table" or type(hits) ~= "table" or #points > MAX_PELLETS or #hits > MAX_PELLETS then
 		return
 	end
 	local gun = self:weapon_of(actor, kind, "bullet", "pellets", "beam", "flame")
@@ -684,13 +710,15 @@ function Match:shot(actor, kind, points, hits, crates)
 
 	local budget = if gun.fire == "pellets" then gun.pellets else 1
 	local boost = actor.perks:more("damage", Perks.STEP.damage)
-	local origin = actor.pos + V(0, 0.45, 0)
+	local origin = if #hits > 0 then firingOrigin(self, actor, body, muzzle) else nil
+	local from = origin or actor.pos + V(0, 0.45, 0)
 	if type(crates) == "table" then
 		for i = 1, math.min(#crates, 3) do
 			if table.find(crates,crates[i])==i then self:hit_crate(actor,crates[i],points,kind) end
 		end
 	end
-	for _, hit in hits do
+	for i = 1, #hits do
+		local hit = hits[i]
 		if type(hit) ~= "table" then
 			return
 		end
@@ -698,19 +726,23 @@ function Match:shot(actor, kind, points, hits, crates)
 		local point = hit[5]
 		local heads, bodies, limbs = whole(hit[2]), whole(hit[3]), whole(hit[4])
 		local count = heads + bodies + limbs
-		if not target or target == actor or typeof(point) ~= "Vector3" or count < 1 or count > budget then
+		if not target or target == actor or not vector(point) or count < 1 or count > budget then
 			continue
 		end
-		if (point - origin).Magnitude > MAX_RANGE or not near_history(target, point) or not self:clear_line(actor, point) then
+		local distance = (point - from).Magnitude
+		if distance > MAX_RANGE or not near_history(target, point, self.time) then continue end
+		if origin then
+			if self.world:raycast(origin, point) then continue end
+		elseif not self:clear_line(actor, point) then
 			continue
 		end
 		-- огонь дальше своих метров не достаёт (с запасом на пинг)
-		if gun.fire == "flame" and (target.pos - origin).Magnitude > gun.range * (gun.reach or 1) + HIT_SLACK + 1 then
+		if gun.fire == "flame" and distance > gun.range * (gun.reach or 1) + .42 then
 			continue
 		end
 		budget -= count
 		local weight = heads * Rules.ZONE.head + bodies * Rules.ZONE.body + limbs * Rules.ZONE.limb
-		local amount = gun.damage * Gadgets.damage(actor.talent,gun) * weight * Arsenal.falloff(kind, (target.pos - origin).Magnitude, gun)
+		local amount = gun.damage * Gadgets.damage(actor.talent,gun) * weight * Arsenal.falloff(kind, distance, gun)
 		self:damage(target, floor(amount * boost + 0.5), actor, actor.pos, { gun = kind, head = heads > 0 })
 	end
 end
@@ -738,10 +770,11 @@ function Match:launch(actor, kind, pid, origin, velocity)
 end
 
 -- насколько близко взрыв был к цели (сейчас или чуть раньше: пинг)
-local function closest(target, point: Vector3): (number, Vector3)
+local function closest(target, point: Vector3, now: number): (number, Vector3)
 	local center = target.pos + V(0, 0.1, 0)
 	local best = (center - point).Magnitude
 	for _, past in target.history do
+		if now - past.at > HISTORY then continue end
 		local at = past.pos + V(0, 0.1, 0)
 		local distance = (at - point).Magnitude
 		if distance < best then
@@ -769,14 +802,15 @@ function Match:impact(actor, pid, point, target_id, zone, crate)
 	end
 	local boost = actor.perks:more("damage", Perks.STEP.damage)
 	local target = self.actors[target_id]
+	boost *= Arsenal.falloff(kind, (point - shell.origin).Magnitude, gun)
 	if gun.radius then
 		self.send.others(actor.player, "boom", actor.id, pid, kind, point, false)
 		for _, other in self.actors do
 			if not other.alive or (other.kind == "player" and not other.deployed) then
 				continue
 			end
-			local distance, center = closest(other, point)
-			if other == target and near_history(other, point) then
+			local distance, center = closest(other, point, self.time)
+			if other == target and near_history(other, point, self.time) then
 				distance = 0
 			end
 			if distance > gun.radius or (distance > 0 and self.world:raycast(point, center)) then
@@ -807,7 +841,7 @@ function Match:impact(actor, pid, point, target_id, zone, crate)
 	if type(crate) == "number" and crate ~= 0 then
 		self:hit_crate(actor, crate, { point },kind)
 	end
-	if not target or target == actor or not near_history(target, point) then
+	if not target or target == actor or not near_history(target, point, self.time) then
 		return
 	end
 	-- Flight and collision checks use the same trajectory as Projectiles.
@@ -852,10 +886,19 @@ function Match:melee(actor, kind, list, points, crates)
 			continue
 		end
 		done[target] = true
-		local aim=(rotY(actor.yaw)*CFrame.Angles(actor.pitch,0,0)).LookVector
-  local picked=Arena.blade(origin,aim,target.pos,reach,self.world)
-  if picked and near_history(target,point) and (point-target.pos).Magnitude<1.6 then
-			self:damage(target, floor(gun.damage * boost + 0.5), actor, actor.pos, { gun = kind })
+		local aim = (rotY(actor.yaw)*CFrame.Angles(actor.pitch,0,0)).LookVector
+		-- Recheck reach, angle and cover at the closest recent server sample.
+		-- No client-provided position is used as a target for the actual strike.
+		local center, errorDistance = target.pos, (point-target.pos).Magnitude
+		for i = #target.history, 1, -1 do
+			local past = target.history[i]
+			if self.time - past.at > .36 then break end
+			local errorAt = (point-past.pos).Magnitude
+			if errorAt < errorDistance then center,errorDistance = past.pos,errorAt end
+		end
+		if errorDistance < 1.6 and Arena.blade(origin,aim,center,reach,self.world) then
+			local scale = Arsenal.falloff(kind, (center - origin).Magnitude, gun)
+			self:damage(target, floor(gun.damage * boost * scale + 0.5), actor, actor.pos, { gun = kind })
 		end
 	end
 end
@@ -1272,7 +1315,7 @@ function Match:state(player, pos, yaw, pitch, model_yaw, flags, slot, lean)
 	if (actor.poisonUntil or 0) > self.time then
 		actor.flags = bit32.band(actor.flags,bit32.bnot(Net.SPRINT))
 	end
-	while actor.history[1] and self.time - actor.history[1].at > HISTORY do
+	while #actor.history > 40 or (actor.history[1] and self.time - actor.history[1].at > HISTORY) do
 		table.remove(actor.history, 1)
 	end
 end
@@ -1349,7 +1392,7 @@ function Match:step_players(delta: number)
 		end
 		local haste = actor.perks:more("firerate", Perks.STEP.firerate) * (if self.time<(actor.buffUntil or 0) then 1.15 else 1)
 		for _, id in actor.loadout do
-			local gun = Arsenal.GUNS[id]
+			local gun = actor.specs[id] or Arsenal.GUNS[id]
 			actor.tokens[id] = min((actor.tokens[id] or 0) + delta * haste * 1.15 / gun.delay, gun.burst)
 		end
 		if actor.potions < Rules.POTION_MAX then

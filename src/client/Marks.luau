@@ -182,8 +182,8 @@ function Marks.bars(folder: Instance, at: Vector3, name: string?)
 		shards[i] = shard
 	end
 
-	local last, broke, visible = 0, 0, false
-	local function show(shield_part: number, hp_part: number, shown: boolean, max_shield: number?, max_hp: number?)
+	local last, broke, visible, protected = 0, 0, false, false
+	local function show(shield_part: number, hp_part: number, shown: boolean, max_shield: number?, max_hp: number?, safe: boolean?)
 		gui.Enabled = shown
 		if not shown then
 			visible = false
@@ -214,7 +214,11 @@ function Marks.bars(folder: Instance, at: Vector3, name: string?)
 		edge.Color = C(0, 0, 0):Lerp(HP_LOW, beat)
 		edge.Thickness = if low then 2.5 else 1.5
 		if title then
-			title.TextColor3 = C(1, 1, 1):Lerp(C(1.0, 0.45, 0.4), if low then 0.4 + beat * 0.6 else 0)
+			if protected ~= (safe == true) then
+				protected = safe == true
+				title.Text = if protected then "PROTECTED" else name
+			end
+			title.TextColor3 = if protected then C(.52,.9,1) else C(1, 1, 1):Lerp(C(1.0, 0.45, 0.4), if low then 0.4 + beat * 0.6 else 0)
 		end
 
 		broke = math.max(broke - delta * 2.6, 0)

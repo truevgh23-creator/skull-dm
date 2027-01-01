@@ -140,7 +140,7 @@ function Projectiles:fire(kind: string, origin: Vector3, velocity: Vector3, owne
 	holder.Name = "Projectile"
 	holder.Parent = self.folder
 	local projectile = {
-		kind = kind, spec = spec, pos = origin, vel = velocity, age = 0, own = own, owner = owner, pid = pid,
+		kind = kind, spec = spec, origin = origin, pos = origin, vel = velocity, age = 0, own = own, owner = owner, pid = pid,
 		node = node, holder = holder, speed = velocity.Magnitude, spin = 0, smoke = 0,
 	}
 	table.insert(self.list, projectile)

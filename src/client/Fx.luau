@@ -144,7 +144,7 @@ function Fx.streak(from: Vector3, to: Vector3, color: Color3, thick: number, lif
 	local part = take("Block")
 	paint(part, color, true)
 	beam(part, from, to, thick)
-	table.insert(streaks, { part = part, left = life, life = life, thick = thick, from = from, to = to })
+	table.insert(streaks, { part = part, left = life, life = life, thick = thick * S, length = (to - from).Magnitude * S })
 end
 
 -- Взрыв: вспышка, растущий шар огня, искры, дым и куски
@@ -197,18 +197,26 @@ function Fx.flames(from: Vector3, forward: Vector3, reach: number, carry: Vector
 	end
 end
 
+-- Lists are visited backwards; the swapped-in tail was already updated.
+local function recycle(list, index)
+	local n = #list
+	list[index] = list[n]
+	list[n] = nil
+end
+
 function Fx.update(delta: number)
 	for i = #streaks, 1, -1 do
 		local s = streaks[i]
 		s.left -= delta
 		if s.left <= 0 then
 			give(s.part)
-			table.remove(streaks, i)
+			recycle(streaks, i)
 			continue
 		end
 		local k = s.left / s.life
 		s.part.Transparency = 1 - k
-		beam(s.part, s.from, s.to, s.thick * (0.35 + 0.65 * k))
+		local w = s.thick * (0.35 + 0.65 * k)
+		s.part.Size = V(w, w, s.length)
 	end
 	for i = #blasts, 1, -1 do
 		local b = blasts[i]
@@ -216,7 +224,7 @@ function Fx.update(delta: number)
 		local k = b.age / b.life
 		if k >= 1 then
 			give(b.part)
-			table.remove(blasts, i)
+			recycle(blasts, i)
 			continue
 		end
 		local eased = 1 - (1 - k) ^ 3
@@ -233,7 +241,7 @@ function Fx.update(delta: number)
 			else
 				give(t.part)
 			end
-			table.remove(temps, i)
+			recycle(temps, i)
 		end
 	end
 	for i = #drops, 1, -1 do
@@ -241,7 +249,7 @@ function Fx.update(delta: number)
 		d.life -= delta
 		if d.life <= 0 then
 			give(d.part)
-			table.remove(drops, i)
+			recycle(drops, i)
 			continue
 		end
 		if d.velocity == Vector3.zero then
@@ -269,7 +277,7 @@ function Fx.update(delta: number)
 		local k = p.age / 0.7
 		if k >= 1 then
 			give(p.part)
-			table.remove(puffs, i)
+			recycle(puffs, i)
 			continue
 		end
 		local eased = 1 - (1 - k) ^ 2
@@ -283,7 +291,7 @@ function Fx.update(delta: number)
 		local k = p.age / p.life
 		if k >= 1 then
 			give(p.part)
-			table.remove(bits, i)
+			recycle(bits, i)
 			continue
 		end
 		p.vel += p.gravity * delta

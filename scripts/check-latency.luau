@@ -18,7 +18,7 @@ for frame=1,240 do
 		assert(offset==remote.offset)
 	end
 	remote:update(1/60)
-	assert(remote.renderTime>=last and remote.renderTime-last<.02)
+	assert(remote.renderTime-last>.014 and remote.renderTime-last<.02)
 	last=remote.renderTime
 end
 assert(math.abs(remote.time-remote.offset-last-.06)<.001)
@@ -39,7 +39,12 @@ remote.list={actor}
 local start,finish=V.new(0,.35,0),V.new(0,.35,-30)
 assert(not remote:ray(start,finish,4) and #actor.boxes==0)
 assert(remote:ray(start,finish).bot==actor)
-print("Wall occlusion and weapon-independent hitboxes passed")
+local cachedBox = actor.boxes[1]
+local cachedPart = actor.hitScratch[1]
+remote.frame_no += 1
+assert(remote:ray(start,finish).bot==actor)
+assert(actor.boxes[1]==cachedBox and actor.hitScratch[1]==cachedPart)
+print("Wall occlusion, reusable and weapon-independent hitboxes passed")
 
 -- Probe individual faces in local space, including rotated limbs and close shots.
 local function probe(parts,origin,dir,wallDistance)
@@ -75,6 +80,9 @@ for _,parts in {{arm,head},{head,arm}} do
 	local hit=probe(parts,V.new(0,0,2),V.new(0,0,-4))
 	assert(hit.zone=="head" and math.abs(hit.distance-1.9)<1e-5)
 end
+local inside=probe({head},V.zero,V.new(0,0,-2))
+assert(inside and inside.zone=="head" and inside.distance==0)
+assert(not probe({head},V.new(.104,0,0),V.new(2,0,0)))
 local graze=block("head",.106,.5,.008)
 assert(probe({graze,block("body",0,0,.012)},V.new(0,0,2),V.new(0,0,-4)).zone=="body")
 assert(not probe({head},V.new(0,0,2),V.new(0,0,-4),1.896))
