@@ -1206,13 +1206,12 @@ function Weapon:render_camera(pivot: CFrame, alpha: number): (CFrame, number)
 	else
 		view,fov = self:camera_cframe(pivot),self.cam_fov
 	end
-	-- Keep shake centered on the sight line. Neither effect feeds aim or sensitivity.
+	-- Purely visual: neither the kick nor the zoom punch feeds aim or sensitivity.
 	local pulse=lerp(self.recoilState.lastPulse,self.recoilState.pulse,alpha)
 	fov+=pulse*Config.values.shake
 	local roll = self.recoilState:visualRoll(alpha,Config.values.shake)
-	local x,y,jolt = self.recoilState:visualShake(alpha,Config.values.shake)
-	roll+=jolt
-	if x~=0 or y~=0 then view *= CFrame.new(x,y,0) end
+	local up,side = self.recoilState:visualKick(alpha,Config.values.shake)
+	if up~=0 or side~=0 then view *= CFrame.Angles(up,side,0) end
 	if roll~=0 then view *= Mathx.rotZ(roll) end
 	return view,fov
 end
