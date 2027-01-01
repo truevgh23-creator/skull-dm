@@ -131,7 +131,7 @@ return function(Guns, kit)
 		local node = Node.new(parent)
 		local body = art.sage
 		box(node,V(.096,.048,.185),V(0,.01,.062),DARK)
-		box(node,V(.061,.053,.18),V(0,.042,.314),BLACK,"mod")
+		local cheek = box(node,V(.061,.053,.18),V(0,.042,.314),BLACK,"mod")
 		for _,side in {-1,1} do
 			box(node,V(.012,.019,.119),V(side*.044,.044,.058),BLACK)
 			turn(box(node,V(.011,.016,.016),V(side*.046,-.016,.113),STEEL),rotX(.785))
@@ -170,7 +170,7 @@ return function(Guns, kit)
 		panel(mag,.065,.016,.094,-.1,-.012,BLACK,.12)
 		pin(node,.092,-.008,-.116)
 		pin(stock,.082,-.008,-.047)
-		return done({ mag = mag, floorplate = rotX(.12)*CFrame.new(0,-.106,0), mag_size_block = V(0.056, 0.2, 0.088), barrel = barrel, nose = nose, stock = { stock, plate },
+		return done({ mag = mag, floorplate = rotX(.12)*CFrame.new(0,-.106,0), mag_size_block = V(0.056, 0.2, 0.088), barrel = barrel, nose = nose, stock = { stock, plate, cheek },
 			port = V(0.055, 0.03, 0.0), muzzle = V(0, 0.02, -0.73), handle_pos = V(0, 0.072, 0.17),
 			left_rest = V(0, -0.068, -0.27), ext = { at = V(0, -0.14, -0.018), size = V(0.058, 0.08, 0.09) } },
 			node, skin, { left = { "under", 0.045, 0.026 }, right = { "trigger", 0.025, -0.038 } })

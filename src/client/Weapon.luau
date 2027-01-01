@@ -550,6 +550,8 @@ function Weapon:view_model(view: CFrame, root: CFrame, alpha: number?)
 	elseif optic then
 		distance = if spec.sight=="scope" then .27 else .23
 	end
+	-- чуть дальше от глаза: прицел не должен нависать над экраном
+	distance *= 1.04
 	-- отдача бьёт назад и чуть задирает ствол вокруг линии прицела: точка прицела остаётся в центре
 	local feel = FEEL[item.kind] or FEEL.rifle
 	local kick = lerp(self.prevSightKick or 0,self.sightKick or 0,t)
