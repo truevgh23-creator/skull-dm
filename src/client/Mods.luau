@@ -30,11 +30,11 @@ Mods.LIST = {
 	},
 	silencer = {
 		slot = "muzzle", title = "Suppressor", guns = { "rifle", "smg", "revolver", "sniper", "ak", "burst", "vector" },
-		pro = "quiet, no tracers, less shake", con = "shorter range",
+		pro = "quiet, no tracers", con = "shorter range",
 	},
 	longbarrel = {
 		slot = "muzzle", title = "Long Barrel", guns = { "rifle", "smg", "lmg", "shotgun", "ak", "burst", "vector" },
-		pro = "more range, less kick and shake", con = "30% slower to aim, slower move",
+		pro = "more range, less kick", con = "30% slower to aim, slower move",
 	},
 	choke = {
 		slot = "muzzle", title = "Choke", guns = { "shotgun", "doublebarrel", "autoshotgun", "duals" },
@@ -98,7 +98,7 @@ for _, id in {"reflex","tube"} do
 	end
 	Mods.LIST[id].guns = guns
 end
-option("brake","comp","Side Brake","less side kick and shake","15% more climb")
+option("brake","comp","Side Brake","less side kick","15% more climb")
 option("ported","choke","Spreader","wider pellet fan","shorter reach")
 option("angled","vgrip","Angled Grip","faster aim, less climb and shake","more side kick")
 option("stop","vgrip","Hand Stop","tighter hip fire, less shake","slower to aim")
@@ -328,7 +328,8 @@ function Mods.spec(gun: string, equipped)
 		spec.ads *= 1.2
 	end
 
-	local shake = { comp=.75, brake=.82, silencer=.85, longbarrel=.9, vgrip=.7, angled=.82, stop=.9, heavystock=.65, fieldstock=.85 }
+	-- из надульников тряску гасит только компенсатор
+	local shake = { comp=.75, vgrip=.7, angled=.82, stop=.9, heavystock=.65, fieldstock=.85 }
 	for _, id in { on.muzzle or "", on.grip or "", on.stock or "" } do
 		spec.shake *= shake[id] or 1
 	end
