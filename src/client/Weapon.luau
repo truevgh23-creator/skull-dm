@@ -2484,22 +2484,22 @@ function Weapon:shoot_bullet()
 	self:voice(id, spec)
 end
 
-local function pellet(i: number, turn: number, count: number): Vector2
-	if i == 0 then
-		return Vector2.zero
-	end
-	local inner = i <= 4
-	local angle = turn + (if inner then TAU * (i - 1) / 4 else TAU * (i - 5) / max(count - 5, 1) + 0.6)
-	return Vector2.new(cos(angle), sin(angle)) * (if inner then 0.42 else 1) * randf_range(0.8, 1.1)
-end
+-- Fixed, centered patterns in units of the sight radius. Inner and outer
+-- pairs use different widths so the whole rim cannot miss at once.
+local P = Vector2.new
+local patterns = {
+	[8] = { Vector2.zero, P(-.215,.40), P(.215,.40), P(-.442,-.355), P(.442,-.355),
+		P(0,-.85), P(-.845,.38), P(.845,.38) },
+	[10] = { Vector2.zero, P(-.225,.305), P(.225,.305), P(-.338,-.33), P(.338,-.33),
+		P(0,-.81), P(-.546,.68), P(.546,.68), P(-.90,-.25), P(.90,-.25) },
+}
 
 function Weapon:shoot_pellets()
 	local player = self.player
 	local id = self.item.kind
 	local view = self:camera_cframe()
 	self.aim_info = self:trace(view.LookVector)
-	local angle = self:pellet_angle()
-	local turn = Mathx.randf() * TAU
+	local radius = math.tan(self:pellet_angle())
 	local spec = self.specs[id]
 	local parts = self.item.parts
 	local muzzleAt = parts.muzzle
@@ -2511,23 +2511,21 @@ function Weapon:shoot_pellets()
 	local muzzle = self:clear_muzzle(self.aim_info, self:muzzle(muzzleAt))
 	local hits, order, points = {}, {}, {}
 	local crates, crate_at = {}, nil
-	for i = 0, spec.pellets - 1 do
-		local offset = pellet(i, turn, spec.pellets) * angle
-		local direction = (view.LookVector + view.RightVector * math.tan(offset.X) + view.UpVector * math.tan(offset.Y)).Unit
-		local shot = if i == 0 then self.aim_info else self:trace(direction, self.aim_info.origin)
+	for i,slot in patterns[spec.pellets] do
+		local offset = slot * radius
+		local direction = (view.LookVector + view.RightVector * offset.X + view.UpVector * offset.Y).Unit
+		local shot = if i == 1 then self.aim_info else self:trace(direction, self.aim_info.origin)
 		local point = shot.point
 		if shot.target then
 			local sum = hits[shot.target]
 			if not sum then
-				sum = { damage = 0, count = 0, heads = 0, bodies = 0, limbs = 0, point = point }
+				sum = { count = 0, heads = 0, bodies = 0, limbs = 0, point = point }
 				hits[shot.target] = sum
 				table.insert(order, shot.target)
 			end
-			sum.damage += spec.damage * ZONE_DAMAGE[shot.zone]
 			sum.count += 1
 			if shot.zone == "head" then
 				sum.heads += 1
-				sum.point = point
 			elseif shot.zone == "limb" then
 				sum.limbs += 1
 			else
@@ -2557,8 +2555,10 @@ function Weapon:shoot_pellets()
 	end
 	for _, target in order do
 		local sum = hits[target]
-		sum.damage *= Arsenal.falloff(id, (sum.point - self.aim_info.origin).Magnitude, spec)
-		self:hit(target, round(sum.damage * Gadgets.damage(Gadgets.perk(Config),spec) * player.perks:more("damage", Perks.STEP.damage)), sum.heads * 2 >= sum.count, sum.point, true)
+		local weight = Rules.hitWeight(spec,sum.heads,sum.bodies,sum.limbs)
+		local damage = spec.damage * Gadgets.damage(Gadgets.perk(Config),spec) * weight
+			* Arsenal.falloff(id,(sum.point - self.aim_info.origin).Magnitude,spec)
+		self:hit(target,round(damage * player.perks:more("damage",Perks.STEP.damage)),sum.heads * 2 >= sum.count,sum.point,true)
 	end
 
 	local force = spec.weight / 2.1

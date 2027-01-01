@@ -65,4 +65,11 @@ function Rules.arrow(speed: number, spec): number
 	return spec.min_damage + (spec.damage - spec.min_damage) * k
 end
 
+-- A passing forearm should not absorb a quarter of a close-range shell.
+function Rules.hitWeight(spec,heads,bodies,limbs)
+	local zone=Rules.ZONE
+	local limb=if spec.fire=="pellets" then .9 else zone.limb
+	return heads*zone.head + bodies*zone.body + limbs*limb
+end
+
 return Rules

@@ -759,9 +759,9 @@ function Match:shot(actor, kind, points, hits, crates, body, muzzle)
 			continue
 		end
 		budget -= count
-		local weight = heads * Rules.ZONE.head + bodies * Rules.ZONE.body + limbs * Rules.ZONE.limb
+		local weight = Rules.hitWeight(gun,heads,bodies,limbs)
 		local amount = gun.damage * Gadgets.damage(actor.talent,gun) * weight * Arsenal.falloff(kind, distance, gun)
-		self:damage(target, floor(amount * boost + 0.5), actor, actor.pos, { gun = kind, head = heads > 0 })
+		self:damage(target, floor(amount * boost + 0.5), actor, actor.pos, { gun = kind, head = heads * 2 >= count })
 	end
 end
 

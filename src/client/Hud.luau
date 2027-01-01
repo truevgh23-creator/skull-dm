@@ -386,9 +386,9 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 			reticle(c, Config.values.cross_gap, color)
 		elseif shotgun then
 			-- круг показывает, куда разлетится дробь; меняется плавно
-			local radius = tan(weapon:pellet_angle()) / tan(rad(camera.FieldOfView * 0.5)) * g.h * 0.5
+			local radius = tan(weapon:pellet_angle()) / tan(rad(camera.FieldOfView * 0.5)) * c.h * 0.5
 			radius = max(radius, 10)
-			self.ring = if self.ring == 0 then radius else self.ring + (radius - self.ring) * (1 - math.exp(-10 * delta))
+			self.ring = if self.ring == 0 then radius else self.ring + (radius - self.ring) * (1 - math.exp(-24 * delta))
 			self.staminaY = max(48, min(self.ring + 16, 86))
 			for i = 0, 3 do
 				local from = i * PI / 2 + 0.35
