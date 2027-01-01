@@ -1091,60 +1091,182 @@ function Guns.attach(parts, gun: string, equipped)
 			end
 		end
 
-		local function reflex()
-			local mid = axis(.065)
-			foot(0)
-			put(parent,V(.078,.014,.078),mid,0,-.0395,.01,RUBBER)
+		local GRAPHITE = C(.17,.18,.2)
+		local function glass(size, center, x, y, z, color)
+			put(parent,size,center,x,y,z,color,"glass").alpha = .93
+		end
+		-- барабанчик из двух квадратов под углом читается как круглый
+		local function dial(size, center, x, y, z, color)
+			put(parent,size,center,x,y,z,color)
+			local turned = put(parent,size,center,x,y,z,color)
+			turned.cf *= CFrame.Angles(0,math.pi/4,0)
+		end
+
+		-- Red Dot: маленький открытый коллиматор со скошенными боками и выгнутым козырьком
+		local function mini()
+			local mid = axis(.06)
+			foot(0,.09)
+			put(parent,V(.046,.016,.07),mid,0,-.038,.01,BLACKOUT)
+			put(parent,V(.068,.016,.098),mid,0,-.027,.016,GRAPHITE)
+			put(parent,V(.02,.005,.02),mid,0,-.0175,.046,RUBBER,"accent")
+			put(parent,V(.004,.008,.008),mid,.035,-.027,.04,RUBBER,"accent")
+			put(parent,V(.068,.008,.026),mid,0,-.017,-.018,GRAPHITE)
 			for _, side in {-1,1} do
-				put(parent,V(.009,.066,.023),mid,side*.038,.0005,0,BLACKOUT)
-				local brow = put(parent,V(.043,.008,.023),mid,side*.019,.032,0,BLACKOUT)
-				brow.cf *= Mathx.rotZ(side*.14)
-				put(parent,V(.006,.012,.014),mid,side*.045,-.019,0,RUBBER,"accent")
+				put(parent,V(.008,.044,.026),mid,side*.032,.006,-.018,GRAPHITE)
+				local slope = put(parent,V(.008,.046,.012),mid,side*.032,-.002,.004,GRAPHITE)
+				slope.cf *= Mathx.rotX(-.55)
+				local ear = put(parent,V(.022,.01,.028),mid,side*.025,.03,-.018,GRAPHITE)
+				ear.cf *= Mathx.rotZ(side*.3)
 			end
-			put(parent,V(.067,.06,.004),mid,0,0,0,C(.35,.76,.89),"glass").alpha = .93
+			put(parent,V(.034,.008,.028),mid,0,.028,-.018,GRAPHITE)
+			put(parent,V(.005,.026,.026),mid,.038,-.003,-.018,RUBBER)
+			put(parent,V(.002,.016,.004),mid,.0412,-.003,-.018,TAPE,"accent")
+			put(parent,V(.002,.004,.016),mid,.0412,-.003,-.018,TAPE,"accent")
+			glass(V(.058,.042,.003),mid,0,.004,-.022,C(.5,.95,.45))
 			return mid
 		end
 
-		local function holo(shift)
-			local mid = axis(.065, shift)
-			foot(shift)
-			put(parent,V(.085,.021,.081),mid,0,-.039,.01,RUBBER)
-			for _,side in {-1,1} do
-				put(parent,V(.012,.078,.049),mid,side*.045,.004,0,BLACKOUT)
-				neon(parent,V(.005,.013,.012)*s,mid+V(side*.05,-.015,.014)*s,RED)
+		-- Holo: квадратный кожух со срезанными углами, кнопки сзади, солнечная панель сверху
+		local function hooded()
+			local mid = axis(.07)
+			foot(0,.105)
+			put(parent,V(.07,.022,.108),mid,0,-.043,.006,BLACKOUT)
+			put(parent,V(.074,.012,.108),mid,0,-.028,.006,GRAPHITE)
+			for _, x in {-.012,.012} do
+				put(parent,V(.016,.01,.004),mid,x,-.036,.062,RUBBER,"accent")
 			end
-			put(parent,V(.099,.011,.05),mid,0,.041,0,BLACKOUT)
-			put(parent,V(.08,.063,.005),mid,0,0,0,C(.18,.62,.84),"glass").alpha = .91
+			put(parent,V(.008,.016,.022),mid,-.04,-.038,.02,RUBBER)
+			for _, side in {-1,1} do
+				put(parent,V(.01,.064,.07),mid,side*.037,.006,-.012,BLACKOUT)
+				local corner = put(parent,V(.018,.008,.07),mid,side*.033,.038,-.012,BLACKOUT)
+				corner.cf *= Mathx.rotZ(-side*.75)
+				local brace = put(parent,V(.01,.04,.012),mid,side*.037,-.008,.028,BLACKOUT)
+				brace.cf *= Mathx.rotX(-.6)
+			end
+			put(parent,V(.064,.01,.07),mid,0,.041,-.012,BLACKOUT)
+			put(parent,V(.046,.006,.05),mid,0,.048,-.012,RUBBER,"accent")
+			put(parent,V(.032,.003,.022),mid,0,.052,-.012,C(.12,.2,.34),"accent")
+			glass(V(.066,.062,.003),mid,0,.006,-.03,C(.95,.6,.22))
 			return mid
 		end
 
-		-- труба 2x и 3x, у 3x длиннее спереди
-		local function scopeTube(long)
-			local mid = axis(.076)
-			foot(0)
-			put(parent,V(.047,.021,.099),mid,0,-.047,.01,BLACKOUT)
-			tube(parent,mid,0,0,0,.038,.142,.009,BLACKOUT)
-			if long then
-				tube(parent,mid,0,0,-.126,.047,.07,.012,RUBBER)
-				put(parent,V(.051,.031,.069),mid,0,-.044,-.1,BLACKOUT)
+		-- Reflex: высокое окно в рамке, круглый регулятор за ним и горб с насечками
+		local function openReflex()
+			local mid = axis(.08)
+			foot(0,.12)
+			put(parent,V(.062,.02,.14),mid,0,-.058,.02,BLACKOUT)
+			for _, z in {-.02,.058} do
+				put(parent,V(.008,.015,.015),mid,.034,-.058,z,GRAPHITE,"accent")
 			end
+			put(parent,V(.056,.022,.16),mid,0,-.039,.02,BLACKOUT)
+			put(parent,V(.083,.012,.024),mid,0,-.028,-.045,BLACKOUT)
 			for _, side in {-1,1} do
-				tube(parent,mid,0,0,side*.084,.041,.026,.015,RUBBER)
+				put(parent,V(.009,.066,.02),mid,side*.037,.004,-.045,BLACKOUT)
+				local corner = put(parent,V(.018,.008,.02),mid,side*.033,.036,-.045,BLACKOUT)
+				corner.cf *= Mathx.rotZ(-side*.75)
 			end
-			put(parent,V(.026,.017,.024),mid,0,.051,0,BLACKOUT,"accent")
-			neon(parent,V(.005,.004,.052)*s,mid+V(0,.044,-.041)*s,RED)
+			put(parent,V(.064,.009,.02),mid,0,.039,-.045,BLACKOUT)
+			dial(V(.034,.014,.034),mid,0,-.022,-.008,GRAPHITE)
+			put(parent,V(.064,.018,.05),mid,0,-.028,.078,BLACKOUT)
+			for i = 0,2 do
+				put(parent,V(.05,.004,.006),mid,0,-.018,.064+i*.012,RUBBER,"accent")
+			end
+			put(parent,V(.005,.018,.018),mid,.03,-.039,.04,GRAPHITE,"accent")
+			glass(V(.067,.062,.003),mid,0,.004,-.048,C(.72,.8,.98))
+			return mid
+		end
+
+		-- Tube Dot: круглая труба на высокой стойке, батарейный отсек сбоку
+		local function tubeDot()
+			local mid = axis(.09)
+			foot(0,.09)
+			put(parent,V(.04,.034,.056),mid,0,-.056,.006,BLACKOUT)
+			put(parent,V(.008,.012,.05),mid,-.023,-.062,.006,C(.6,.52,.34),"accent")
+			put(parent,V(.034,.014,.07),mid,0,-.036,.004,BLACKOUT)
+			tube(parent,mid,0,0,0,.031,.08,.008,BLACKOUT)
+			tube(parent,mid,0,0,-.048,.035,.022,.011,RUBBER)
+			tube(parent,mid,0,0,.048,.035,.022,.011,RUBBER)
+			put(parent,V(.018,.018,.066),mid,.034,-.025,0,BLACKOUT)
+			put(parent,V(.022,.022,.012),mid,.034,-.025,.038,RUBBER,"accent")
+			put(parent,V(.022,.016,.022),mid,0,.04,.008,BLACKOUT,"accent")
+			dial(V(.024,.008,.024),mid,0,.051,.008,RUBBER)
+			glass(V(.056,.056,.003),mid,0,0,-.034,C(.95,.45,.25))
+			return mid
+		end
+
+		-- 2x: закрытый прямоугольный корпус с кнопками сбоку
+		local function prism2()
+			local mid = axis(.074)
+			foot(0,.09)
+			put(parent,V(.04,.024,.06),mid,0,-.047,.004,BLACKOUT)
+			for _, side in {-1,1} do
+				put(parent,V(.014,.07,.1),mid,side*.035,0,0,GRAPHITE)
+				local corner = put(parent,V(.018,.008,.1),mid,side*.033,.035,0,GRAPHITE)
+				corner.cf *= Mathx.rotZ(-side*.75)
+			end
+			put(parent,V(.06,.012,.1),mid,0,.035,0,GRAPHITE)
+			put(parent,V(.084,.012,.1),mid,0,-.034,0,GRAPHITE)
+			-- рамки объектива и окуляра
+			for _, z in {-.052,.052} do
+				for _, side in {-1,1} do
+					put(parent,V(.014,.07,.008),mid,side*.035,0,z,RUBBER)
+				end
+				put(parent,V(.056,.012,.008),mid,0,.033,z,RUBBER)
+				put(parent,V(.056,.012,.008),mid,0,-.032,z,RUBBER)
+			end
+			put(parent,V(.004,.044,.05),mid,-.043,0,.004,BLACKOUT,"accent")
+			for _, z in {-.009,.017} do
+				put(parent,V(.004,.014,.018),mid,-.046,0,z,TAPE,"accent")
+			end
+			dial(V(.022,.008,.022),mid,0,.044,.012,RUBBER)
+			glass(V(.056,.058,.003),mid,0,0,-.046,C(.35,.9,.55))
+			return mid
+		end
+
+		-- 3x: боевой прицел с раструбом, красным световодом и узким окуляром
+		local function combat()
+			local mid = axis(.082)
+			foot(0,.11)
+			put(parent,V(.036,.04,.08),mid,0,-.052,.004,BLACKOUT)
+			put(parent,V(.056,.018,.076),mid,0,-.064,.004,GRAPHITE)
+			for _, z in {-.018,.028} do
+				put(parent,V(.012,.014,.014),mid,.033,-.064,z,RUBBER,"accent")
+			end
+			tube(parent,mid,0,0,.004,.029,.07,.01,BLACKOUT)
+			for _, side in {-1,1} do
+				put(parent,V(.008,.032,.064),mid,side*.033,-.004,.004,BLACKOUT)
+			end
+			tube(parent,mid,0,0,-.046,.034,.03,.011,BLACKOUT)
+			tube(parent,mid,0,0,-.078,.042,.036,.011,BLACKOUT)
+			tube(parent,mid,0,0,-.099,.043,.008,.012,RUBBER)
+			tube(parent,mid,0,0,.05,.028,.028,.009,BLACKOUT)
+			tube(parent,mid,0,0,.081,.029,.036,.009,RUBBER)
+			put(parent,V(.014,.02,.012),mid,0,.04,-.012,BLACKOUT)
+			neon(parent,V(.008,.006,.086)*s,mid+V(0,.049,-.056)*s,RED)
+			for _, side in {-1,1} do
+				put(parent,V(.006,.016,.012),mid,side*.009,.05,-.097,BLACKOUT)
+			end
+			put(parent,V(.028,.02,.028),mid,0,.042,.018,BLACKOUT,"accent")
+			dial(V(.034,.012,.034),mid,0,.056,.018,RUBBER)
+			put(parent,V(.004,.004,.022),mid,.019,.053,.028,finishArt.bronze,"accent")
+			put(parent,V(.014,.022,.022),mid,.041,0,.018,BLACKOUT,"accent")
+			glass(V(.056,.056,.003),mid,0,0,-.066,C(.4,.7,.95))
 			return mid
 		end
 
 		local main
 		if sight == "reddot" then
-			main = reflex()
+			main = mini()
 		elseif sight == "holo" then
-			main = holo(0)
+			main = hooded()
+		elseif sight == "reflex" then
+			main = openReflex()
+		elseif sight == "tube" then
+			main = tubeDot()
 		elseif sight == "scope" then
-			main = scopeTube(false)
+			main = prism2()
 		elseif sight == "prism3" then
-			main = scopeTube(true)
+			main = combat()
 		end
 		parts.optic = main + offset
 	end
