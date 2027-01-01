@@ -62,3 +62,10 @@ for _, id in { "reddot", "holo", "reflex", "tube", "scope", "prism3" } do
 	assert((drawn.circle or 0) + (drawn.line or 0) > 0, "empty reticle " .. id)
 end
 print("Reticles passed")
+
+-- из надульников тряску гасит только компенсатор
+for _, id in { "brake", "silencer", "longbarrel" } do
+	assert(mods.spec("rifle", { muzzle = id }).shake == 1, id)
+	assert(not mods.LIST[id].pro:find("shake"), id)
+end
+assert(mods.spec("rifle", { muzzle = "comp" }).shake < 1)

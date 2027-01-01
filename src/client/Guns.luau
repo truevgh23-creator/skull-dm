@@ -928,6 +928,7 @@ local RED = C(1.0, 0.08, 0.05)
 local BLACKOUT = C(0.07, 0.07, 0.08)
 local TAPE = C(0.82, 0.62, 0.16)
 local RUBBER = C(0.1, 0.09, 0.09)
+local SHADE_GRIP = C(0.16, 0.17, 0.19)
 local BEAM_RANGE = 40.0
 
 -- места крепления на каждом стволе, в его координатах (вперёд это -Z)
@@ -1032,10 +1033,19 @@ function Guns.attach(parts, gun: string, equipped)
 
 	-- Wrap around the handle itself. The right-hand pivot can sit behind the grip.
 	if equipped.grip == "wrap" then
+		-- резиновый чехол, канты и крест-накрест лента по бокам
 		local function band(parent, center, size, angle)
-			for i = -2, 2 do
-				local ring = add(parent, size * V(1,.74,1), center, if i == 1 then TAPE else RUBBER, "mod")
-				ring.cf *= Mathx.rotX(angle) * CFrame.new(0, i * .013, 0) * Mathx.rotZ(.08)
+			local hold = CFrame.new(center) * Mathx.rotX(angle)
+			local function lay(w, h, d, offset, color, tilt)
+				local block = add(parent, V(w,h,d), center, color, "mod")
+				block.cf = hold * CFrame.new(offset) * Mathx.rotX(tilt or 0)
+			end
+			lay(size.X*1.02, .07, size.Z*1.02, Vector3.zero, RUBBER)
+			for _, y in {-.034, .034} do lay(size.X*1.07, .007, size.Z*1.07, V(0,y,0), TAPE) end
+			for _, side in {-1,1} do
+				for _, tilt in {-.65, .65} do
+					lay(.003, .006, size.Z*1.15, V(side*size.X*.52,0,0), TAPE, tilt)
+				end
 			end
 		end
 		if gun == "rpg" then
@@ -1461,113 +1471,160 @@ function Guns.attach(parts, gun: string, equipped)
 	end
 
 	local mag = equipped.mag
-	local magStart = #parts.added
-	local function onBase(holder,size,offset,color,role)
-		local part = add(holder,size,Vector3.zero,color,role)
-		local base = parts.floorplate or HEEL[gun] or CFrame.new(0,-parts.base.mag.Y/2,0)
-		part.cf = base * CFrame.new(0,offset,0)
+	local function floor()
+		return parts.floorplate or HEEL[gun] or CFrame.new(0,-parts.base.mag.Y/2,0)
 	end
-	if mag == "extmag" and parts.drum then
-		-- Wider end caps and a reinforced rim, on the same axis as the AA-12 drum.
-		for _,side in {-1,1} do
-			for i=0,3 do
-				local rim = add(parts.drum,V(.035,.186,.077),V(side*.069,0,0),BLACKOUT,"mod")
-				rim.cf *= Mathx.rotX(i*math.pi/4)
-				local hub = add(parts.drum,V(.011,.137,.057),V(side*.091,0,0),RUBBER,"mod")
-				hub.cf *= Mathx.rotX(i*math.pi/4)
+	-- блок относительно донышка магазина: он повторяет наклон и изгиб каждого магазина
+	local function under(holder, size, offset, color, role)
+		local part = add(holder,size,Vector3.zero,color,role)
+		part.cf = floor() * CFrame.new(offset)
+		return part
+	end
+	local holders = parts.mags or {parts.magInsert or parts.mag}
+	local BRASS = C(.85,.66,.26)
+	local SHADE = C(.13,.135,.15)
+	-- где магазин спрятан в рукояти: там второй рядом не примотать
+	local pocket = gun == "fiveseven" or gun == "uzis" or gun == "mp7"
+
+	-- удлинитель: продолжение магазина с окошком, где видны патроны
+	local function extension(holder, size)
+		local heel = floor().Position
+		for _, child in holder.children do
+			if child.size and child.visible and child.size.Y < .025 and (child.cf.Position - heel).Magnitude < .004 then
+				child.visible = false
+				table.insert(parts.hidden, child)
 			end
-			add(parts.drum,V(.013,.035,.035),V(side*.101,0,0),TAPE,"accent")
 		end
-		parts.mag_size_block = V(.186,.186,.215)
-	elseif mag == "coupler" then
-		for _,holder in parts.mags or {parts.magInsert or parts.mag} do
-			local size = parts.base.mag
-			local width = math.clamp(size.X*.85,.042,.078)
-			local foot = add(holder,V(size.X+.012,.023,size.Z+.012),Vector3.zero,TAPE,"accent")
-			foot.cf = parts.floorplate or HEEL[gun] or CFrame.new(0,if gun=="sniper" then -.048 else -size.Y/2,0)
-			for _,s in {-1,1} do add(foot,V(.013,.039,.028),V(s*width*.42,-.021,0),RUBBER,"mod") end
-			add(foot,V(width+.006,.012,.028),V(0,-.041,0),RUBBER,"mod")
+		under(holder, size + V(0,.008,0), V(0,-size.Y/2+.004,0), SHADE, "metal")
+		for _, side in {-1,1} do
+			under(holder, V(.003,size.Y*.72,size.Z*.36), V(side*(size.X/2+.001),-size.Y/2,0), BLACKOUT, "accent")
+			for i=-1,1 do
+				under(holder, V(.003,size.Y*.13,size.Z*.28), V(side*(size.X/2+.003),-size.Y/2+i*size.Y*.22,0), BRASS, "shell")
+			end
 		end
-	elseif mag == "extmag" then
-		if gun == "rifle" then
-			-- удлинитель идёт по оси изогнутого магазина, старое донышко прячется
-			for _, child in parts.mag.children do
-				if child.size and (child.cf.Position - parts.floorplate.Position).Magnitude < .002 then
-					child.visible = false
-					table.insert(parts.hidden, child)
+		under(holder, V(size.X*.55,size.Y*.84,.006), V(0,-size.Y/2,-size.Z/2-.002), RUBBER, "mod")
+		under(holder, V(size.X+.015,.022,size.Z+.017), V(0,-size.Y-.007,0), RUBBER, "mod")
+		under(holder, V(size.X+.017,.005,size.Z+.019), V(0,-size.Y+.005,0), TAPE, "accent")
+	end
+
+	-- второй такой же магазин, примотанный двумя витками ленты
+	local function coupled(holder)
+		local copies, width = {}, 0
+		local function gather(node_, at_)
+			for _, child in node_.children do
+				if not child.visible or table.find(parts.added, child) then continue end
+				local cf = at_ * child.cf
+				if child.size then
+					table.insert(copies, {child, cf})
+					width = math.max(width, math.abs(cf.RightVector.X)*child.size.X)
 				end
+				gather(child, cf)
 			end
-			onBase(parts.mag,V(.061,.1,.095),-.046,BLACKOUT,"metal")
-			onBase(parts.mag,V(.069,.018,.106),-.004,TAPE,"accent")
-			onBase(parts.mag,V(.068,.018,.104),-.098,RUBBER,"mod")
-			parts.mag_size_block = V(0.07, 0.35, 0.11)
-		elseif gun == "smg" then
-			add(parts.mag, V(0.05, 0.11, 0.075), V(0, -0.19, 0), C(0.1, 0.11, 0.12))
-			add(parts.mag, V(0.058, 0.02, 0.083), V(0, -0.14, 0), TAPE, "accent")
-			parts.mag_size_block = V(0.05, 0.38, 0.075)
-		elseif gun == "fiveseven" then
-			onBase(parts.mag,V(.044,.062,.06),-.034,C(.09,.09,.1),"metal")
-			onBase(parts.mag,V(.056,.018,.08),-.072,TAPE,"accent")
-			parts.mag_size_block = V(0.046, 0.25, 0.062)
-		elseif gun == "lmg" then
-			add(parts.mag, V(0.17, 0.09, 0.17), V(0, -0.14, 0), C(0.22, 0.26, 0.13))
-			add(parts.mag, V(0.178, 0.02, 0.178), V(0, -0.095, 0), TAPE, "accent")
-			parts.mag_size_block = V(0.17, 0.28, 0.17)
-		elseif gun == "shotgun" then
-			add(node, V(0.052, 0.052, 0.14), at.tube + V(0, 0, -0.07), C(0.16, 0.16, 0.18))
-			add(node, V(0.064, 0.064, 0.022), at.tube + V(0, 0, -0.14), TAPE, "accent")
-		elseif parts.ext then
-			-- новые стволы: удлинитель на тот же магазин (у парных на оба)
-			local size = parts.ext.size
-			for _, holder in parts.mags or { parts.magInsert or parts.mag } do
-				onBase(holder,size,-size.Y/2+.003,C(.13,.13,.15),"metal")
-				onBase(holder,V(size.X+.014,.018,size.Z+.014),-.006,TAPE,"accent")
-			end
-			local base = parts.base.mag
-			parts.mag_size_block = V(base.X, base.Y + size.Y, base.Z)
-		else
-			-- Kar98k: пристёгнутый коробчатый магазин под затвором
-			add(node, V(0.048, 0.1, 0.11), V(0, -0.095, -0.02), BLACKOUT)
-			add(node, V(0.056, 0.018, 0.118), V(0, -0.15, -0.02), TAPE, "accent")
 		end
-	elseif mag == "quickmag" then
-		if gun == "rifle" or gun == "smg" then
-			local size = parts.base.mag
-			-- второй магазин, примотанный сбоку
-			local tall = size.Y * (if gun == "rifle" then .66 else .7)
-			add(parts.mag, V(size.X, tall, size.Z), V(size.X + 0.008, -0.03, 0), C(0.1, 0.1, 0.11))
-			add(parts.mag, V(size.X * 2 + 0.02, 0.04, size.Z + 0.012), V(size.X / 2 + 0.004, -0.02, 0), TAPE, "accent")
-		elseif gun == "fiveseven" then
-			onBase(parts.mag,V(.074,.022,.096),-.017,TAPE,"accent")
-		elseif gun == "lmg" then
-			add(parts.mag, V(0.02, 0.035, 0.11), V(-0.096, 0.03, 0), TAPE, "accent")
-			add(parts.mag, V(0.05, 0.02, 0.03), V(0, 0.105, 0), TAPE, "accent")
-		elseif parts.ext then
-			for _, holder in parts.mags or { parts.magInsert or parts.mag } do
-				onBase(holder,V(parts.ext.size.X+.018,.025,parts.ext.size.Z+.018),.008,TAPE,"accent")
-			end
-		else
-			-- Kar98k: запасные обоймы на боку ствольной коробки
-			for i = 0, 2 do
-				add(node, V(0.012, 0.066, 0.022), V(0.043, -0.012, -0.005 + i * 0.05), C(0.85, 0.66, 0.26), "shell")
-			end
-			add(node, V(0.008, 0.026, 0.14), V(0.04, -0.034, 0.045), RUBBER, "mod")
+		gather(holder, CFrame.identity)
+		local shift = V(-(width-.004), -.016, 0)
+		for _, copy in copies do
+			local block = add(holder, copy[1].size, Vector3.zero, copy[1].color, copy[1].role)
+			block.cf = CFrame.new(shift) * copy[2]
+		end
+		local size = parts.base.mag
+		for _, up in {.3, .66} do
+			under(holder, V(width*2+.012,.024,size.Z+.016), V(shift.X/2,size.Y*up,0), TAPE, "accent")
+			under(holder, V(width*2+.016,.006,size.Z+.02), V(shift.X/2,size.Y*up,0), RUBBER, "mod")
 		end
 	end
 
-	-- Molded floorplates and speed pulls stay on the moving magazine.
-	if mag then
-		for i=magStart+1,#parts.added do
-			local block = parts.added[i]
-			if block.base == TAPE and block.role == "accent" and block.size.X > .03 then
-				local w,h,d = block.size.X, block.size.Y, block.size.Z
-				for _, side in {-1,1} do
-					add(block,V(.005,h*.72,d*.69),V(side*(w+.005)/2,0,0),RUBBER,"mod")
-				end
-				if mag == "quickmag" then
-					add(block,V(w*.7,.014,.012),V(0,0,(d+.012)/2),BLACKOUT,"mod")
-				end
+	if mag == "extmag" and parts.drum then
+		-- барабан шире, по ободу видны патроны
+		for _,side in {-1,1} do
+			for i=0,3 do
+				local rim = add(parts.drum,V(.032,.19,.079),V(side*.069,0,0),BLACKOUT,"mod")
+				rim.cf *= Mathx.rotX(i*math.pi/4)
+				local face = add(parts.drum,V(.008,.15,.062),V(side*.088,0,0),SHADE,"metal")
+				face.cf *= Mathx.rotX(i*math.pi/4)
 			end
+			for i=0,7 do
+				local shell = add(parts.drum,V(.008,.022,.022),V(side*.094,0,0),BRASS,"shell")
+				shell.cf = Mathx.rotX(i*math.pi/4) * CFrame.new(side*.094,.056,0)
+			end
+			add(parts.drum,V(.02,.036,.036),V(side*.096,0,0),TAPE,"accent")
+		end
+		parts.mag_size_block = V(.19,.19,.215)
+	elseif mag == "extmag" then
+		if gun == "lmg" then
+			add(parts.mag,V(.17,.09,.17),V(0,-.135,0),C(.22,.26,.13),"mod")
+			add(parts.mag,V(.178,.02,.178),V(0,-.18,0),RUBBER,"mod")
+			add(parts.mag,V(.006,.05,.13),V(-.087,-.135,0),BLACKOUT,"accent")
+			for i=-2,2 do add(parts.mag,V(.006,.036,.014),V(-.09,-.135,i*.025),BRASS,"shell") end
+			add(parts.mag,V(.176,.007,.176),V(0,-.095,0),TAPE,"accent")
+			parts.mag_size_block = V(0.17, 0.28, 0.17)
+		elseif gun == "shotgun" then
+			-- вторая трубка с хомутом, стянутым со стволом
+			sleeve(node,at.tube+V(0,0,-.07),.022,.14,.013,BLACKOUT)
+			sleeve(node,at.tube+V(0,0,-.146),.026,.022,.014,finishArt.nickel)
+			add(node,V(.04,.04,.008),at.tube+V(0,0,-.153),RUBBER,"mod")
+			for _, side in {-1,1} do
+				add(node,V(.008,.122,.024),V(side*.038,.005,at.tube.Z-.06),TAPE,"accent")
+			end
+			for _, y in {-.06,.07} do
+				add(node,V(.084,.012,.024),V(0,y,at.tube.Z-.06),BLACKOUT,"mod")
+			end
+		elseif gun == "rifle" or gun == "smg" or gun == "fiveseven" or parts.ext then
+			local size = if gun == "rifle" then V(.059,.11,.093) elseif gun == "smg" then V(.048,.11,.072)
+				elseif gun == "fiveseven" then V(.042,.062,.058) else parts.ext.size
+			for _, holder in holders do extension(holder, size) end
+			local base = parts.base.mag
+			parts.mag_size_block = V(base.X, base.Y + size.Y, base.Z)
+		else
+			-- Kar98k: коробчатый магазин под затвором
+			add(node,V(.048,.1,.11),V(0,-.095,-.02),SHADE)
+			add(node,V(.056,.022,.122),V(0,-.15,-.02),RUBBER,"mod")
+			add(node,V(.005,.07,.04),V(-.025,-.095,-.02),BLACKOUT,"accent")
+			for i=-1,1 do add(node,V(.005,.012,.032),V(-.028,-.095+i*.022,-.02),BRASS,"shell") end
+			add(node,V(.058,.005,.124),V(0,-.14,-.02),TAPE,"accent")
+		end
+	elseif mag == "quickmag" then
+		if gun == "lmg" then
+			-- ремень-ручка на боку короба
+			for _, y in {-.05,.05} do add(parts.mag,V(.024,.02,.03),V(-.094,y,0),RUBBER,"mod") end
+			add(parts.mag,V(.01,.12,.028),V(-.108,0,0),TAPE,"accent")
+		elseif gun == "sniper" then
+			-- запасные обоймы в держателе на боку коробки
+			add(node,V(.008,.026,.15),V(.04,-.034,.045),RUBBER,"mod")
+			for i = 0, 2 do
+				add(node,V(.012,.052,.022),V(.044,-.012,-.005+i*.05),BRASS,"shell")
+				add(node,V(.01,.016,.018),V(.044,.022,-.005+i*.05),finishArt.bronze,"shell")
+				add(node,V(.015,.008,.026),V(.044,-.03,-.005+i*.05),BLACKOUT,"mod")
+			end
+		elseif pocket then
+			-- широкая воронка-пятка с язычком, чтобы дёргать магазин
+			for _, holder in holders do
+				local size = if gun == "fiveseven" then V(.046,0,.062) else parts.ext.size
+				under(holder,V(size.X+.012,.02,size.Z+.014),V(0,-.008,0),RUBBER,"mod")
+				under(holder,V(size.X+.028,.012,size.Z+.03),V(0,-.022,0),TAPE,"accent")
+				under(holder,V(.018,.034,.012),V(0,-.044,-size.Z/2-.008),TAPE,"accent")
+			end
+		else
+			for _, holder in holders do coupled(holder) end
+		end
+	elseif mag == "coupler" then
+		-- матерчатая петля под донышком
+		for _, holder in holders do
+			local size = if gun == "sniper" then V(.044,0,.1) else parts.base.mag
+			if gun == "sniper" then
+				add(holder,V(.044,.016,.1),V(0,-.045,0),RUBBER,"mod")
+				add(holder,V(.02,.03,.05),V(0,-.03,0),RUBBER,"mod")
+			end
+			-- петля идёт вдоль ствола: так её видно сбоку и из глаз
+			local half = math.clamp(size.Z*.32,.018,.05)
+			local function loop(w, h, d, y, z, color)
+				local part = add(holder,V(w,h,d),Vector3.zero,color,if color == TAPE then "accent" else "mod")
+				part.cf = (if gun == "sniper" then CFrame.new(0,-.048,0) else floor()) * CFrame.new(0,y,z)
+			end
+			loop(size.X+.012,.018,math.min(size.Z+.012,.19), -.006,0, RUBBER)
+			for _, side in {-1,1} do loop(.019,.05,.009, -.037,side*half, TAPE) end
+			loop(.019,.011,half*2+.009, -.066,0, TAPE)
+			loop(.021,.012,half*.9, -.066,0, BLACKOUT)
 		end
 	end
 
@@ -1581,33 +1638,64 @@ function Guns.attach(parts, gun: string, equipped)
 			Guns.reshape(parts.left_hand, table.unpack(parts.left_style))
 		end
 	end
-	-- grip is the underside of this weapon's handguard, not the hand pivot.
+	-- at.grip это низ цевья этого ствола, а не ось кисти
+	local under_rail = if replaceGrip then at.grip else nil
 	local mount = if replaceGrip then at.grip - V(0,.057,0) else nil
-	if grip == "angled" or grip == "stop" then
-		local angled = grip == "angled"
-		add(node,V(.046,.032,.107),mount+V(0,.041,0),BLACKOUT,"mod")
-		local stop = add(node,V(.038,if angled then .105 else .056,.039),mount+V(0,.01,-.025),RUBBER,"mod")
-		stop.cf *= Mathx.rotX(if angled then -.69 else .16)
-		parts.left_rest = mount + V(0,.006,if angled then -.02 else .025)
+	local function fit(w, h, d, y, z, color, role, tilt)
+		local block = add(node,V(w,h,d),under_rail+V(0,y,z),color,role or "mod")
+		if tilt then block.cf *= Mathx.rotX(tilt) end
+		return block
+	end
+	if grip == "angled" then
+		-- клиновидная упорная рукоятка: длинная планка и косой передний скат
+		fit(.048,.016,.132, -.006,0, BLACKOUT)
+		fit(.034,.018,.084, -.022,-.004, RUBBER)
+		fit(.034,.018,.054, -.039,.002, RUBBER)
+		fit(.034,.016,.03, -.055,.008, RUBBER)
+		fit(.042,.011,.092, -.04,-.028, BLACKOUT, "accent", .68)
+		fit(.042,.011,.066, -.04,.028, BLACKOUT, "accent", -1.04)
+		fit(.046,.01,.03, -.068,.01, TAPE, "accent")
+		parts.left_rest = mount + V(0,.006,-.02)
+	elseif grip == "stop" then
+		-- упор для кисти: короткая планка с загнутым назад клыком
+		fit(.048,.016,.062, -.006,-.006, BLACKOUT)
+		fit(.036,.044,.024, -.032,-.02, RUBBER, "mod", -.22)
+		fit(.036,.014,.032, -.052,-.006, RUBBER)
+		fit(.04,.006,.026, -.018,-.022, TAPE, "accent")
+		parts.left_rest = mount + V(0,.006,.025)
 	elseif grip == "vgrip" then
-		add(node, V(0.055, 0.02, 0.1), mount + V(0, 0.048, 0), BLACKOUT)
-		add(node, V(0.038, 0.1, 0.044), mount + V(0, -0.012, 0), BLACKOUT, "accent")
-		add(node, V(0.046, 0.016, 0.052), mount + V(0, -0.068, 0), RUBBER, "mod")
-		for i = 0, 3 do
-			add(node,V(.042,.006,.048),mount+V(0,-.047+i*.019,0),RUBBER,"mod")
+		-- вертикальная рукоятка: хомут, круглое тело с кольцами и крышка снизу
+		fit(.052,.018,.082, -.006,0, BLACKOUT)
+		for _, z in {-.025,.025} do fit(.058,.008,.01, -.006,z, finishArt.iron, "accent") end
+		fit(.028,.018,.032, -.022,0, SHADE_GRIP)
+		for _, turned in {0, math.pi/4} do
+			local body = fit(.035,.09,.035, -.07,0, BLACKOUT, "accent")
+			body.cf *= CFrame.Angles(0,turned,0)
 		end
-		local brace = add(node,V(.031,.018,.088),mount+V(0,.009,-.047),BLACKOUT,"mod")
-		brace.cf *= Mathx.rotX(.76)
+		for i=0,2 do fit(.046,.007,.046, -.046-i*.021,0, RUBBER) end
+		fit(.05,.007,.05, -.113,0, TAPE, "accent")
+		fit(.046,.016,.046, -.123,0, RUBBER)
 		parts.left_rest = mount - V(0,.019,0)
 	elseif grip == "laser" then
+		-- блок целеуказателя: два окошка спереди, крышка и кнопка
 		local node = if gun=="rpg" then parts.mag else parts.node
 		local pos = at.laser
-		if pos.X == 0 then add(node,V(.032,.014,.066),pos+V(0,.02,0),RUBBER,"mod") end
-		add(node,V(.038,.036,.08),pos,BLACKOUT)
-		add(node,V(.042,.04,.016),pos+V(0,0,-.032),RUBBER,"mod")
-		add(node,V(.021,.006,.033),pos+V(0,.021,.01),TAPE,"accent")
-		neon(node, V(0.016, 0.016, 0.008), pos + V(0, 0, -0.044), RED)
-		parts.emitter = pos + V(0, 0, -0.05)
+		local under = pos.X == 0
+		local lid = if under then -1 else 1
+		if under then
+			add(node,V(.03,.014,.066),pos+V(0,.022,0),RUBBER,"mod")
+		else
+			add(node,V(.012,.022,.05),pos+V(.022,0,.004),RUBBER,"mod")
+		end
+		add(node,V(.04,.036,.086),pos,C(.24,.22,.17),"mod")
+		add(node,V(.043,.039,.014),pos+V(0,0,-.038),BLACKOUT,"mod")
+		add(node,V(.043,.039,.01),pos+V(0,0,.04),BLACKOUT,"mod")
+		add(node,V(.026,.007,.056),pos+V(0,lid*.021,.004),SHADE_GRIP,"mod")
+		add(node,V(.012,.006,.012),pos+V(0,lid*.025,.018),TAPE,"accent")
+		add(node,V(.008,.018,.018),pos+V(-.023,0,.012),BLACKOUT,"mod")
+		add(node,V(.012,.012,.004),pos+V(.009,0,-.046),C(.08,.16,.22),"accent")
+		neon(node, V(.012,.012,.006), pos+V(-.009,0,-.047), RED)
+		parts.emitter = pos + V(-.009, 0, -.052)
 		parts.beam = neon(node, V(0.004, 0.004, 1), pos, RED, 0.55)
 		parts.beam.visible = false
 	end
@@ -1619,26 +1707,36 @@ function Guns.attach(parts, gun: string, equipped)
 		local y = (high+low)/2
 		local pad
 		if stock == "lightstock" then
+			-- каркас подвешен под верхнюю линию родного приклада каждой пушки и не свисает ниже него
+			local top = -math.huge
+			local function reach(node_, at_)
+				local cf = at_ * node_.cf
+				if node_.size then
+					local h = node_.size/2
+					local up = math.abs(cf.RightVector.Y)*h.X + math.abs(cf.UpVector.Y)*h.Y + math.abs(cf.LookVector.Y)*h.Z
+					top = math.max(top, cf.Position.Y + up)
+				end
+				for _, child in node_.children do reach(child, cf) end
+			end
 			for _, block in parts.stock do
+				reach(block, CFrame.identity)
 				block.visible = false
 				table.insert(parts.hidden, block)
 			end
-			-- лёгкий приклад: муфта, гребень с подщёчиной, подкос и затыльник одним силуэтом
-			-- у карабина шейка ложи выше штатных креплений: поднимаем каркас к ней
-			if gun == "sniper" then high, low, y = high+.022, low+.022, y+.022 end
+			top -= .004
 			local length = rear-front
-			add(node,V(width*.74,high-low+.048,.05),V(0,y,front+.012),BLACKOUT,"mod")
-			add(node,V(width*.58,.036,length-.012),V(0,high-.002,front+length/2),BLACKOUT,"mod")
-			add(node,V(width*.68,.018,length*.46),V(0,high+.022,rear-.03-length*.23),RUBBER,"mod")
-			local from, to = V(0,low-.012,front+.02), V(0,y-height*.4,rear-.018)
+			add(node,V(width*.5,.03,length-.01),V(0,top-.018,front+length/2),BLACKOUT,"mod")
+			add(node,V(width*.74,.07,.046),V(0,top-.034,front+.014),BLACKOUT,"mod")
+			add(node,V(width*.66,.012,length*.44),V(0,top-.002,rear-.028-length*.22),RUBBER,"mod")
+			local from, to = V(0,top-.058,front+.026), V(0,top-.098,rear-.018)
 			local run = to - from
-			local strut = add(node,V(width*.44,.028,run.Magnitude),(from+to)/2,BLACKOUT,"accent")
+			local strut = add(node,V(width*.42,.022,run.Magnitude),(from+to)/2,BLACKOUT,"accent")
 			strut.cf *= Mathx.rotX(math.atan2(-run.Y,run.Z))
-			local brace = front + length*.58
+			local brace = front + length*.6
 			local foot = from.Y + run.Y*(brace-from.Z)/run.Z
-			add(node,V(width*.4,high-foot,.022),V(0,(high+foot)/2,brace),BLACKOUT,"accent")
-			pad = add(node,V(width*.9,height*.94,.03),V(0,y,rear-.015),RUBBER,"mod")
-			add(node,V(width*.94,.014,.022),V(0,y+height*.2,rear-.019),TAPE,"accent")
+			add(node,V(width*.38,top-.018-foot,.018),V(0,(top-.018+foot)/2,brace),BLACKOUT,"accent")
+			pad = add(node,V(width*.86,.112,.028),V(0,top-.056,rear-.012),RUBBER,"mod")
+			add(node,V(width*.9,.012,.02),V(0,top-.028,rear-.018),TAPE,"accent")
 		else
 			local heavy = stock=="heavystock"
 			local depth = if heavy then .045 else .017
