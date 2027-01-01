@@ -1167,22 +1167,22 @@ function Guns.attach(parts, gun: string, equipped)
 			return mid
 		end
 
-		-- 2x: компактная призма с круглым объективом и окуляром
+		-- 2x: квадратный корпус целиком, чтобы не путать с круглым коллиматором
 		local function prism2()
-			local mid = axis(.072)
+			local mid = axis(.074)
 			foot(0,.084)
-			put(parent,V(.036,.026,.056),mid,0,-.043,.008,BLACKOUT)
-			tube(parent,mid,0,0,0,.031,.056,.01,BLACKOUT)
+			put(parent,V(.04,.024,.056),mid,0,-.047,.008,BLACKOUT)
+			tube(parent,mid,0,0,0,.03,.06,.01,BLACKOUT)
 			for _, side in {-1,1} do
-				put(parent,V(.012,.044,.052),mid,side*.033,-.002,0,BLACKOUT,"accent")
+				put(parent,V(.014,.07,.084),mid,side*.036,0,-.01,BLACKOUT)
+				put(parent,V(.005,.012,.034),mid,side*.045,-.012,-.008,TAPE,"accent")
 			end
-			put(parent,V(.052,.012,.052),mid,0,.033,0,BLACKOUT,"accent")
-			put(parent,V(.022,.008,.062),mid,0,.042,0,RUBBER)
-			tube(parent,mid,0,0,-.042,.037,.032,.012,RUBBER)
-			tube(parent,mid,0,0,.04,.033,.028,.012,RUBBER)
-			put(parent,V(.012,.022,.022),mid,.044,0,0,BLACKOUT,"accent")
-			put(parent,V(.004,.014,.014),mid,.051,0,0,TAPE,"accent")
-			glass(V(.044,.044,.003),mid,0,0,-.05,glassBlue)
+			put(parent,V(.086,.014,.084),mid,0,.036,-.01,BLACKOUT)
+			put(parent,V(.086,.012,.084),mid,0,-.035,-.01,BLACKOUT)
+			put(parent,V(.068,.008,.012),mid,0,.046,-.046,RUBBER,"accent")
+			put(parent,V(.022,.012,.04),mid,0,.048,.004,RUBBER,"accent")
+			tube(parent,mid,0,0,.046,.029,.03,.011,RUBBER)
+			glass(V(.06,.06,.003),mid,0,0,-.048,glassBlue)
 			return mid
 		end
 
