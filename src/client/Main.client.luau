@@ -63,6 +63,7 @@ loading.Parent = gui
 -- Give HUD sheets first priority, then the four shared material tiles.
 local art = require(script.Parent.PerkArt)
 art.preparePickups()
+task.wait() -- Stage the two editable image uploads on separate frames.
 art.content()
 local gardenFinishes = require(script.Parent.GardenFinishes)
 gardenFinishes.prepare()
@@ -382,7 +383,7 @@ local function presentCamera(base, fov, scale)
 	end
 	Projection.begin(base,camera.FieldOfView,scale,camera.ViewportSize)
 	others:drawModels(base,camera.FieldOfView,scale,camera.ViewportSize)
-	return base.Position / Mathx.S
+	return base.Position / Mathx.S, base, scale
 end
 
 local function frame(delta: number)
@@ -452,7 +453,7 @@ local function frame(delta: number)
 	ghosts:update(delta, if player.dead then nil else player.utility:trail(), player.model, pos, view.Position)
 	player.utility:draw(CFrame.new(pos) * turn, me_folder)
 	local stretch = not finale.active and (menu.state == "game" or menu.previewing or menu.state == "pause")
-	local eye = presentCamera(Mathx.studs(view), fov, if stretch then weapon.frameScale else 1)
+	local eye, rigidView, viewScale = presentCamera(Mathx.studs(view), fov, if stretch then weapon.frameScale else 1)
 	Audio.listener = view
 
 	-- обводка только тех, кого видно из камеры
@@ -466,7 +467,7 @@ local function frame(delta: number)
 	skulls:watch(eye, m)
 
 	weapon:render_lamp()
-	skulls:render(delta, view.Position)
+	skulls:render(delta, eye, rigidView, camera.FieldOfView, viewScale, camera.ViewportSize)
 	Projection.draw()
 	crates:step(delta)
 	fade_bushes(view.Position, pos)

@@ -149,7 +149,7 @@ do
 		ak = { 0.15, 0.3, 1.5, 17, plain }, burst = { 0.11, 0.17, 0.8, 22, plain }, vector = { 0.05, 0.07, 1.8, 28, V(0.3, 0.45, 0.75) },
 		duals = { 0.0, 0.0, 0.6, 14, Vector3.zero }, uzis = { 0.0, 0.0, 1.2, 24, Vector3.zero },
 		doublebarrel = { 0.22, 0.42, 1.0, 11, V(0.25, 0.1, 0.25) }, autoshotgun = { 0.14, 0.2, 1.4, 16, plain },
-		minigun = { 0.035, 0.02, 2.6, 30, V(0.1, 0.15, 0.2) }, rpg = { 0.22, 0.18, 0.5, 8, V(0.1, 0.1, 0.1) },
+		minigun = { 0.035, 0.02, 2.6, 30, V(0.1, 0.15, 0.2) }, rpg = { 0.03, 0.02, 0.5, 8, V(0.08, 0.14, 0.05) },
 		launcher = { 0.18, 0.3, 0.8, 11, V(0.2, 0.25, 0.3) }, flamethrower = { 0.01, 0.01, 2.0, 24, plain },
 		railgun = { 0.22, 0.26, 0.6, 9, plain }, bow = { 0.03, 0.05, 0.3, 12, Vector3.zero },
 		crossbow = { 0.11, 0.18, 0.5, 13, V(0.35, 0.2, 0.3) }, katana = { 0.0, 0.0, 0.0, 12, Vector3.zero },
@@ -478,6 +478,16 @@ function Weapon:view_model(view: CFrame, root: CFrame, alpha: number?)
 		if eye.Z<.2 then
 			fade = max(fade,crossing*(1-smoothstep(.22,.41,math.sqrt(eye.X*eye.X+eye.Y*eye.Y))))
 		end
+	end
+	-- The 5x lens replaces the physical tube only for the local shooter.
+	local lens=if item.kind=="awp" and (self.reload_left or 0)<=0 and not self.launcher.visible then smoothstep(.58,.85,k) else 0
+	self.scopeBlend=lens
+	if item.kind=="awp" then item.parts.node.viewFade=if lens>0 then lens else nil end
+	if lens>0 or self.lensArms then
+		for _,chain in model.arms do
+			for _,joint in chain do joint.viewFade=if lens>0 then lens else nil end
+		end
+		self.lensArms=lens>0
 	end
 	model:first_person(k>=.65, item.kind == "bow" and not self.launcher.visible,fade)
 	if self.lobby ~= "" then
@@ -1643,8 +1653,7 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		basis = basis:Lerp(tilted, self.reload_blend)
 		-- парные и лук остаются посередине
 		local held = if Guns.AKIMBO[kind] then rest_pos
-			-- трубу сдвигают назад, чтобы рука доставала до дула
-			elseif kind == "rpg" then rest_pos + V(-0.05, -0.04, 0.3)
+			elseif kind == "rpg" then rest_pos + V(-0.07, -0.06, 0.04)
 			elseif pistol then Guns.PISTOL_RELOAD else rest_pos + V(-0.08, 0.045, -0.115)
 		position = position:Lerp(held, self.reload_blend)
 	end
@@ -2042,6 +2051,7 @@ function Weapon:stance()
 	local s = self.stance_state
 	s.t = if self.reload_left > 0 then self.reload_t else 0
 	s.ammo, s.sprint = self.item.ammo, self.player.sprinting
+	s.sinceThrow = self.rest
 	s.phase, s.breath = model.phase, model.breath
 	s.ready, s.ads = smoothstep(0, 1, self.draw_k), self.ads_k
 	s.walk = math.min(self.walk, 1)
@@ -2474,22 +2484,22 @@ function Weapon:shoot_bullet()
 	self:voice(id, spec)
 end
 
-local function pellet(i: number, turn: number, count: number): Vector2
-	if i == 0 then
-		return Vector2.zero
-	end
-	local inner = i <= 4
-	local angle = turn + (if inner then TAU * (i - 1) / 4 else TAU * (i - 5) / max(count - 5, 1) + 0.6)
-	return Vector2.new(cos(angle), sin(angle)) * (if inner then 0.42 else 1) * randf_range(0.8, 1.1)
-end
+-- Fixed, centered patterns in units of the sight radius. Inner and outer
+-- pairs use different widths so the whole rim cannot miss at once.
+local P = Vector2.new
+local patterns = {
+	[8] = { Vector2.zero, P(-.215,.40), P(.215,.40), P(-.442,-.355), P(.442,-.355),
+		P(0,-.85), P(-.845,.38), P(.845,.38) },
+	[10] = { Vector2.zero, P(-.225,.305), P(.225,.305), P(-.338,-.33), P(.338,-.33),
+		P(0,-.81), P(-.546,.68), P(.546,.68), P(-.90,-.25), P(.90,-.25) },
+}
 
 function Weapon:shoot_pellets()
 	local player = self.player
 	local id = self.item.kind
 	local view = self:camera_cframe()
 	self.aim_info = self:trace(view.LookVector)
-	local angle = self:pellet_angle()
-	local turn = Mathx.randf() * TAU
+	local radius = math.tan(self:pellet_angle())
 	local spec = self.specs[id]
 	local parts = self.item.parts
 	local muzzleAt = parts.muzzle
@@ -2501,23 +2511,21 @@ function Weapon:shoot_pellets()
 	local muzzle = self:clear_muzzle(self.aim_info, self:muzzle(muzzleAt))
 	local hits, order, points = {}, {}, {}
 	local crates, crate_at = {}, nil
-	for i = 0, spec.pellets - 1 do
-		local offset = pellet(i, turn, spec.pellets) * angle
-		local direction = (view.LookVector + view.RightVector * math.tan(offset.X) + view.UpVector * math.tan(offset.Y)).Unit
-		local shot = if i == 0 then self.aim_info else self:trace(direction, self.aim_info.origin)
+	for i,slot in patterns[spec.pellets] do
+		local offset = slot * radius
+		local direction = (view.LookVector + view.RightVector * offset.X + view.UpVector * offset.Y).Unit
+		local shot = if i == 1 then self.aim_info else self:trace(direction, self.aim_info.origin)
 		local point = shot.point
 		if shot.target then
 			local sum = hits[shot.target]
 			if not sum then
-				sum = { damage = 0, count = 0, heads = 0, bodies = 0, limbs = 0, point = point }
+				sum = { count = 0, heads = 0, bodies = 0, limbs = 0, point = point }
 				hits[shot.target] = sum
 				table.insert(order, shot.target)
 			end
-			sum.damage += spec.damage * ZONE_DAMAGE[shot.zone]
 			sum.count += 1
 			if shot.zone == "head" then
 				sum.heads += 1
-				sum.point = point
 			elseif shot.zone == "limb" then
 				sum.limbs += 1
 			else
@@ -2547,8 +2555,10 @@ function Weapon:shoot_pellets()
 	end
 	for _, target in order do
 		local sum = hits[target]
-		sum.damage *= Arsenal.falloff(id, (sum.point - self.aim_info.origin).Magnitude, spec)
-		self:hit(target, round(sum.damage * Gadgets.damage(Gadgets.perk(Config),spec) * player.perks:more("damage", Perks.STEP.damage)), sum.heads * 2 >= sum.count, sum.point, true)
+		local weight = Rules.hitWeight(spec,sum.heads,sum.bodies,sum.limbs)
+		local damage = spec.damage * Gadgets.damage(Gadgets.perk(Config),spec) * weight
+			* Arsenal.falloff(id,(sum.point - self.aim_info.origin).Magnitude,spec)
+		self:hit(target,round(damage * player.perks:more("damage",Perks.STEP.damage)),sum.heads * 2 >= sum.count,sum.point,true)
 	end
 
 	local force = spec.weight / 2.1
@@ -2585,12 +2595,12 @@ function Weapon:shoot_flame()
 	local view = self:camera_cframe()
 	local forward = view.LookVector
 	local chest = player.body.pos + V(0, 0.4, 0)
-	local best, nearest = nil, spec.range * (spec.reach or 1) + 0.4
+	local best, nearest = nil, spec.range * (spec.reach or 1)
 	for _, actor in self.bots:targets() do
 		local center = actor.pos + V(0, 0.1, 0)
 		local distance = (center - chest).Magnitude
 		local way = center - view.Position
-		if distance < nearest and math.acos(clamp(way.Unit:Dot(forward), -1, 1)) <= rad(13) + math.atan(0.55 / way.Magnitude)
+		if distance < nearest and math.acos(clamp(way.Unit:Dot(forward), -1, 1)) <= rad(spec.cone) + math.atan(0.39 / way.Magnitude)
 			and not player.world:raycast(chest, center) then
 			best, nearest = actor, distance
 		end
@@ -2699,8 +2709,8 @@ function Weapon:shoot_projectile()
 	local muzzle = self:clear_muzzle(shot, self:muzzle(self.item.parts.muzzle))
 	local way = shot.point - muzzle
 	local direction = if way.Magnitude > 0.001 then way.Unit else self:aim_forward()
-	if id == "launcher" then
-		direction = (direction + V(0, 0.055, 0)).Unit
+	if spec.fuse or id == "launcher" then
+		direction = (direction + V(0, if spec.fuse then .245 else .055, 0)).Unit
 	end
 	local speed = spec.speed
 	if spec.min_speed then
@@ -2714,20 +2724,7 @@ function Weapon:shoot_projectile()
 		end
 	end
 
-	if id == "rpg" then
-		Fx.flash(muzzle, 0.3, C(1, 0.65, 0.2), 0.08)
-		-- реактивная струя назад
-		local back = self:muzzle(self.item.parts.back)
-		for _ = 1, 14 do
-			local out = (-direction + V(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.35).Unit
-			Fx.bit({
-				pos = back, vel = out * randf_range(4, 10), gravity = Vector3.zero, size = V(0.12, 0.12, 0.12),
-				life = randf_range(0.15, 0.35), shrink = true, colors = { C(1, 0.9, 0.5), C(1, 0.45, 0.1), C(0.3, 0.3, 0.3) },
-			})
-		end
-		Fx.smoke(back, -direction)
-		Fx.smoke(muzzle, direction)
-	elseif id == "launcher" then
+	if id == "launcher" then
 		Fx.flash(muzzle, 0.13, C(1, 0.75, 0.3), 0.05)
 		Fx.smoke(muzzle, direction)
 		self.drum_goal += TAU / 6
@@ -2740,7 +2737,7 @@ end
 function Weapon:projectile_hit(projectile, point: Vector3, actor, zone: string?, crate)
 	local player = self.player
 	local spec = projectile.spec
-	if self.on_impact then
+	if self.on_impact and not spec.fuse then
 		self.on_impact(projectile.pid, point, if actor then actor.id else 0, zone or "body", crate or 0)
 	end
 	local boost = player.perks:more("damage", Perks.STEP.damage)

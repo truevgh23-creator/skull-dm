@@ -45,6 +45,7 @@ function Node:destroy()
 	if self.part then
 		self.part:Destroy()
 		self.part = nil
+		self.printLayer = nil
 	end
 	for _, child in self.children do
 		child:destroy()
@@ -66,12 +67,21 @@ function Node:world(root: CFrame): CFrame
 end
 
 -- Обходит все блоки: fn(node, мировой CFrame, масштаб, виден ли)
+local function setAlpha(node, alpha)
+	node.part.Transparency = alpha
+	node.drawn.alpha = alpha
+	local printLayer = node.printLayer
+	if printLayer then
+		if printLayer:IsA("Decal") then printLayer.Transparency = alpha
+		else printLayer.Enabled = alpha < .5 end
+	end
+end
+
 local function hideBranch(node)
 	if not node.rendered then return end
 	node.rendered = false
 	if node.part then
-		node.part.Transparency = 1
-		node.drawn.alpha = 1
+		setAlpha(node, 1)
 	end
 	for _, child in node.children do hideBranch(child) end
 end
@@ -79,7 +89,7 @@ end
 function Node:walk(parent_cf: CFrame, scale: Vector3, shown: boolean, fn, rendering: boolean?, hitTest: boolean?, fade: number?)
 	if hitTest and (self.nohit or self.cosmetic) then return end
 	if rendering then
-		if not self.visible then hideBranch(self) return end
+		if not self.visible or self.viewFade == 1 then hideBranch(self) return end
 		fade = self.viewFade or fade
 		self.rendered = true
 	end
@@ -119,6 +129,7 @@ local function makePart(node, folder)
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
 	part.CastShadow = node.size.X * node.size.Y > 0.004
+	if node.decorate then node.printLayer = node.decorate(part) end
 	part.Parent = folder
 	return part
 end
@@ -138,8 +149,7 @@ function Node:queueRender(root: CFrame, folder: Instance, parts, frames)
 		local alpha = if visible then node.alpha else 1
 		if fade then alpha += (1-alpha)*fade end
 		if drawn.alpha ~= alpha then
-			drawn.alpha = alpha
-			part.Transparency = alpha
+			setAlpha(node, alpha)
 		end
 		if drawn.color ~= node.color then
 			drawn.color = node.color

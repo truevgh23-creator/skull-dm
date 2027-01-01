@@ -23,6 +23,7 @@ local Rules = {
 
 	-- столько убийств за матч, и матч заканчивается взрывом всей карты
 	FINALE_KILLS = 30,
+	DUEL_KILLS = 10,
 	FINALE_TIME = 15.8, -- сколько идёт катсцена, потом новый матч
 
 	-- щит минигана в прицеле: прочность, конус спереди (косинус), откат после разбития и восстановление
@@ -63,6 +64,13 @@ function Rules.arrow(speed: number, spec): number
 	end
 	local k = math.clamp((speed - spec.min_speed) / (spec.speed - spec.min_speed), 0, 1)
 	return spec.min_damage + (spec.damage - spec.min_damage) * k
+end
+
+-- A passing forearm should not absorb a quarter of a close-range shell.
+function Rules.hitWeight(spec,heads,bodies,limbs)
+	local zone=Rules.ZONE
+	local limb=if spec.fire=="pellets" then .9 else zone.limb
+	return heads*zone.head + bodies*zone.body + limbs*limb
 end
 
 return Rules

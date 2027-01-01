@@ -107,5 +107,11 @@ match:start_finale(p)
 assert(events.finale[8]==2)
 match.finale=nil match.arena=1
 match:start_finale(p)
-assert(events.finale[8]==1)
-print("OK BLOOM victory scene and other arena fallback")
+assert(events.finale[8]==2)
+for _,id in {1,3,4,5,6,7} do
+	match.finale=nil
+	p.victoryScene=id
+	match:start_finale(p)
+	assert(events.finale[8]==(if id==3 then 3 else 2))
+end
+print("OK Petal Ascension, Aura Farm and legacy scene fallback")

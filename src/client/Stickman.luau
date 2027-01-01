@@ -70,7 +70,7 @@ function Stickman.new(colors)
 		chest_goal = CHEST_TURN, chest_turn = CHEST_TURN, poles = nil,
 		look_left = 1.5, tilt = CFrame.identity, last_dir = FORWARD, on_step = nil,
 		arms = {}, legs = {}, shades = {}, shade_base = {}, hair_top = {}, hair_rest = {}, extras = {}, mats = {},
-		bands = {}, fx = nil, fx_time = 0, fx_lift = 0, anims = {}, suit = {},
+		tailored = {}, bands = {}, fx = nil, fx_time = 0, fx_lift = 0, anims = {}, suit = {},
 		-- для ткани, хвоста и крыльев: отлёт назад и вбок, скорость, полёт и фаза взмаха
 		motion = { lift = 0, sway = 0, speed = 0, air = 0, slide = 0, extra = 0, lift_v = 0, sway_v = 0, spread = 1 },
 	}, Stickman)
@@ -102,6 +102,7 @@ function Stickman.new(colors)
 	self.waist = waist
 	waist.scale = WIDE
 	local abdomen = box(waist, V(0.31, 0.19, 0.2), V(0, 0.175, 0), jacket)
+	self.abdomen = abdomen
 	for _, y in { 0.13, 0.21 } do
 		suit(box(waist, V(0.022, 0.022, 0.012), V(0, y, -0.103), BLACK))
 	end
@@ -200,6 +201,10 @@ function Stickman:set_spree(tier)
 end
 
 function Stickman:wear(look)
+	for _, node in self.tailored do
+		node.visualGrow, node.visualShift = nil, nil
+	end
+	table.clear(self.tailored)
 	for _, node in self.extras do
 		node:remove()
 	end
@@ -268,6 +273,19 @@ function Stickman:wear(look)
 			end
 			node.alpha = opts.alpha or 0
 		end
+		return node
+	end
+	-- Render dimensions only. Node:walk ignores these offsets for hit tests.
+	function kit.cut(node, delta, shift)
+		node.visualGrow, node.visualShift = delta, shift or Vector3.zero
+		table.insert(self.tailored, node)
+	end
+	-- From/to are fractions of the limb measured from the hip or shoulder.
+	function kit.panel(limb, w, h, x, y, fromJoint, toJoint, color, opts)
+		local span, center = toJoint-fromJoint, .5-(fromJoint+toJoint)*.5
+		local length = limb.size.Z
+		local node = kit.box(limb, V(w,h,length*span), V(x,y,length*center), color, opts)
+		node.panelSpan, node.panelCenter, node.fittedLength = span, center, length
 		return node
 	end
 	function kit.guard(limb, size, offset, color)
@@ -432,7 +450,15 @@ local function stick(node, a: Vector3, b: Vector3)
 	node.size = V(node.size.X, node.size.Y, length + 0.04)
 	-- Pads follow the elbow or knee even when the IK solver stretches a limb.
 	for _, child in node.children do
-		if child.jointOffset then
+		if child.panelSpan then
+			local size = child.size
+			local span = node.size.Z * child.panelSpan
+			if math.abs(node.size.Z-child.fittedLength) > .00035 then
+				child.fittedLength = node.size.Z
+				child.size = V(size.X,size.Y,span)
+				child.cf += V(0,0,node.size.Z*child.panelCenter-child.cf.Z)
+			end
+		elseif child.jointOffset then
 			child.cf = CFrame.new(child.jointOffset + V(0,0,length/2))
 		end
 	end
@@ -555,23 +581,30 @@ function Stickman:acrobat(kind)
 	self.foldFrom = if self.trickFrom then self.flipFold else 0
 	self.trick, self.trickTime, self.flipFold = kind, 0, self.foldFrom
 	self.trickExit, self.rollHeight, self.rollV = nil,0,0
+	self.riseTime, self.riseAmount = nil,0
 	if not kind then self.root.cf = CFrame.identity end
 end
 
--- Интеграл плавного разгона и торможения с ровной скоростью в середине оборота.
-local function turnProgress(t, roll)
-	local ramp = if roll then .30 else .28
-	local edge = min(t,1-t)
-	local u = edge/ramp
-	local part = if edge < ramp then ramp*u^3*(1-.5*u) else edge-ramp*.5
-	part /= 1-ramp
-	return if t < .5 then part else 1-part
+-- Single continuous speed curve. Ease into the spin and brake before the feet extend.
+local function turnProgress(t)
+	local a=TAU*t
+	return t-(.66*sin(a)+.145*sin(2*a)+(.05/3)*sin(3*a))/TAU
 end
 
 function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number, slide: number?, air: number?,
 	tuck: number?, land: number?, crouch: number?, wall: number?, wall_side: number?, wall_gap: number?)
 	local sl, ar, tk, ld, cr, wl = slide or 0, air or 0, tuck or 0, land or 0, crouch or 0, wall or 0
-	local foldBody = 0
+	-- When standing from a slide, get the feet under the hips first.
+	local leaving = (self.lastSlide or 0)>sl
+	self.lastSlide=sl
+	self.standBlend,self.standV=Mathx.damp(self.standBlend or 0,self.standV,
+		if leaving then 1 else 0,30,delta)
+	local foldBody,plant = 0,0
+	if self.riseTime then
+		self.riseTime += delta
+		plant=self.riseAmount*(1-smoothstep(0,.23,self.riseTime))
+		if self.riseTime>=.23 then self.riseTime=nil end
+	end
 	if self.climbing and (self.trick or self.trickExit) then
 		self:acrobat(nil)
 	elseif self.trick and (wl > .4 or sl > .3) then
@@ -587,23 +620,33 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 		local roll = self.trick == "roll"
 		self.trickTime += delta
 		local phase = min(self.trickTime / (if roll then ROLL_TIME else FLIP_TIME), 1)
-		local turn = turnProgress(phase,roll)
-		local gather = smoothstep(0,if roll and not self.touchdown then .35 else .32,phase)
-		foldBody = lerp(self.foldFrom,1,gather) * (1-smoothstep(.64,1,phase))
+		local turn = turnProgress(phase)
+		local gather = smoothstep(0,.39,phase)
+		foldBody = lerp(self.foldFrom,1,gather) * (1-smoothstep(.55,1,phase))
 		local spin = rotX(-TAU*turn)
-		local pivot = V(0,.19,-.17) * foldBody
+		local pivot = V(0,.165,-.14) * foldBody
 		self.root.cf = CFrame.new(pivot) * spin * CFrame.new(-pivot)
 		if roll then
-			self.shoulderWeight = if self.touchdown then smoothstep(0,.14,self.trickTime-self.touchdown) else 1
+			local landing=self.touchdown or 0
+			self.shoulderWeight = if self.touchdown then smoothstep(0,.16,self.trickTime-landing) else 1
+			-- Unfold onto bent legs before transferring the weight back to the stride.
+			plant=.76*smoothstep(.48,.84,phase)*self.shoulderWeight
 			local shoulder = CFrame.new(0,0,-.16*sin(TAU*turn)) * rotZ(.34*foldBody) * spin
 			self.root.cf = self.root.cf:Lerp(shoulder,self.shoulderWeight)
 		end
 		if phase >= 1 then
+			local excess=self.trickTime-ROLL_TIME
 			self:acrobat(nil)
+			if roll then
+				self.riseTime,self.riseAmount=excess,plant
+			end
 			foldBody = 0
 		end
 	end
 	self.flipFold = foldBody
+	-- Visual only: recovering never slows the player or changes capsule clearance.
+	plant = max(plant,.92*self.standBlend*sl)*(1-sl)*(1-wl)*(1-ar)
+	cr += (1-cr)*plant
 	local flip = foldBody
 	local ws, gap = wall_side or -1, wall_gap or 0.45
 	local flat = V(local_velocity.X, 0, local_velocity.Z)
@@ -894,8 +937,17 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 			for _,piece in leg do contact(root*piece.cf,piece.size) end
 		end
 		local height = GROUND-low
-		self.rollHeight,self.rollV = Mathx.damp(self.rollHeight,self.rollV,height,48,delta)
-		self.root.cf += UP * (max(height-.035,self.rollHeight) * smoothstep(0,.45,foldBody) * self.shoulderWeight)
+		self.rollHeight,self.rollV = Mathx.damp(self.rollHeight,self.rollV,height,40,delta)
+		-- The shoulder and boot exchange support near 2/3 of the roll. A round
+		-- lower bound keeps the hip from dipping into that gap for one frame.
+		local t=self.trickTime/ROLL_TIME
+		local hips=(root*self.upper.cf).Y
+		local envelope=-.57+.24*(1-smoothstep(.48,.65,t))+.18*smoothstep(.66,.91,t)
+		local correction=max(height-.045,self.rollHeight)
+		local support=envelope-hips
+		local blend=max(.11-math.abs(correction-support),0)
+		correction=max(correction,support)+blend*blend/.44
+		self.root.cf += UP * (correction * smoothstep(0,.58,foldBody) * self.shoulderWeight)
 	end
 	if self.trickFrom then
 		local k = smoothstep(0,.18,self.trickTime)

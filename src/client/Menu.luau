@@ -1416,27 +1416,46 @@ function Menu:exitRange()
 end
 function Menu:closeVote()
  if not self.vote then return end
- self.vote:Destroy() self.vote=nil self.choice=nil self.voteLabels=nil
+ self.vote:Destroy() self.vote=nil self.choice=nil self.modeChoice=nil self.modeMark=nil self.voteLabels=nil self.modeLabels=nil
  Config.locked=false
  self.ctx.hud:set_visible(true)
 end
-function Menu:voteMap(count,left,send)
+local function voteCount(n)
+ return if n==1 then "1 VOTE" else n.." VOTES"
+end
+local modeNames={"DEATHMATCH","2V2","CROWN","1V1"}
+local objectives={"First to "..Rules.FINALE_KILLS.." kills","First team to 20 kills","Hold the crown for 60s total","First to "..Rules.DUEL_KILLS.." kills"}
+local function modeLock(i,playing)
+ if i==2 and playing~=4 then return "NEEDS 4 PLAYERS" end
+ if i==4 and playing~=2 then return "NEEDS 2 PLAYERS" end
+end
+function Menu:voteMap(count,left,send,modes,playing)
+ self.votePlayers=playing
  if self.vote then
-  for i,label in self.voteLabels do label.Text=tostring(count[i]).." VOTES" end
+  if modeLock(self.modeChoice,playing) then
+   self.modeChoice=nil
+   self.modeMark:Destroy()
+   self.modeMark=nil
+  end
+  for i,label in self.modeLabels do
+   label.Text=modeLock(i,playing) or voteCount(modes[i])
+  end
+  for i,label in self.voteLabels do label.Text=voteCount(count[i]) end
   return
  end
- self.voteLabels={}
+ self.voteLabels={} self.modeLabels={}
  Config.locked=true
  self.ctx.hud:set_visible(false)
  local gui=make("ScreenGui",self.ctx.gui,{DisplayOrder=40,IgnoreGuiInset=true,ResetOnSpawn=false})
  self.vote=gui
  local cover=make("Frame",gui,{Size=UDim2.fromScale(1,1),BorderSizePixel=0,BackgroundColor3=ink,BackgroundTransparency=.07,Active=true})
  local width=204*#Arena.names
- local host=frame(cover,0,0,width,380)
+ local host=frame(cover,0,0,width,511)
  host.AnchorPoint=Vector2.new(.5,.5) host.Position=UDim2.fromScale(.5,.5)
  local scale=make("UIScale",host,{Scale=math.min(self.k,self.w*self.k/(width+40))})
  skull_icon(host,26,32,1.9)
- words(host,"NEXT MAP",69,0,600,62,47,paper,display)
+ words(host,"NEXT MATCH",69,0,360,62,47,paper,display)
+ words(host,"PICK ONE MAP AND ONE MODE",410,4,500,56,17,fog,mono)
  local clock=words(host,"",width-260,0,254,62,26,accent,mono,"right")
  for i,name in Arena.names do
   local index=i
@@ -1453,12 +1472,29 @@ function Menu:voteMap(count,left,send)
   local pane=slab(btn,7,7,182,145,ink,0)
   mapPreview(pane,self.ctx.player.world,i,name)
   words(btn,name,13,158,172,39,24,tint,display)
-  self.voteLabels[i]=words(btn,tostring(count[i]).." VOTES",14,198,168,25,15,tint,mono)
+  self.voteLabels[i]=words(btn,voteCount(count[i]),14,198,168,25,15,tint,mono)
+ end
+ words(host,"GAME MODE",5,341,450,44,28,paper,display)
+ local stride=width/#modeNames
+ for i,name in modeNames do
+  local index=i
+  local tile=action(self,host,4+(i-1)*stride,393,stride-8,104,"",function()
+   if self.modeChoice or modeLock(index,self.votePlayers) then return end
+   self.modeChoice=index
+   self.modeMark=make("UIStroke",self.modeLabels[index].Parent,{Color=accent,Thickness=3,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+   send(index,true)
+  end,"tile")
+  local tint=({paper,Color3.fromRGB(100,211,255),Color3.fromRGB(255,199,70),Color3.fromRGB(255,137,86)})[i]
+  slab(tile,0,0,5,104,tint,0)
+  words(tile,name,18,8,178,44,25,tint,display)
+  words(tile,objectives[i],18,52,stride-32,36,17,paper)
+  local votes=modeLock(i,playing) or voteCount(modes[i])
+  self.modeLabels[i]=words(tile,votes,stride-165,11,142,36,13,fog,mono,"right")
  end
  local deadline=os.clock()+left
  task.spawn(function()
   while self.vote==gui do
-   scale.Scale=math.min(self.k,self.w*self.k/(width+40))
+   scale.Scale=math.min(self.k,self.w*self.k/(width+40),self.h*self.k/548)
    clock.Text=math.ceil(math.max(0,deadline-os.clock())).." s"
    task.wait(.2)
   end
@@ -1509,7 +1545,8 @@ function Menu:build_main(screen)
 	local w,h=self.w,self.h
 	local top=math.max(24,math.ceil(GuiService:GetGuiInset().Y/self.k)+8)
 	self.shown_count=self.ctx.online:count()
-	local details="CITY   /   BANK   /   CLUB      ·      "..self.shown_count.." ONLINE"
+	local mode=self.ctx.online.mode or 1
+	local details=(Arena.names[self.ctx.online.arena or 1] or "CITY").."     /     "..self.shown_count.." ONLINE"
 	local function invite() self:invite() end
 	local function nav(i,x,y,width,height,style)
 		local t=pages[i]
@@ -1525,9 +1562,9 @@ function Menu:build_main(screen)
 		action(self,screen,w-232,top+9,184,44,"INVITE    +25% XP",invite,"dark")
 		local y=h*.40-35
 		words(screen,"FREE FOR ALL",54,y-33,290,26,17,accent,mono)
-		words(screen,"DEATHMATCH",50,y,538,79,66,paper,display)
+		words(screen,modeNames[mode],50,y,538,79,66,paper,display)
 		words(screen,details,55,y+83,430,23,15,fog,mono)
-		words(screen,"First to "..Rules.FINALE_KILLS.." kills wins",54,y+118,400,29,19,paper)
+		words(screen,objectives[mode],54,y+118,400,29,19,paper)
 		identity(self,screen,w-282,top+80,false)
 		words(screen,"LOADOUT",54,h-249,250,24,14,fog,mono)
 		kitrow(self,screen,54,h-217,394,false)
@@ -1548,9 +1585,9 @@ function Menu:build_main(screen)
 		identity(self,screen,40,top+88,true)
 		action(self,screen,w-211,top+88,171,45,"INVITE   +25% XP",invite,"dark")
 		local dock=slab(screen,(w-1196)/2,h-173,1196,142,ink,.08,31)
-		words(dock,"DEATHMATCH",30,19,324,44,32,paper,display)
+		words(dock,modeNames[mode],30,19,324,44,32,paper,display)
 		words(dock,details,31,64,330,21,14,fog,mono)
-		words(dock,"First to "..Rules.FINALE_KILLS.." kills",31,91,310,25,17,accent)
+		words(dock,objectives[mode],31,91,310,25,17,accent)
 		words(dock,"YOUR LOADOUT",367,16,300,23,14,accent)
 		kitrow(self,dock,367,48,388,true)
 		action(self,dock,778,23,137,45,"QUESTS",open(self,"quests"),"clear")
@@ -1577,7 +1614,7 @@ function Menu:build_main(screen)
 		end
 		action(self,screen,w-290,top+78,118,42,"QUESTS",open(self,"quests"))
 		action(self,screen,w-165,top+78,121,42,"REWARDS",open(self,"rewards"))
-		words(screen,"DEATHMATCH",43,h-183,346,45,33,paper,display)
+		words(screen,modeNames[mode],43,h-183,346,45,33,paper,display)
 		words(screen,details,44,h-136,368,21,14,fog,mono)
 		play(self,screen,42,h-104,296,71)
 		words(screen,"LOADOUT",w-465,h-163,184,39,19,paper,display)
@@ -2074,18 +2111,23 @@ end
 -- Reuse the same rendered item on the card, in the preview and at the range.
 local function badge(parent,id,x,y,size,locked)
 	local atlas=PerkArt.content()
-	if not atlas then
-		-- Keep the cards legible if the device has exhausted its image budget.
-		words(parent,string.upper(string.sub(Gadgets.perks[id].tag,1,3)),x,y,size,size,16,fog,mono,"center")
-		return
-	end
 	local offset,rect=PerkArt.region(id)
-	make("ImageLabel",parent,{
+	local label=make("ImageLabel",parent,{
 		Name="Perk_"..id, BackgroundTransparency=1,
 		Position=UDim2.fromOffset(x,y), Size=UDim2.fromOffset(size,size),
-		ImageContent=atlas, ImageRectOffset=offset, ImageRectSize=rect,
+		ImageContent=atlas or Content.none, ImageRectOffset=offset, ImageRectSize=rect,
 		ImageTransparency=if locked then .33 else 0,
 	})
+	task.delay(if atlas then .85 else 0,function()
+		if not label.Parent or (atlas and label.IsLoaded) then return end
+		local ok=pcall(PerkArt.backupBadge,label,id)
+		if not label.Parent then return end
+		if ok then
+			label.ImageTransparency=1
+		else
+			words(parent,string.upper(string.sub(Gadgets.perks[id].tag,1,3)),x,y,size,size,16,fog,mono,"center")
+		end
+	end)
 end
 
 local function outlineCard(tile,color,thickness)

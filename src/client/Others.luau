@@ -435,6 +435,11 @@ function Actor:take_damage(amount: number)
 end
 
 -- Все, по кому сейчас можно попасть
+local function teammate(self,actor)
+	local teams=self.teams
+	return teams and teams[self.me] and teams[self.me]==teams[actor.id]
+end
+
 function Others:targets()
  local out={}
  if self.training then
@@ -442,7 +447,7 @@ function Others:targets()
   return out
  end
 	for _, actor in self.list do
-		if actor.present and not actor.dead and actor.hp > 0 and bit32.band(actor.flags, Net.SAFE) == 0 then
+		if not teammate(self,actor) and actor.present and not actor.dead and actor.hp > 0 and bit32.band(actor.flags, Net.SAFE) == 0 then
 			table.insert(out, actor)
 		end
 	end
@@ -460,7 +465,7 @@ function Others:ray(from: Vector3, to: Vector3, wallDistance: number?)
 	local bestEdge, edgeResult = 2, nil
 	local visibleEnd = if wallDistance then min(1,wallDistance/math.sqrt(length2)) else 1
 	for _,actor in self.training or self.list do
-		if not actor.present or actor.dead or actor.hp <= 0 or bit32.band(actor.flags, Net.SAFE) ~= 0 then
+		if teammate(self,actor) or not actor.present or actor.dead or actor.hp <= 0 or bit32.band(actor.flags, Net.SAFE) ~= 0 then
 			continue
 		end
 		local t = clamp((actor.pos - from):Dot(dir) / length2, 0, visibleEnd)
@@ -603,6 +608,7 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 	state.t, state.ammo = actor.reload_t, if actor.empty then 0 else 1
 	state.sprint, state.phase, state.breath = sprinting, model.phase, model.breath
 	state.ready, state.ads = actor.draw_k, 0
+	state.sinceThrow = actor.fired
 	state.walk = math.min(model.stride / model.RUN_STRIDE, 1)
 	state.kick, state.charge, state.spin, state.drum = actor.kicks, 0, actor.spin_angle or 0, actor.drum
 	-- чужой лук натянут, пока он целится
@@ -784,8 +790,8 @@ local function update_outline(actor, delta: number)
 			actor.blink = 10
 		end
 	end
-	local color = Config.outline
-	local shown = Config.outline_on
+	local color = if actor.friendly then Color3.fromRGB(71,211,255) else Config.outline
+	local shown = actor.friendly or Config.outline_on
 	if actor.blink <= 1 then
 		actor.line.FillColor = color
 		shown = true
@@ -940,6 +946,7 @@ function Others:update_actor(actor, delta: number, time: number)
 		end
 	end
 	actor.anchor.CFrame = CFrame.new((actor.root.Position + V(0, 1.36, 0)) * S)
+	actor.friendly=teammate(self,actor)
 	update_outline(actor, delta)
 	-- шлейф копий: фиолетовый под стимулятором, синий за крюком
 	actor.stim_left = max((actor.stim_left or 0) - delta, 0)
@@ -1077,7 +1084,7 @@ function Others:launch(id: number, kind: string)
 	local held = actor.guns[table.find(actor.loadout, kind) or 1]
 	if self.emitCase then self.emitCase(kind,held.node:world(actor.root)) end
  local muzzle = held.node:world(actor.root):PointToWorldSpace(held.muzzle)
-	if kind == "rpg" or kind == "launcher" then
+	if kind == "launcher" then
 		Fx.flash(muzzle, 0.25, C(1, 0.65, 0.2), 0.07)
 		Fx.smoke(muzzle, V(0, 1, 0))
 		actor.drum_goal += math.pi / 3

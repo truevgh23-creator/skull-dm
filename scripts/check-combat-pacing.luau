@@ -154,6 +154,7 @@ local function fighter(id,pos)
 	return a
 end
 match.crates={}
+match.packs={}
 local hits=0
 for _,ping in {30,85,155,240} do
 	for id,spec in Arsenal.GUNS do
@@ -174,6 +175,12 @@ for _,ping in {30,85,155,240} do
 		local victim=fighter(2,point-V.new(0,.25,0))
 		match.actors={p,victim,fighter(3,V.new(-9,0,-10)),fighter(4,V.new(9,0,-10))}
 		p.loadout,p.tokens={id},{[id]=spec.burst}
+		local surface
+		if spec.fuse then
+			-- A timed pack must stick to geometry. Client impact cannot detonate it.
+			surface=match.world:add(CF.new(0,-2,-10),V.new(6,10,.1))
+			victim.pos=V.new(0,-3,-9) -- exposed side of the wall
+		end
 		if velocity then
 			match:message(p.player,"launch",id,17,origin,velocity)
 			match.time+=travel
@@ -181,7 +188,7 @@ for _,ping in {30,85,155,240} do
 		local start=victim.pos
 		local steps=math.ceil((ping/1000+.06)/dt)
 		for j=0,steps do
-			local move=.46
+			local move=if spec.fuse then .16 else .46
 			match:state(victim.player,start+V.new(j*move,0,0),0,0,0,0,1,0)
 			match.time+=dt
 		end
@@ -189,6 +196,12 @@ for _,ping in {30,85,155,240} do
 			match:message(p.player,"melee",id,{{2,point}},{},{})
 		elseif velocity then
 			match:message(p.player,"impact",17,point,2,"body",0)
+			if spec.fuse then
+				assert(victim.hp+victim.shield==200 and #match.packs==1)
+				match.time=match.packs[1].due
+				match:stepPacks()
+				surface.off=true
+			end
 		else
 			local points=table.create(spec.pellets or 1,point)
 			match:message(p.player,"shot",id,points,{{2,0,#points,0,point}},{},V.zero,origin)

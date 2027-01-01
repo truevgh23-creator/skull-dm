@@ -948,7 +948,7 @@ local WRAPS = {
 	revolver={-.106,.084,.076,.085,-.28}, fiveseven={-.106,.082,.075,.101,-.26},
 	shotgun={-.119,.133,.071,.084,-.31}, doublebarrel={-.038,.16,.074,.148,-.28},
 	sniper={-.052,.17,.073,.15,-.28}, smg={-.1,.11,.056,.067,-.25},
-	vector={-.086,.131,.066,.062,-.23}, rpg={-.09,.05,.052,.059,-.2},
+	vector={-.086,.131,.066,.062,-.23},
 	minigun={-.115,.14,.057,.063,-.2}, lmg={-.13,.15,.062,.078,-.25},
 }
 for _,id in {"awp","badger","mp5","mp7","fal","val"} do
@@ -1012,7 +1012,11 @@ function Guns.attach(parts, gun: string, equipped)
 				ring.cf *= Mathx.rotX(angle) * CFrame.new(0, i * .013, 0) * Mathx.rotZ(.08)
 			end
 		end
-		if gun == "katana" then
+		if gun == "rpg" then
+			for _,side in {-1,1} do
+				add(parts.mag,V(.028,.102,.216),V(side*.106,-.003,0),TAPE,"mod")
+			end
+		elseif gun == "katana" then
 			band(node, V(0,0,.063), V(.044,.014,.047), math.pi/2)
 		elseif gun == "bow" then
 			band(node, Vector3.zero, V(.05,.014,.056), 0)
@@ -1308,6 +1312,7 @@ function Guns.attach(parts, gun: string, equipped)
 		brace.cf *= Mathx.rotX(.76)
 		parts.left_rest = mount - V(0,.019,0)
 	elseif grip == "laser" then
+		local node = if gun=="rpg" then parts.mag else parts.node
 		local pos = at.laser
 		if pos.X == 0 then add(node,V(.032,.014,.066),pos+V(0,.02,0),RUBBER,"mod") end
 		add(node,V(.038,.036,.08),pos,BLACKOUT)

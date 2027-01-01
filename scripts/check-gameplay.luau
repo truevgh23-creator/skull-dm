@@ -5,7 +5,7 @@ math.randomseed(911)
 local skins, cases = load("Skins"),load("Cases")
 local model = load("Stickman").new()
 local rng = { NextNumber = function() return math.random() end }
-for _, group in {"classic","sweat"} do
+for _, group in {"classic","sweat","arcade"} do
 	local collection = if group=="classic" then nil else group
 	for _,tier in cases.ODDS do assert(#cases.pool(tier.id,collection)>0) end
 	for i=1,300 do

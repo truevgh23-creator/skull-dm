@@ -48,6 +48,10 @@ for _, outfit in require(script.Parent.Sweat) do
 		{case=outfit.case,level=outfit.level,collection=outfit.collection},full(outfit.id)))
 end
 
+for _,outfit in require(script.Parent.Arcade) do
+	table.insert(Skins.CHARACTERS,set(outfit.name,outfit.about,{case=outfit.case,collection=outfit.collection},full(outfit.id)))
+end
+
 local Signature=require(script.Parent.Signature)
 local Mods=require(script.Parent.Mods)
 Skins.signature=Signature

@@ -7,12 +7,12 @@ local place=r.deserializePlace(bytes)
 local modules=lib.place_scripts(place)
 local sheets=0
 for _,o in place:GetDescendants() do
- if o.Name=="PickupPixels" or o.Name=="PerkPixels" then
+ if o.Name=="PickupPixels" or o.Name=="PerkPixels" or o.Name=="PoloPixels" then
   assert(o:IsA("StringValue") and o.Value==fs.readFile("src/client/"..o.Name..".txt"),o.Name)
   sheets+=1
  end
 end
-assert(sheets==2,"Both perk sheets must ship with the HUD")
+assert(sheets==3,"Missing perk sheets or Polo print")
 local n=0
 for k,txt in source do
  assert(modules[k]==txt,k)

@@ -117,7 +117,13 @@ function Ascension.frame(scene,dt)
  local close=ease(6.85,9.7,t)
  local angle=-.68+.54*approach+orbit*(pi*2+.14)+.32*close
  local radius=4.5-2.37*approach+2.84*orbit+4.4*wide-6.3*close
+ if not scene.bloom then
+  -- Keep the camera inside the clear space in front of the stage.
+  angle=-.49+.44*approach+.43*sin(orbit*pi)-.19*close
+  radius=3.8-1.6*approach+1.2*orbit+1.1*wide-1.6*close
+ end
  local eye=center+V(sin(angle)*radius,.62-.55*approach+.72*orbit+2.8*wide-3.98*close,cos(angle)*radius)
+ if not scene.bloom then eye=V(eye.X,center.Y+.45+.92*wide-1.23*close,eye.Z) end
  local focus=center+V(-.14*approach*(1-orbit),.36*approach-.21*wide,0)
  return CFrame.lookAt(eye,focus),48-6*approach+13*orbit+6*wide-16*close
 end

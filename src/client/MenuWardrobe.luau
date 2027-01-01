@@ -2,6 +2,7 @@
 local Arsenal=require(script.Parent.Arsenal)
 local Theme = require(script.Parent.Theme)
 local Config = require(script.Parent.Config)
+local Catalog=require(script.Parent.VictoryCatalog)
 local Arena = require(script.Parent.Arena)
 local Input = require(script.Parent.Input)
 local Skins = require(script.Parent.Skins)
@@ -281,7 +282,7 @@ return function(Menu, kit)
 			return y
 		end
 		local style = Cases.style(Skins.set_rarity(index))
-		bold(label(screen, if look.collection then "Available in the Sweat Case" else "Available in the Skin Case", 14, style.color, 56, y, 434, 18))
+		bold(label(screen, "Available in "..(Cases.titles[look.collection] or Cases.NAME), 14, style.color, 56, y, 434, 18))
 		y += 22
 		menu:button(screen, 56, y, 434, 40, `Preview {look.name} in cases`, function()
 			to_case(menu, index)
@@ -574,7 +575,10 @@ return function(Menu, kit)
   local online=self.ctx.online
   local finale=online.ctx.finale
   if self.victoryPreview or finale.active or self.state~="main" or online.deployed then return end
-  local room=self.ctx.player.world.rooms[Arena.BLOOM]
+  local world=self.ctx.player.world
+  local index=self.victoryArena or online.arena or Arena.BLOOM
+  Arena.show(world,index)
+  local room=world.rooms[index]
   self.victoryPreview=true
   self.dragging=false
   self:show("victoryPreview")
@@ -586,6 +590,7 @@ return function(Menu, kit)
   self.victoryPreview=nil
   local finale=self.ctx.online.ctx.finale
   if finale.preview then finale:stop() end
+  Arena.show(self.ctx.player.world,Arena.BLOOM)
   Config.locked=true
   self.ctx.hud:set_visible(false)
   self:show("shop")
@@ -607,28 +612,31 @@ return function(Menu, kit)
 			end,16,"center",self.closet==entry[1],"soft")
 		end
 		if self.closet=="victory" then
-   local selected=if Config.values.victoryScene==2 then 2 else 1
-   local entries={
-    {"BLOOM RUPTURE","Crush the skull and fracture the arena.","01    /    ALL MAPS"},
-    {"PETAL ASCENSION","Rise above the gates in a storm of sakura.","02    /    BLOOM"},
-   }
-   for i,entry in entries do
-    local on=Config.values.cinematic~=false and selected==i
-    local card=Theme.glass(frame(shop,22,130+(i-1)*181,width-44,169,PANEL,.1),12)
-    bold(label(card,entry[3],14,if i==1 then ACCENT else Color3.fromRGB(255,154,184),18,10,395,22,"left"))
-    bold(label(card,entry[1],26,TEXT,18,34,400,32,"left"))
-    label(card,entry[2],16,MUTED,18,69,401,25,"left")
-    self:button(card,18,108,151,43,"PREVIEW",function()
-     self:showVictoryPreview(i)
+   local selected=Catalog.valid(Config.values.victoryScene)
+   local index=self.victoryArena or self.ctx.online.arena or Arena.BLOOM
+   self:button(shop,22,121,436,35,"PREVIEW MAP    /    "..Arena.names[index].."    >",function()
+    self.victoryArena=index%#Arena.names+1
+    self:rebuild()
+   end,15,"center",false,"soft")
+   local entries=Catalog.order
+   local scroll=self:card_list(shop,"victory",22,166,width-44,self.h-215,146*#entries)
+   local colors={Color3.fromRGB(255,154,184),Color3.fromRGB(255,191,85)}
+   for i,id in entries do
+    local entry=Catalog.list[id]
+    local on=Config.values.cinematic~=false and selected==id
+    local card=Theme.glass(frame(scroll,0,(i-1)*146,width-44,137,PANEL,.1),12)
+    bold(label(card,string.format("%02d   /   %s",i,entry[1]),22,colors[i],16,8,408,32,"left"))
+    label(card,entry[2],16,MUTED,16,42,405,25,"left")
+    self:button(card,16,79,151,43,"PREVIEW",function()
+     self:showVictoryPreview(id)
     end,16,"center",false,"soft")
-    self:button(card,179,108,239,43,if on then "EQUIPPED   /   REMOVE" else "EQUIP",function()
-     Config.values.victoryScene=i
+    self:button(card,177,79,239,43,if on then "EQUIPPED   /   REMOVE" else "EQUIP",function()
+     Config.values.victoryScene=id
      Config.values.cinematic=not on
      self.ctx.online:saveOptions()
      self:rebuild()
     end,16,"center",on,"soft")
    end
-   label(shop,if selected==2 and Config.values.cinematic~=false then "Other maps play Rupture. Podium always on." else "Plays at 30 kills. Podium always on.",16,MUTED,25,499,435,36,"left")
   elseif self.closet=="outfit" then
    build_outfit(self, screen)
 		else
@@ -892,8 +900,8 @@ return function(Menu, kit)
 			rail.Active = true
 			Theme.glass(rail, 22)
 			title(rail, "CASES", 28, 19, 16, 170, 44)
-			for i,name in {Cases.NAME,"SWEAT CASE"} do
-				local collection = if i==2 then "sweat" else nil
+			for i,name in {Cases.NAME,Cases.titles.sweat,Cases.titles.arcade} do
+				local collection = if i==2 then "sweat" elseif i==3 then "arcade" else nil
 				self:button(rail,12,65+(i-1)*47,184,42,name,function()
 					if busy then return end
 					self.case = {state="idle",collection=collection,odds=case.odds,amount=1}
@@ -901,9 +909,9 @@ return function(Menu, kit)
 					self:rebuild()
 				end,16,"center",case.collection==collection)
 			end
-			label(rail, "FILTER CONTENTS", 12, MUTED, 22, 166, 160, 24)
+			label(rail, "FILTER CONTENTS", 12, MUTED, 22, 213, 160, 24)
 			local function filter(n, text, id)
-				self:button(rail, 12, 200 + n*48, 184, 41, text, function()
+				self:button(rail, 12, 242 + n*45, 184, 39, text, function()
 					if not busy then case.filter = id self:rebuild() end
 				end, 15, "left", case.filter == id)
 			end
@@ -919,7 +927,7 @@ return function(Menu, kit)
 		self:mountBack(panel)
 		local unusual = Cases.style("unusual")
 		local gap = if Input.touch then 24 else 0
-		title(panel, if case.collection then "SWEAT CASE" else Cases.NAME, 25, 24 + gap, 15, 202, 46)
+		title(panel, Cases.titles[case.collection] or Cases.NAME, 25, 24 + gap, 15, 202, 46)
 		
 		-- банк
 		local bank = frame(panel, 394, 10, 178, 56, Theme.Raised, 0.12)
@@ -951,7 +959,7 @@ return function(Menu, kit)
 			else
 				-- витрина: несколько наборов из кейса
 				drops = {}
-				local showcase = if case.collection then {"Hush","Breach","Lane Eight","Pacer","Zero Ping"} else SHOWCASE
+				local showcase = if case.collection=="arcade" then {"Kickflip","Polo Prodigy","Catbyte","Backlot","Slipstream"} elseif case.collection then {"Hush","Breach","Lane Eight","Pacer","Zero Ping"} else SHOWCASE
 				for _, wanted in showcase do
 					for i, look in Skins.CHARACTERS do
 						if look.name == wanted then

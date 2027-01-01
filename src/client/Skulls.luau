@@ -142,7 +142,7 @@ function Skulls.new(world, folder: Instance)
 	local line = Skulls.outline(seen)
 	line.Enabled = true
 	return setmetatable({
-		world = world, folder = folder, list = {}, seen = seen, hidden = hidden, watched = 0,
+		world = world, folder = folder, list = {}, seen = seen, hidden = hidden, watched = 0, parts = {}, frames = {},
 		sound = Audio.player(Sounds.skull_drop(), 0.0, "Hits", 4),
 	}, Skulls)
 end
@@ -207,7 +207,7 @@ if value > 1 then
 		ring.Material = Enum.Material.Neon
 		ring.Color = RED
 		ring.Size = V(0.02, part[1] * S, part[1] * S)
-		ring.Transparency = part[2]
+		ring.Transparency = if i == 1 then 0.87 else 0.78
 		ring.CFrame = CFrame.new(V(at.X, floor_y + 0.02 + i * 0.004, at.Z) * S) * CFrame.Angles(0, 0, math.pi / 2)
 		rings[i] = ring
 	end
@@ -256,6 +256,8 @@ function Skulls:take(id: number, to: () -> Vector3?, arrived: (() -> ())?)
 	local skull = self:find(id)
 	if skull then
 		skull.taker, skull.arrived, skull.flying = to, arrived, true
+		skull.beam.Enabled = false
+		for _, ring in skull.rings do ring.Transparency = 1 end
 	end
 end
 
@@ -315,35 +317,57 @@ function Skulls:step(delta: number)
 	end
 end
 
--- Череп смотрит на тебя и чуть покачивается. camera: позиция в метрах
-function Skulls:render(delta: number, camera: Vector3)
+-- Pickups keep simulating every tick. Only floating decorations are rate limited.
+local emberColor = C(1, .25, .12)
+local emberColors = {emberColor, emberColor, emberColor}
+
+function Skulls:render(delta, camera, view, fov, scale, viewport)
+	local parts, frames = self.parts, self.frames
+	table.clear(parts)
+	table.clear(frames)
+	if #self.list == 0 then return end
+	local slope = math.tan(math.rad(fov)*.5)
+	local sx, sy = slope * viewport.X / math.max(viewport.Y, 1), slope / scale
 	for _, skull in self.list do
 		local to = camera - skull.pos
-		
+		local distance = to.Magnitude
+		local p = view:VectorToObjectSpace(-to)
+		local depth = 2 - p.Z
+		local visible = depth > 0 and math.abs(p.X) < depth*sx+2 and math.abs(p.Y) < depth*sy+3
+		-- Always track a flying pickup and catch up immediately on a camera turn.
+		local interval = if skull.flying or distance < 5 then 0
+			elseif not visible then .25 elseif distance > 25 then 1/15 else 1/40
+		local elapsed = (skull.elapsed or 0) + delta
+		local entering = visible and not skull.inView
+		skull.inView = visible
+		if not entering and elapsed < interval then
+			skull.elapsed = elapsed
+			continue
+		end
+		-- Stagger groups dropped together instead of updating every model on one frame.
+		skull.elapsed = if interval == 0 then 0 elseif entering or not skull.lastDraw
+			then interval * ((skull.id * .618034) % 1) else elapsed % interval
 		skull.model.visible = not (skull.age > LIFE - 6 and skull.age % 0.3 >= 0.2)
 		skull.model.cf = rotY(math.atan2(-to.X, -to.Z) + sin(skull.age * 1.7) * 0.45) * rotZ(sin(skull.age * 2.1) * 0.08)
-		skull.model:render(CFrame.new(skull.pos), skull.holder)
+		skull.model:queueRender(CFrame.new(skull.pos), skull.holder, parts, frames)
 		Skulls.pulse(skull,skull.pos,skull.age,1)
-  
-skull.beam.Enabled = not skull.flying
-		for k, ring in skull.rings do
-			ring.Transparency = if skull.flying then 1 else (if k == 1 then 0.87 else 0.78)
-			ring.CFrame = CFrame.new(V(skull.pos.X, skull.floor + 0.02 + k * 0.004, skull.pos.Z) * S) * CFrame.Angles(0, 0, math.pi / 2)
-		end
-		skull.ember += delta * 13
-		while skull.ember >= 1 do
-			skull.ember -= 1
-			if to.Magnitude < 45 then
+		if visible and distance < 45 then
+			local rate = if distance < 8 then 13 elseif distance < 20 then 8 else 3
+			skull.ember += math.min(skull.age - (skull.lastDraw or skull.age), .1) * rate
+			if skull.ember >= 1 then
+				skull.ember -= 1
 				local out = V(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1))
 				Fx.bit({
 					pos = skull.pos + Mathx.normalized(out) * randf_range(0, 0.3),
 					vel = V(randf_range(-0.15, 0.15), 1, randf_range(-0.15, 0.15)) * randf_range(0.15, 0.5),
 					gravity = V(0, 0.6, 0), size = V(0.028, 0.028, 0.028) * randf_range(0.4, 1), life = 1.1,
-					colors = { C(1, 0.25, 0.12), C(1, 0.25, 0.12), C(1, 0.25, 0.12) },
+					colors = emberColors,
 				})
 			end
 		end
+		skull.lastDraw = skull.age
 	end
+	if #parts > 0 then workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged) end
 end
 
 return Skulls

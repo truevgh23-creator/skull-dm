@@ -115,6 +115,7 @@ function Canvas:sprite(content, offset, rect, x, y, size, alpha)
 	set(item, "Position", UDim2.fromOffset(x, y))
 	set(item, "Size", UDim2.fromOffset(size, size))
 	set(item, "ImageTransparency", 1-alpha)
+	return item.object.IsLoaded
 end
 
 function Canvas:pickupRows(rows,x,y,size,alpha)
@@ -194,14 +195,15 @@ function Canvas:frame(x: number, y: number, w: number, h: number, color: Color3,
 	self:rect(x + w - half, y + half, width, h - width, color, alpha)
 end
 
-function Canvas:line(x1: number, y1: number, x2: number, y2: number, color: Color3, alpha: number?, width: number)
+function Canvas:line(x1: number, y1: number, x2: number, y2: number, color: Color3, alpha: number?, width: number, upright: boolean?)
 	local dx, dy = x2 - x1, y2 - y1
 	local length = math.sqrt(dx * dx + dy * dy)
 	local item = self:take("rect")
 	set(item, "AnchorPoint", Vector2.new(0.5, 0.5))
 	set(item, "Position", UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2))
-	set(item, "Size", UDim2.fromOffset(length, width))
-	set(item, "Rotation", math.deg(math.atan2(dy, dx)))
+	-- Keep edge strips inside the viewport even before Roblox applies Rotation.
+	set(item, "Size", if upright then UDim2.fromOffset(width,length) else UDim2.fromOffset(length,width))
+	set(item, "Rotation", math.deg(math.atan2(dy, dx)) - (if upright then 90 else 0))
 	set(item, "BackgroundColor3", color)
 	set(item, "BackgroundTransparency", 1 - (alpha or 1))
 end
