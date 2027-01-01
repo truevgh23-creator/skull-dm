@@ -920,7 +920,7 @@ function Finale:draw(g)
 	if head > 0.01 and not shortPreview then
 		local pop = floor(26 * (1 - smoothstep(0.2, 0.5, t)))
 		local win=self.podium[1]
-		local result=if win.team then (if win.team==1 then "BLUE WINS" else "RED WINS") elseif win.hold then "CROWN   /   60s" else `{Rules.FINALE_KILLS} KILLS`
+		local result=if win.team then (if win.team==1 then "BLUE WINS" else "RED WINS") elseif win.duel then `1V1   /   {Rules.DUEL_KILLS} KILLS` elseif win.hold then "CROWN   /   60s" else `{Rules.FINALE_KILLS} KILLS`
 		g:text(0, bar + 62, result, 54 + pop, RED, head, "center", g.w, 7)
 		g:text(0, bar + 92, if win.team then (if self.mine then "YOUR TEAM WON" else "TEAM DEFEAT") elseif self.mine then "YOU ENDED THE MATCH" else `{self.name} IS UNSTOPPABLE`, 22, C(1, 1, 1),
 			head, "center", g.w, 7)

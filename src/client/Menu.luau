@@ -1423,18 +1423,22 @@ end
 local function voteCount(n)
  return if n==1 then "1 VOTE" else n.." VOTES"
 end
-local modeNames={"DEATHMATCH","2V2","CROWN"}
-local objectives={"First to "..Rules.FINALE_KILLS.." kills","First team to 20 kills","Hold the crown for 60s total"}
+local modeNames={"DEATHMATCH","2V2","CROWN","1V1"}
+local objectives={"First to "..Rules.FINALE_KILLS.." kills","First team to 20 kills","Hold the crown for 60s total","First to "..Rules.DUEL_KILLS.." kills"}
+local function modeLock(i,playing)
+ if i==2 and playing~=4 then return "NEEDS 4 PLAYERS" end
+ if i==4 and playing~=2 then return "NEEDS 2 PLAYERS" end
+end
 function Menu:voteMap(count,left,send,modes,playing)
- self.canPair=playing==4
+ self.votePlayers=playing
  if self.vote then
-  if self.modeChoice==2 and not self.canPair then
+  if modeLock(self.modeChoice,playing) then
    self.modeChoice=nil
    self.modeMark:Destroy()
    self.modeMark=nil
   end
   for i,label in self.modeLabels do
-   label.Text=if i==2 and not self.canPair then "NEEDS 4 PLAYERS" else voteCount(modes[i])
+   label.Text=modeLock(i,playing) or voteCount(modes[i])
   end
   for i,label in self.voteLabels do label.Text=voteCount(count[i]) end
   return
@@ -1471,20 +1475,21 @@ function Menu:voteMap(count,left,send,modes,playing)
   self.voteLabels[i]=words(btn,voteCount(count[i]),14,198,168,25,15,tint,mono)
  end
  words(host,"GAME MODE",5,341,450,44,28,paper,display)
+ local stride=width/#modeNames
  for i,name in modeNames do
   local index=i
-  local tile=action(self,host,4+(i-1)*408,393,400,104,"",function()
-   if self.modeChoice or (index==2 and not self.canPair) then return end
+  local tile=action(self,host,4+(i-1)*stride,393,stride-8,104,"",function()
+   if self.modeChoice or modeLock(index,self.votePlayers) then return end
    self.modeChoice=index
    self.modeMark=make("UIStroke",self.modeLabels[index].Parent,{Color=accent,Thickness=3,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
    send(index,true)
   end,"tile")
-  local tint=({paper,Color3.fromRGB(100,211,255),Color3.fromRGB(255,199,70)})[i]
+  local tint=({paper,Color3.fromRGB(100,211,255),Color3.fromRGB(255,199,70),Color3.fromRGB(255,137,86)})[i]
   slab(tile,0,0,5,104,tint,0)
-  words(tile,name,18,8,207,44,27,tint,display)
-  words(tile,objectives[i],18,52,365,36,17,paper)
-  local votes=if i==2 and not self.canPair then "NEEDS 4 PLAYERS" else voteCount(modes[i])
-  self.modeLabels[i]=words(tile,votes,213,11,171,36,14,fog,mono,"right")
+  words(tile,name,18,8,178,44,25,tint,display)
+  words(tile,objectives[i],18,52,stride-32,36,17,paper)
+  local votes=modeLock(i,playing) or voteCount(modes[i])
+  self.modeLabels[i]=words(tile,votes,stride-165,11,142,36,13,fog,mono,"right")
  end
  local deadline=os.clock()+left
  task.spawn(function()

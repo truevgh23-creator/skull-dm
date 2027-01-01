@@ -3,6 +3,7 @@ local S = require(script.Parent.Mathx).S
 local V = Vector3.new
 local rgb = Color3.fromRGB
 local shots = {
+	["YARD 02"] = {V(17,12,21),V(-3,1,-4),rgb(137,201,231)},
 	CITY = {V(29,31,43),V(0,4,0),rgb(155,201,229)},
 	FREIGHT = {V(24,9,24),V(0,1.3,1),rgb(68,77,94)},
 	REACTOR = {V(-18,8,21),V(0,4,0),rgb(40,66,79)},

@@ -12,19 +12,21 @@ function R.allies(a,b)
 	return a and b and a~=b and a.team~=nil and a.team==b.team
 end
 
+local required={[2]=4,[4]=2}
 function R.ballot(m)
 	local f=m.finale
 	if not f.votes then
 		f.left,f.votes,f.modeVotes=12,{},{}
-		f.count,f.modes=table.create(#m.maps,0),{0,0,0}
+		f.count,f.modes=table.create(#m.maps,0),{0,0,0,0}
 	end
 	local playing=#players(m)
-	-- A fourth player leaving shouldn't strand the remaining votes on a disabled tile.
-	if playing~=4 and f.modes[2]>0 then
-		for id,choice in f.modeVotes do
-			if choice==2 then f.modeVotes[id]=nil end
+	for mode,n in required do
+		if playing~=n then
+			for id,choice in f.modeVotes do
+				if choice==mode then f.modeVotes[id]=nil end
+			end
+			f.modes[mode]=0
 		end
-		f.modes[2]=0
 	end
 	m.send.all("ballot",f.count,math.max(f.left,0),f.modes,playing)
 end
@@ -35,7 +37,7 @@ function R.vote(m,a,key,index,userId)
 	local mode=key=="modeVote"
 	local votes=if mode then f.modeVotes else f.votes
 	local count=if mode then f.modes else f.count
-	if not count[index] or votes[userId] or (mode and index==2 and #players(m)~=4) then return end
+	if not count[index] or votes[userId] or (mode and required[index] and #players(m)~=required[index]) then return end
 	votes[userId]=index
 	count[index]+=1
 	R.ballot(m)
@@ -51,10 +53,13 @@ end
 
 function R.resolve(m)
 	local f=m.finale
-	m.arena=winner(f.count,m.arena)
-	m.spawns=if m.arena==1 then m.citySpawns else m.world.rooms[m.arena].spawns
-	if #players(m)~=4 then f.modes[2]=0 end
+	local playing=#players(m)
+	for mode,n in required do
+		if playing~=n then f.modes[mode]=0 end
+	end
 	m.mode=winner(f.modes,1)
+	m.arena=winner(f.count,if m.mode==4 then m.duelArena or m.arena else m.arena)
+	m.spawns=if m.arena==1 then m.citySpawns else m.world.rooms[m.arena].spawns
 end
 
 -- Crown rests above a walkable surface on this arena's layer.
@@ -103,6 +108,12 @@ function R.reset(m)
 end
 
 function R.reserve(m,a)
+	if m.mode==4 then
+		local count=#players(m)
+		if count>=2 then return false end
+		if count==1 then m.short=nil end
+		return true
+	end
 	if m.mode~=2 or a.team then return true end
 	local count={0,0}
 	for _,other in players(m) do if other.team then count[other.team]+=1 end end
@@ -133,7 +144,7 @@ function R.leave(m,a)
 			if i then pair[2][i]-=1 pair[1][a.id]=nil end
 		end
 		R.ballot(m)
-	elseif m.mode==2 and not m.finale then
+	elseif required[m.mode] and not m.finale then
 		m.short=m.short or m.time+25
 		R.sync(m)
 	end
@@ -141,11 +152,12 @@ end
 
 function R.step(m,dt)
 	if m.finale then return end
-	if m.mode==2 and m.short then
+	if required[m.mode] and m.short then
 		if m.time>=m.short then
+			local label=if m.mode==4 then "1V1" else "2V2"
 			m.mode=1
 			m:new_match()
-			m.send.all("toast","2V2 short a player  /  Deathmatch started","info")
+			m.send.all("toast",label.." short a player  /  Deathmatch started","info")
 		elseif math.floor(m.time)~=math.floor(m.time-dt) then R.sync(m) end
 	elseif m.mode==3 then
 		local a=m.holder

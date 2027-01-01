@@ -50,7 +50,7 @@ local SKULL_LIFE = 60.0
 local SKULL_HOVER = 0.65
 
 local Rounds=require(script.Parent.Rounds)
-local Match = {maps=Arena.names}
+local Match = {maps=Arena.names,duelArena=Arena.YARD}
 Match.__index = Match
 
 -- send: { to(player, ...), all(...), others(player, ...), fast(buffer) }
@@ -94,6 +94,11 @@ end
 
 -- Чем дальше от чужих, тем лучше. Из лучших берём случайную, чтобы не караулили
 function Match:pick_spawn(me): (Vector3, number)
+	if self.mode==4 and self.arena==Arena.YARD and self.openingSide then
+		local side=self.openingSide
+		self.openingSide=-side
+		return self.world.rooms[Arena.YARD].opening[side],if side==1 then 0 else math.pi
+	end
 	local scored = {}
 	for _, spot in self.spawns do
 		local nearest = 1e9
@@ -103,16 +108,19 @@ function Match:pick_spawn(me): (Vector3, number)
 				-- настоящие игроки опаснее стоящих ботов
 				if other.kind == "player" then
 					d *= 0.5
+					if self.mode==4 and d>4 and self.world:raycast(other.pos+V(0,.55,0),spot+V(0,.55,0)) then
+						d+=30
+					end
 				end
 				nearest = min(nearest, d)
 			end
 		end
-		table.insert(scored, { spot = spot, score = min(nearest, 25) })
+		table.insert(scored, { spot = spot, score = if self.mode==4 then nearest else min(nearest, 25) })
 	end
 	table.sort(scored, function(a, b)
 		return a.score > b.score
 	end)
-	local choice = scored[Mathx.randi_range(1, min(4, #scored))]
+	local choice = if self.mode==4 then scored[1] else scored[Mathx.randi_range(1, min(4, #scored))]
 	local to_center = -Mathx.flat(choice.spot)
 	local yaw = if to_center.Magnitude > 1 then math.atan2(-to_center.X, -to_center.Z) else 0
 	return choice.spot, yaw
@@ -454,6 +462,8 @@ function Match:kill(victim, attacker, from: Vector3?, how)
 			Rounds.sync(self)
 			if self.teamScore[team]>=20 then self:start_finale(attacker) end
 		end
+	elseif self.mode==4 then
+		if attacker.kills>=Rules.DUEL_KILLS then self:start_finale(attacker) end
 	elseif self.mode~=3 and attacker.kills>=Rules.FINALE_KILLS then
 		self:start_finale(attacker)
 	end
@@ -472,7 +482,7 @@ function Match:start_finale(winner)
 	for i,row in self:score_list() do
 		if i>3 then break end
 		local a=self.actors[row[1]]
-		table.insert(podium,{name=a.name,skin=a.skin,wear=a.wear,k=a.kills,d=a.deaths,a=a.assists or 0,team=a.team,hold=if self.mode==3 then floor(a.hold) else nil})
+		table.insert(podium,{name=a.name,skin=a.skin,wear=a.wear,k=a.kills,d=a.deaths,a=a.assists or 0,team=a.team,duel=self.mode==4,hold=if self.mode==3 then floor(a.hold) else nil})
 	end
 	self.send.all("finale", winner.id, winner.name, winner.skin, winner.wear,podium,winner.cinematic~=false,self.arena,if winner.victoryScene==2 and Arena.garden(self.arena) then 2 else 1)
 	table.clear(self.darts)
@@ -492,6 +502,8 @@ function Match:new_match()
  end end end
  for _,bot in self.bots.list do
  bot.home=bot.home or bot.pos
+ if self.mode==4 then bot.alive=false bot.deployed=false continue end
+ bot.deployed=true
  bot.pos=if #seats>0 then table.remove(seats,math.random(#seats)) else bot.home
  bot.history={}
  self.bots:revive(bot)
@@ -509,6 +521,7 @@ function Match:new_match()
 	end
 	-- сначала клиенты убирают катсцену, потом получают появление
 	self.send.all("new_match")
+	if self.mode==4 then self.openingSide=1 end
 	for _, actor in self.actors do
 		actor.kills, actor.deaths, actor.run = 0, 0, 0
 		actor.assists,actor.lastKiller,actor.damageLog=0,nil,{}
@@ -524,6 +537,7 @@ function Match:new_match()
 			end
 		end
 	end
+	self.openingSide=nil
 	self.scores_left = 0
 end
 
@@ -1164,7 +1178,7 @@ function Match:message(player, what, ...)
 		if what=="deploy" and not actor.deployed then
 			if not actor.profile.loaded then return end
 			if self.finale or not Rounds.reserve(self,actor) then
-				self.send.to(player,"unavailable",if self.finale then "Next match starting soon" else "2V2 is full. A slot opens when a player leaves.")
+				self.send.to(player,"unavailable",if self.finale then "Next match starting soon" elseif self.mode==4 then "1V1 is full. Try again next match." else "2V2 is full. A slot opens when a player leaves.")
 				return
 			end
 			actor.gadget,actor.talent=Gadgets.normalize(gadget,talent,Meta.level(actor.profile.xp))
@@ -1188,7 +1202,7 @@ function Match:message(player, what, ...)
 		self:look_of(actor)
 		if what == "deploy" and not actor.deployed then
 			self:spawn(actor)
-			if self.mode==2 then Rounds.sync(self) end
+			if self.mode==2 or self.mode==4 then Rounds.sync(self) end
 		end
 	elseif what == "leave" then
 		Rounds.leave(self,actor)
@@ -1672,7 +1686,7 @@ function Match:step(delta: number)
 		end
 	end
 	self:step_players(delta)
-	self.bots:step(delta)
+	if self.mode~=4 then self.bots:step(delta) end
 	self:step_skulls(delta)
 	self:step_crates(delta)
 	self:step_scores(delta)

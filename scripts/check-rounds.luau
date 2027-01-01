@@ -69,6 +69,54 @@ start(1)
 b.kills=29
 m:kill(c,b)
 assert(m.finale and not b.team and not m.holder)
+local Arena=load("Arena")
+local yard={y=550,spawns={}}
+world.rooms={[Arena.YARD]=yard}
+load("Yard")(world,yard)
+assert(#yard.spawns==10 and world:raycast(yard.opening[1],yard.opening[-1]))
+for _,spot in yard.spawns do
+	assert(world:fits(spot,1.96,.6) and world:raycast(spot,spot-V(0,2,0)))
+end
+m.maps=Arena.names
+m.finale={}
+R.ballot(m)
+m:message(a.player,"modeVote",4)
+assert(m.finale.modes[4]==0)
+R.leave(m,c)
+R.leave(m,d)
+m:message(a.player,"modeVote",4)
+assert(m.finale.modes[4]==1)
+R.leave(m,b)
+assert(m.finale.modes[4]==0)
+b.deployed=true
+m:message(a.player,"modeVote",4)
+R.resolve(m)
+assert(m.mode==4 and m.arena==Arena.YARD and m.spawns==yard.spawns)
+m.finale=nil
+R.reset(m)
+m.openingSide=1
+a.pos=m:pick_spawn(a)
+b.pos=m:pick_spawn(b)
+m.openingSide=nil
+assert(a.pos.Z==-b.pos.Z and not R.reserve(m,c))
+R.leave(m,b)
+assert(m.short and R.reserve(m,b) and not m.short)
+b.deployed,b.alive,a.alive=true,true,true
+a.kills,b.kills=8,0
+m:kill(b,a)
+assert(not m.finale)
+b.alive=true
+m:kill(b,a)
+assert(m.finale and a.kills==10)
+start(4)
+assert(m.arena==1)
+R.leave(m,b)
+local reset=false
+m.new_match=function() reset=true end
+m.time+=26
+R.step(m,.05)
+assert(reset and m.mode==1)
+print("Yard spawns, duel voting, capacity, win and fallback passed")
 print("DM, teams, friendly fire, replacement, Crown, voting and wins passed")
 local Cases,Skins=load("Cases"),load("Skins")
 local rig=load("Stickman").new()

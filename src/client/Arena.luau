@@ -5,7 +5,8 @@ local V=Vector3.new
 local Sirocco = require(script.Parent.Sirocco)
 local Bloom = require(script.Parent.Bloom)
 local BloomV2 = require(script.Parent.BloomV2)
-local R={names={"CITY","FREIGHT","REACTOR","BLOOM","SIROCCO","BLOOM V2"}, RANGE=7, BLOOM_V2=6, SIROCCO=5, BLOOM=4}
+local Yard = require(script.Parent.Yard)
+local R={names={"CITY","FREIGHT","REACTOR","BLOOM","SIROCCO","BLOOM V2","YARD 02"}, RANGE=8, YARD=7, BLOOM_V2=6, SIROCCO=5, BLOOM=4}
 function R.garden(id)
 	return id==R.BLOOM or id==R.BLOOM_V2
 end
@@ -14,11 +15,12 @@ function R.build(world,crates)
 	world.rooms={}
 	for i=2,R.RANGE do
 		-- Preserve the existing practice layer at 500 m.
-		local y=if i==R.RANGE then 500 elseif i==R.BLOOM_V2 then 600 else (i-1)*100
+		local y=if i==R.RANGE then 500 elseif i==R.YARD then 550 elseif i==R.BLOOM_V2 then 600 else (i-1)*100
 		local model=Instance.new("Model")
 		model.Name=R.names[i] or "FIRING RANGE"
 		local room={model=model,spawns={},y=y,targets={}}
 		world.rooms[i]=room
+		if i==R.YARD then Yard(world,room) continue end
 		if R.garden(i) then
 			local build=if i==R.BLOOM then Bloom else BloomV2
 			build(world,room,crates)

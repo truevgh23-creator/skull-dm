@@ -3,6 +3,7 @@ local Theme=require(script.Parent.Theme)
 local V,C=Vector3.new,Color3.fromRGB
 local gold,blue,red=C(255,199,57),C(91,211,255),C(255,98,98)
 local M={}
+local Rules=require(script.Parent.Rules)
 
 local function makeCrown()
 	local model=Instance.new("Model")
@@ -83,7 +84,17 @@ function M.score(hud,net,g,top)
 	local cx,y=g.w/2,top+9
 	hud:zone("board",cx-173,y,346,48)
 	g:rect(cx-173,y,346,48,Theme.Navy,.92,"tile")
-	if data.id==2 then
+	if data.id==4 then
+		local mine,rival=0,0
+		for _,row in net.scores do
+			if row[1]==net.me then mine=row[2] else rival=row[2] end
+		end
+		g:text(cx-160,y+21,"YOU   "..mine,18,blue,1,"left",104,0,Theme.Heavy)
+		g:text(cx-50,y+21,"1V1",17,Theme.Text,1,"center",100,0,Theme.Heavy)
+		g:text(cx+160,y+21,rival.."   RIVAL",18,red,1,"right",104,0,Theme.Heavy)
+		local line=if data.remaining then "WAITING FOR RIVAL   /   DM IN "..data.remaining.."s" else "FIRST TO "..Rules.DUEL_KILLS.." KILLS"
+		g:text(cx-163,y+40,line,12,Theme.Text,1,"center",326)
+	elseif data.id==2 then
 		local team=net.teams[net.me]
 		g:text(cx-165,y+22,"BLUE   "..data.score[1],18,blue,1,"left",114,0,Theme.Heavy)
 		g:text(cx-52,y+22,"2V2    /    20",14,Theme.Text,1,"center",104)
