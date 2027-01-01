@@ -10,14 +10,19 @@ local metal = {metal=true}
 
 local function cap(m,_,k)
 	local h=m.head
-	k.box(h,V(.262,.212,.1),V(0,.112,.095),black)
+	-- Wrap the ear flaps around the nape, including when worn over a different face.
+	k.box(h,V(.295,.207,.079),V(0,.104,.096),graphite)
+	k.box(h,V(.299,.149,.061),V(0,.143,.112),red)
+	k.box(h,V(.289,.027,.049),V(0,.069,.121),wine)
 	-- Flat crown with stepped corners and a woven goggle band.
 	k.box(h,V(.3,.102,.289),V(0,.248,.001),red)
 	k.box(h,V(.257,.041,.249),V(0,.311,.008),red)
 	k.box(h,V(.076,.044,.252),V(0,.312,.008),graphite)
 	k.box(h,V(.076,.066,.296),V(0,.269,.001),graphite)
 	k.box(h,V(.265,.024,.094),V(0,.205,-.125),black,{rx=.08})
-	k.box(h,V(.309,.048,.29),V(0,.236,0),piping)
+	k.box(h,V(.309,.048,.303),V(0,.236,.004),piping)
+	k.box(h,V(.084,.057,.014),V(0,.236,.159),black)
+	k.box(h,V(.053,.028,.008),V(0,.236,.168),steel,metal)
 	k.box(h,V(.046,.026,.046),V(0,.265,-.172),steel,metal)
 	for _,s in sides do
 		k.box(h,V(.05,.17,.213),V(.129*s,.173,.006),red)
