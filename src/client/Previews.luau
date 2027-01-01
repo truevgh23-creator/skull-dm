@@ -113,7 +113,7 @@ local function collect(root, keep)
 		end
 		if shown then
 			table.insert(list, { cf = cf, size = node.size * scale, color = node.color,
-				oval=node.oval, primitive=node.primitive, reflect=node.reflect, material = node.material, alpha = node.alpha or 0, framing = framing })
+				decorate=node.decorate, oval=node.oval, primitive=node.primitive, reflect=node.reflect, material = node.material, alpha = node.alpha or 0, framing = framing })
 		end
 	end)
 	return list
@@ -167,6 +167,7 @@ local function viewport(list, aspect: number, angle)
 			Transparency = part.alpha, CFrame = Mathx.studs(part.cf), Reflectance=part.reflect or 0,
 		})
 		if part.primitive then obj.Shape=part.primitive end
+		if part.decorate then part.decorate(obj) end
 		if part.oval then
 			obj.Size=Vector3.one
 			make("SpecialMesh",obj,{MeshType=Enum.MeshType.Sphere, Scale=part.size*Mathx.S})

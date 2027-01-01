@@ -11,9 +11,11 @@ local metal = {metal=true}
 local function cap(m,_,k)
 	local h=m.head
 	k.box(h,V(.262,.212,.1),V(0,.112,.095),black)
-	k.box(h,V(.276,.083,.281),V(0,.239,0),red)
-	k.box(h,V(.314,.207,.335),V(0,.263,.004),red).oval=true
-	k.box(h,V(.104,.214,.346),V(0,.264,.006),graphite).oval=true
+	-- Flat crown with stepped corners and a woven goggle band.
+	k.box(h,V(.3,.102,.289),V(0,.248,.001),red)
+	k.box(h,V(.257,.041,.249),V(0,.311,.008),red)
+	k.box(h,V(.076,.044,.252),V(0,.312,.008),graphite)
+	k.box(h,V(.076,.066,.296),V(0,.269,.001),graphite)
 	k.box(h,V(.265,.024,.094),V(0,.205,-.125),black,{rx=.08})
 	k.box(h,V(.309,.048,.29),V(0,.236,0),piping)
 	k.box(h,V(.046,.026,.046),V(0,.265,-.172),steel,metal)
@@ -24,7 +26,7 @@ local function cap(m,_,k)
 		for i=-1,1 do
 			k.box(h,V(.012,.035,.023),V(.162*s,.128,.004+i*.033),white,{rx=-.18})
 		end
-		k.box(h,V(.019,.032,.032),V(.161*s,.015,.013),steel,metal).primitive=Enum.PartType.Cylinder
+		k.box(h,V(.014,.028,.028),V(.161*s,.015,.013),steel,metal)
 		local tab=k.box(h,V(.021,.086,.03),V(.143*s,-.043,.022),leather)
 		k.anim(function(t,motion)
 			tab.cf=CF(.143*s,-.009,.022)*rot(-.17-motion.lift,.04,.05*math.sin(3*t)+motion.sway)*CF(0,-.041,0)
@@ -37,38 +39,53 @@ local function cap(m,_,k)
 	end
 end
 
-local function face(m,_,k)
-	local h=m.head
-	for _,s in sides do
-		k.box(h,V(.071,.014,.009),V(.061*s,.176,-.123),black,{rz=.17*s})
-		k.box(h,V(.06,.029,.01),V(.057*s,.144,-.124),white)
-		k.box(h,V(.029,.032,.011),V(.054*s,.145,-.132),rgb(55,32,28))
-		k.box(h,V(.07,.011,.011),V(.063*s,.157,-.135),black,{rz=.095*s})
-		k.box(h,V(.01,.01,.006),V(.054*s+.006,.149,-.141),white)
-	end
-	k.box(h,V(.076,.014,.009),V(.008,.055,-.124),rgb(124,49,44),{rz=.025})
+-- All equipped jackets and wardrobe cards share one local, immutable print.
+local printContent
+local function loadPrint()
+	local encoder=game:GetService("EncodingService")
+	local packed=encoder:Base64Decode(buffer.fromstring(script.Parent.PoloPixels.Value))
+	local pixels=encoder:DecompressBuffer(packed,Enum.CompressionAlgorithm.Zstd)
+	local size=Vector2.new(320,256)
+	local image=game:GetService("AssetService"):CreateEditableImage({Size=size})
+	if not image then return false end
+	image:WritePixelsBuffer(Vector2.zero,size,pixels)
+	return Content.fromObject(image)
 end
 
--- Raised lettering survives both the game camera and wardrobe ViewportFrames.
--- Local +X is on the left when viewed from the front.
-local glyphs={
-	P={{0,0,1,0},{0,0,0,2},{1,0,1,1},{0,1,1,1}},
-	O={{0,0,1,0},{0,0,0,2},{1,0,1,2},{0,2,1,2}},
-	L={{0,0,0,2},{0,2,1,2}},
-	["1"]={{.58,0,.58,2},{.1,.3,.58,0},{.17,2,1,2}},
-	["9"]={{0,0,1,0},{0,0,0,1},{1,0,1,2},{0,1,1,1},{0,2,1,2}},
-	["2"]={{0,0,1,0},{1,0,1,1},{0,1,1,1},{0,1,0,2},{0,2,1,2}},
-}
-local function printLine(k,p,word,at,step,w,h,stroke,color)
-	for i=1,#word do
-		local x=(2.5-i)*step+w/2
-		for _,line in glyphs[word:sub(i,i)] do
-			local x1,y1,x2,y2=table.unpack(line)
-			local dx,dy=(x2-x1)*w,(y2-y1)*h/2
-			local center=at+V(x-(x1+x2)*w*.5,h*(.5-(y1+y2)*.25),0)
-			k.box(p,V(math.sqrt(dx*dx+dy*dy)+stroke,stroke,.006),center,color,{rz=math.atan2(dy,dx)})
-		end
+local function racePrint(part)
+	if printContent==nil then
+		local ok,content=pcall(loadPrint)
+		printContent=if ok then content else false
 	end
+	if printContent then
+		local decal=Instance.new("Decal")
+		decal.Face=Enum.NormalId.Front
+		decal.ColorMapContent=printContent
+		decal.Parent=part
+		return decal
+	end
+	-- EditableImage memory can be exhausted on mobile. Keep flat type even there.
+	local gui=Instance.new("SurfaceGui")
+	gui.Face=Enum.NormalId.Front
+	gui.CanvasSize=Vector2.new(320,256)
+	gui.SizingMode=Enum.SurfaceGuiSizingMode.FixedSize
+	gui.LightInfluence=1
+	local function label(text,y,h,bg,fg,font)
+		local line=Instance.new("TextLabel")
+		line.Size=UDim2.fromOffset(320,h)
+		line.Position=UDim2.fromOffset(0,y)
+		line.BackgroundColor3=bg
+		line.BorderSizePixel=0
+		line.TextColor3=fg
+		line.Font=font
+		line.TextScaled=true
+		line.Text=text
+		line.Parent=gui
+	end
+	label("POLO",0,85,graphite,white,Enum.Font.Antique)
+	label("1992",85,171,white,black,Enum.Font.GothamBlack)
+	gui.Parent=part
+	return gui
 end
 
 local function jacket(m,_,k)
@@ -81,13 +98,8 @@ local function jacket(m,_,k)
 	k.box(m.waist,V(.26,.162,.194),V(0,.178,0),red)
 	k.box(m.waist,V(.28,.031,.209),V(0,.12,0),wine)
 	k.box(m.waist,V(.012,.149,.011),V(0,.169,-.101),black)
-	printLine(k,c,"POLO",V(0,.428,-.12),.073,.043,.063,.01,white)
-	local bib=k.box(c,V(.26,.153,.015),V(0,.29,-.13),white)
-	printLine(k,bib,"1992",V(0,-.006,-.014),.056,.031,.078,.01,black)
-	k.box(bib,V(.043,.014,.007),V(.087,.058,-.012),red)
-	k.box(bib,V(.021,.014,.008),V(.1,.061,-.016),leather)
-	k.box(bib,V(.113,.012,.008),V(-.015,.057,-.013),graphite)
-	k.box(bib,V(.164,.006,.007),V(0,-.064,-.012),piping)
+	local bib=k.box(c,V(.265,.258,.009),V(0,.344,-.124),graphite)
+	bib.decorate=racePrint
 	for i,arm in m.arms do
 		local s=2*i-3
 		k.box(c,V(.128,.047,.193),V(.21*s,.486,.005),red,{rz=-s*.21})
@@ -97,9 +109,7 @@ local function jacket(m,_,k)
 		k.panel(arm[1],.012,.052,.107*s,0,.24,.46,scarlet)
 		k.panel(arm[2],.145,.147,0,0,-.02,.84,graphite)
 		k.panel(arm[2],.033,.136,.066*s,0,0,.84,red)
-		for j=0,3 do
-			k.panel(arm[2],.016,.082,.084*s,0,.066+.14*j,.171+.14*j,white)
-		end
+		k.panel(arm[2],.013,.111,.084*s,0,.62,.712,white)
 	end
 end
 
@@ -173,7 +183,7 @@ end
 return {id="polo",name="Polo Prodigy",case="legendary",collection="arcade",
 	about="Stadium 1992. Racing cap, raised goggles and two-tone boots.",parts={
 		head={"Stadium Cap",{covers=true,swatch=red,build=cap,lift=.12}},
-		face={"Trackside",{skin=rgb(187,121,85),swatch=leather,build=face}},
+		face={"Trackside",{skin=rgb(187,121,85),swatch=rgb(187,121,85),solid=true}},
 		top={"Polo 1992",{jacket=graphite,sleeve=graphite,belt=red,build=jacket}},
 		back={"Stadium Pouch",{swatch=wine,build=beltPack}},
 		hands={"Driving Gloves",{hands=blue,build=gloves}},
