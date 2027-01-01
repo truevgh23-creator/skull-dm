@@ -956,26 +956,14 @@ for _,id in {"awp","badger","mp5","mp7","fal","val"} do
 end
 
 local SIGHT_SIZE = { fiveseven = .8, revolver = .82, lmg = 1.08, autoshotgun = 1.08, minigun = 1.1, launcher = 1.08 }
-local FLIP_AWAY = 3.0 -- вниз и вбок, чтобы не закрывал обзор
 -- где у магазина донышко, если модель сама этого не говорит
 local HEEL = { fiveseven = CFrame.new(0,-.081,0), smg = CFrame.new(0,-.132,0) }
-
--- Комбо-прицел: какой из двух сейчас у глаза
-function Guns.use_sight(parts, alt: boolean)
-	if not parts.opticAlt then return end
-	parts.optic = if alt then parts.opticAlt else parts.opticMain
-	if parts.flip then
-		parts.flip.node.cf = CFrame.new(parts.flip.pivot) * Mathx.rotZ(if alt then 0 else FLIP_AWAY)
-	end
-end
 
 -- Куда встать руке с обвесом и где дуло. Снимает прошлые обвесы
 local function strip(parts)
 	for _, node in parts.added or {} do
 		node:remove()
 	end
-	if parts.flip then parts.flip.node:remove() end
-	parts.flip, parts.opticMain, parts.opticAlt = nil, nil, nil
 	for _, node in parts.hidden or {} do
 		node.visible = true
 	end
@@ -1130,8 +1118,8 @@ function Guns.attach(parts, gun: string, equipped)
 			return mid
 		end
 
-		-- труба 2x и 3x; у гибрида сверху вместо барабанчика стоит коллиматор
-		local function scopeTube(long, turret)
+		-- труба 2x и 3x, у 3x длиннее спереди
+		local function scopeTube(long)
 			local mid = axis(.076)
 			foot(0)
 			put(parent,V(.047,.021,.099),mid,0,-.047,.01,BLACKOUT)
@@ -1143,54 +1131,22 @@ function Guns.attach(parts, gun: string, equipped)
 			for _, side in {-1,1} do
 				tube(parent,mid,0,0,side*.084,.041,.026,.015,RUBBER)
 			end
-			if turret then
-				put(parent,V(.026,.017,.024),mid,0,.051,0,BLACKOUT,"accent")
-			end
+			put(parent,V(.026,.017,.024),mid,0,.051,0,BLACKOUT,"accent")
 			neon(parent,V(.005,.004,.052)*s,mid+V(0,.044,-.041)*s,RED)
 			return mid
 		end
 
-		local main, alt
+		local main
 		if sight == "reddot" then
 			main = reflex()
 		elseif sight == "holo" then
 			main = holo(0)
 		elseif sight == "scope" then
-			main = scopeTube(false, true)
+			main = scopeTube(false)
 		elseif sight == "prism3" then
-			main = scopeTube(true, true)
-		elseif sight == "hybrid" then
-			-- 3x и маленький коллиматор верхом на трубе
-			main = scopeTube(true, false)
-			local base = main + V(0,.04,.018)*s
-			put(parent,V(.044,.012,.038),base,0,.002,0,BLACKOUT)
-			for _,side in {-1,1} do
-				put(parent,V(.006,.032,.016),base,side*.02,.022,-.008,BLACKOUT)
-				local corner = put(parent,V(.006,.016,.016),base,side*.017,.038,-.008,BLACKOUT)
-				corner.cf *= Mathx.rotZ(side*.6)
-			end
-			put(parent,V(.028,.006,.016),base,0,.044,-.008,BLACKOUT)
-			put(parent,V(.014,.004,.01),base,0,.049,-.008,TAPE,"accent")
-			put(parent,V(.034,.032,.003),base,0,.023,-.008,C(.35,.76,.89),"glass").alpha = .93
-			alt = base + V(0,.023,0)*s
-		elseif sight == "magnifier" then
-			-- голограмма спереди, за ней увеличитель на шарнире: в сторону или в линию
-			main = holo(-.04)
-			add(parent,V(.06,.012,.17)*s,top+V(0,.006,.012)*s,BLACKOUT,"mod")
-			alt = axis(.066, .064)
-			local pivot = alt + V(-.036,-.018,0)*s
-			put(parent,V(.018,.046,.026),pivot,0,-.018,0,RUBBER)
-			local hinge = Node.new(parent)
-			put(hinge,V(.022,.02,.026),Vector3.zero,.004,.004,0,BLACKOUT)
-			local center = alt - pivot
-			tube(hinge,center,0,0,0,.028,.048,.008,BLACKOUT)
-			tube(hinge,center,0,0,.025,.031,.012,.009,RUBBER)
-			tube(hinge,center,0,0,-.023,.03,.01,.008,RUBBER)
-			hinge.cf = CFrame.new(pivot) * Mathx.rotZ(FLIP_AWAY)
-			parts.flip = { node = hinge, pivot = pivot }
+			main = scopeTube(true)
 		end
 		parts.optic = main + offset
-		parts.opticMain, parts.opticAlt = parts.optic, if alt then alt + offset else nil
 	end
 
 	local muzzle = equipped.muzzle
