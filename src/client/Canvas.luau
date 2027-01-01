@@ -81,13 +81,13 @@ function Canvas:take(kind: string)
 				local corner = Instance.new("UICorner")
 				corner.CornerRadius = UDim.new(0, if kind == "feed" then 5 else 7)
 				corner.Parent = object
-				if kind ~= "tile" then
+				if kind == "ammo" then
 					local gradient = Instance.new("UIGradient")
-					gradient.Rotation = if kind == "feed" then 0 else -90
+					gradient.Rotation = -90
 					gradient.Transparency = NumberSequence.new({
 						NumberSequenceKeypoint.new(0, 0),
 						NumberSequenceKeypoint.new(0.72, 0.12),
-						NumberSequenceKeypoint.new(1, if kind == "feed" then 0.72 else 0.5),
+						NumberSequenceKeypoint.new(1, 0.5),
 					})
 					gradient.Parent = object
 				end
@@ -115,6 +115,40 @@ function Canvas:sprite(content, offset, rect, x, y, size, alpha)
 	set(item, "Position", UDim2.fromOffset(x, y))
 	set(item, "Size", UDim2.fromOffset(size, size))
 	set(item, "ImageTransparency", 1-alpha)
+end
+
+function Canvas:pickupRows(rows,x,y,size,alpha)
+	local item=self:take("pickup")
+	local root=item.object
+	root.BackgroundTransparency=1
+	set(item,"Position",UDim2.fromOffset(x,y))
+	set(item,"Size",UDim2.fromOffset(size,size))
+	if item.rows~=rows then
+		root:ClearAllChildren()
+		item.rows=rows
+		item.alpha=nil
+		item.strips={}
+		for i,row in rows do
+			local strip=Instance.new("Frame")
+			strip.BackgroundColor3=Color3.new(1,1,1)
+			strip.BorderSizePixel=0
+			strip.Position=UDim2.fromScale(row[1]/2,row[2]/32)
+			strip.Size=UDim2.fromScale(.5,1/32)
+			local gradient=Instance.new("UIGradient")
+			gradient.Color=row[3]
+			gradient.Transparency=row[4]
+			gradient.Parent=strip
+			strip.Parent=root
+			item.strips[i]=strip
+		end
+	end
+	if item.alpha~=alpha or item.depth~=self.z then
+		for _,strip in item.strips do
+			strip.BackgroundTransparency=1-alpha
+			strip.ZIndex=self.z
+		end
+		item.alpha,item.depth=alpha,self.z
+	end
 end
 
 function Canvas:finish()

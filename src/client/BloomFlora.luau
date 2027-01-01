@@ -4,8 +4,8 @@ local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local sin,cos,pi=math.sin,math.cos,math.pi
 local up=V(0,1,0)
 local rgb=Color3.fromRGB
-local pink={rgb(223,112,159),rgb(249,137,182),rgb(255,166,202),rgb(255,191,216),rgb(255,217,232),rgb(255,241,246)}
-local maple={rgb(174,65,41),rgb(217,70,30),rgb(246,101,25),rgb(255,133,33),rgb(255,165,55),rgb(255,205,98)}
+local pink={rgb(188,108,140),rgb(220,137,166),rgb(235,163,182),rgb(245,183,199),rgb(251,208,216),rgb(253,227,229)}
+local maple={rgb(161,82,57),rgb(193,93,61),rgb(215,113,61),rgb(228,142,78),rgb(239,170,102),rgb(248,201,136)}
 local green={rgb(33,108,91),rgb(45,133,94),rgb(71,158,96),rgb(115,182,89),rgb(152,204,107),rgb(193,223,118)}
 local wood={rgb(97,66,72),rgb(124,82,76),rgb(141,95,83),rgb(158,111,91)}
 -- Junction indices run along the spine. Each entry describes an individual scaffold limb.

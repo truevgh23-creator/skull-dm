@@ -778,7 +778,7 @@ function Player:step(delta: number)
 	if body.on_floor and wall:landed() then
 		local flat = V(body.vel.X, 0, body.vel.Z)
 		self.press_buffer = 0
-		if flat.Magnitude > 1 then
+		if flat.Magnitude > 1 and not utility:pulling() and not self.crouching then
 			self:start_slide(flat.Unit)
 		end
 	end
@@ -819,7 +819,7 @@ function Player:update_stance(delta: number, direction: Vector3)
 	local shift = Input.held("sprint")
 	local shift_pressed = shift and not self.shift_was
 	self.shift_was = shift
-	self.slide_cooldown = if self.admin.slide then 0 else self.slide_cooldown - delta
+	self.slide_cooldown = if self.admin.slide then 0 else max(0,self.slide_cooldown - delta)
 	self.since_slide += delta
 	self.press_buffer -= delta
 	local on_floor = self.body.on_floor
@@ -1033,6 +1033,9 @@ function Player:slide_wait(): number
 end
 
 function Player:start_slide(direction: Vector3)
+	-- A wall can queue a slide in midair. Recheck at actual takeoff,
+	-- even when the request did not go through update_stance.
+	if self.sliding or (self.slide_cooldown>0 and not self.admin.slide) then return end
 	-- При приземлении спринт уже рассчитан. Освобождаем оружие до шага стрельбы.
 	self.sprinting = false
 	self.sliding = true

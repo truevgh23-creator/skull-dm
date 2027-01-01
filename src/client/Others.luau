@@ -195,6 +195,7 @@ local function destroy(actor)
 	if actor.rope then
 		actor.rope:destroy()
 	end
+	require(script.Parent.Projection).release(actor.anchor)
 	actor.anchor:Destroy()
 	actor.model.root:destroy()
 end
@@ -920,7 +921,7 @@ function Others:update_actor(actor, delta: number, time: number)
 			drop_rope(actor)
 		end
 	end
-	actor.anchor.CFrame = CFrame.new((pos + V(0, 1.22 - 0.55 * max(actor.slide, actor.crouch), 0)) * S)
+	actor.anchor.CFrame = CFrame.new((actor.root.Position + V(0, 1.36, 0)) * S)
 	update_outline(actor, delta)
 	-- шлейф копий: фиолетовый под стимулятором, синий за крюком
 	actor.stim_left = max((actor.stim_left or 0) - delta, 0)
@@ -981,7 +982,8 @@ function Others:fire(id: number, kind: string, points)
 		actor.kicks[actor.side] = 1
 		muzzle_at = held.guns[actor.side].cf * (held.muzzles[actor.side] - V(held.gun_x[actor.side], 0, 0))
 	end
-	local muzzle = held.node:world(actor.root):PointToWorldSpace(muzzle_at)
+	if self.emitCase then self.emitCase(kind,held.node:world(actor.root),actor.side) end
+ local muzzle = held.node:world(actor.root):PointToWorldSpace(muzzle_at)
 	local gun = Arsenal.GUNS[kind]
 	if kind == "bot" then
 		local from, direction = points[1], points[2]
@@ -1054,7 +1056,8 @@ function Others:launch(id: number, kind: string)
 	actor.kick, actor.fired, actor.empty = 1, 0, true
 	actor.model:shot(Guns.BODY_KICK[kind] or 1)
 	local held = actor.guns[table.find(actor.loadout, kind) or 1]
-	local muzzle = held.node:world(actor.root):PointToWorldSpace(held.muzzle)
+	if self.emitCase then self.emitCase(kind,held.node:world(actor.root)) end
+ local muzzle = held.node:world(actor.root):PointToWorldSpace(held.muzzle)
 	if kind == "rpg" or kind == "launcher" then
 		Fx.flash(muzzle, 0.25, C(1, 0.65, 0.2), 0.07)
 		Fx.smoke(muzzle, V(0, 1, 0))

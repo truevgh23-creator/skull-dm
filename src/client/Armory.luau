@@ -14,7 +14,7 @@ local abs, min, sin, tan, rad = math.abs, math.min, math.sin, math.tan, math.rad
 local ORIGIN = V(0, 420, 0) -- метры
 local FOV = 38
 
-local Armory = {}
+local Armory = {effectOrigin=ORIGIN}
 Armory.__index = Armory
 
 -- Габариты ствола без рук и луча

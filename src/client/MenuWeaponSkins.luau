@@ -11,6 +11,7 @@ local function options(gun)
 			table.insert(looks,{name=Mods.FINISH[id],finish=id,rank=rank})
 		end
 	end
+	for _,look in Skins.signature.byGun[gun] or {} do table.insert(looks,look) end
 	return looks
 end
 
@@ -21,7 +22,9 @@ local function current(profile,gun,looks)
 			if look.finish==mods.finish then return i end
 		end
 	end
-	return Skins.selected(gun)
+	local selected=Skins.selected(gun)
+	for i,look in looks do if look.code==selected then return i end end
+	return selected
 end
 
 return function(Menu,ui)
@@ -35,10 +38,11 @@ return function(Menu,ui)
 		local worn=current(profile,gun,looks)
 		local picked=self.paintPick or worn
 		local look=looks[picked]
-		self.paintPreview=if look.finish then 1 else picked
+		self.paintPreview=if look.finish then 1 else look.code or picked
 		self.finishPreview=look.finish
 
 		local function unlocked(i)
+			if looks[i].code then return self:skin_owned("weapon",looks[i].code) end
 			local finish=looks[i].finish
 			if not finish then return self:skin_owned("weapon",i) end
 			return profile.owned[gun] and Mods.unlocked(gun,profile.weaponXP[gun] or 0,finish)
@@ -50,7 +54,7 @@ return function(Menu,ui)
 			if skin.rank then return "RANK "..skin.rank end
 			if skin.level then return "LEVEL "..skin.level end
 			if skin.streak then return "7 DAYS" end
-			return Skins.price("weapon",i).." SKULLS"
+			return Skins.price("weapon",skin.code or i).." SKULLS"
 		end
 
 		local rail=slab(host,28,72,424,563,ink,.06)
@@ -78,12 +82,12 @@ return function(Menu,ui)
 			end
 			local mods=table.clone(profile.mods[gun] or {})
 			mods.finish=skin.finish
-			local view=self.previews:gun(card,gun,if skin.finish then 1 else i,9,8,173,85,ink,mods)
+			local view=self.previews:gun(card,gun,if skin.finish then 1 else skin.code or i,9,8,173,85,ink,mods)
 			view.BackgroundTransparency=1
 			view.Ambient=Color3.new(.82,.83,.88)
 			view.Active=false
 			words(card,string.upper(skin.name),6,94,179,26,17,paper,Theme.Display,"center")
-			local cost=Skins.price("weapon",i)
+			local cost=Skins.price("weapon",skin.code or i)
 			if not unlocked(i) and cost<math.huge and not skin.rank then
 				ui.skull(card,77,135,.62)
 				words(card,tostring(cost),92,122,60,26,15,paper,Theme.Display)
@@ -100,7 +104,7 @@ return function(Menu,ui)
 		if look.effect then words(host,"KILL FX",self.w-158,96,130,42,17,gold,Theme.Heavy,"right") end
 		local owned=unlocked(picked)
 		local locked=look.level or look.streak or look.rank
-		local price=Skins.price("weapon",picked)
+		local price=Skins.price("weapon",look.code or picked)
 		local ready=profile.loaded and profile.owned[gun] and (owned or (not locked and profile.skulls>=price))
 		local caption=if not profile.loaded then "LOADING"
 			elseif not profile.owned[gun] then "WEAPON LOCKED   /   LEVEL "..weapon.unlockLevel
@@ -109,6 +113,7 @@ return function(Menu,ui)
 			elseif not ready then "NEED "..(price-profile.skulls).." MORE SKULLS"
 			else "BUY & EQUIP    "..price
 		local hint=if look.rank then "Weapon mastery   /   Rank "..look.rank
+			elseif look.code then "Exclusive finish for "..weapon.title.."."
 			elseif not owned and not locked then "One purchase unlocks this finish for all weapons."
 			elseif picked==1 then "Use the original finish for this weapon."
 			else "Applies only to your "..weapon.title.."."
@@ -121,11 +126,12 @@ return function(Menu,ui)
 			if look.finish then
 				self:equip_mastery(gun,look.finish)
 			elseif owned then
-				self:wear_skin("weapon",picked,gun)
+				self:wear_skin("weapon",look.code or picked,gun)
 				self:rebuild()
 			else
-				self.wanted_skin={kind="weapon",index=picked,gun=gun}
-				self.ctx.online:buy_skin("weapon",picked)
+				local code=look.code or picked
+				self.wanted_skin={kind="weapon",index=code,gun=gun}
+				self.ctx.online:buy_skin("weapon",code)
 			end
 		end,if ready and worn~=picked then "hot" else "tile",17)
 		if buy then ui.skull(button,286,29,.77) end

@@ -42,6 +42,13 @@ function Online:on_admin(options)
 	if not self.panel then
 		self.panel = require(script.Parent.Admin).new(player, function(key, enabled)
 			event:FireServer("admin", key, enabled)
+		end, function(kind, finished)
+			if not self.menu then return false end
+			if kind=="stop" then
+				if self.ctx.finale.demo then self.ctx.finale:stop() end
+				return true
+			end
+			return self.menu:startDemo(kind,finished)
 		end)
 	end
 	self.panel(options)
@@ -193,7 +200,7 @@ function Online:deploy()
 	end
 	Arena.show(self.ctx.player.world,self.arena or Arena.BLOOM)
  self.deployed, self.waiting = true, true
-	event:FireServer("deploy", Config.values.skin, Skins.equipped(), Skins.wear(),Config.values.volt,Config.values.utility,Config.values.talent)
+	event:FireServer("deploy", Config.values.skin, Skins.equipped(), Skins.wear(),Config.values.volt,Config.values.utility,Config.values.talent,Config.values.killFx,Config.values.cinematic,Config.values.victoryScene)
 end
 
 function Online:leave()
@@ -474,6 +481,7 @@ function Online:on_damageNumber(id, pos, shield, health, head)
 end
 
 function Online:on_arena(id)
+ if self.deployed and self.ctx.finale.demo then self.ctx.finale:stop() end
  self.arena=id
  if self.deployed then Arena.show(self.ctx.player.world,id) end
  if self.menu then self.menu:closeVote() end
@@ -660,11 +668,27 @@ function Online:on_skull_taken(id: number, by: number, value: number?)
 	end
 end
 
-function Online:on_death(victim: number, attacker: number, _at, _from, gun: string?, head: boolean?,volt,skin)
+function Online:on_style(tags)
+	self.ctx.hud.style={at=os.clock(),tags=tags}
+end
+function Online:on_recap(meters,dealt,hp,k,d,a)
+	self.recap={meters=meters,dealt=dealt,hp=hp,k=k,d=d,a=a}
+end
+function Online:on_death(victim: number, attacker: number, _at, _from, gun: string?, head: boolean?,volt,skin,effect,practice)
  local paint=Skins.GUNS[skin]
- if paint and paint.effect then
-  require(script.Parent.EliminationFx)(paint.effect,_at,attacker==self.me)
- elseif volt then Fx.lightning(_at,Color3.fromRGB(83,176,255),7) end
+ local finishers=require(script.Parent.Finishers)
+ local actor=self.ctx.others.actors[victim]
+ local center=_at
+ if victim==self.me then
+  local player=self.ctx.player
+  center=finishers.center(player.model,player:model_world(),_at)
+ elseif actor and actor.present and not actor.dead then
+  center=finishers.center(actor.model,actor.root,_at)
+ end
+ if effect and effect>0 then finishers.world(center,effect)
+ elseif paint and paint.effect then
+  require(script.Parent.EliminationFx)(paint.effect,center,attacker==self.me)
+ elseif volt then finishers.world(center,"volt") end
  local names = self.names
 	if names[attacker] and names[victim] then
 		self.ctx.hud:kill_line(names[attacker], names[victim], gun, head == true, attacker == self.me, victim == self.me,
@@ -673,11 +697,13 @@ function Online:on_death(victim: number, attacker: number, _at, _from, gun: stri
 	if attacker == self.me and victim ~= self.me then
 		self.ctx.weapon:confirmed_kill(_at, gun)
 		self.ctx.hud:kill_confirm(names[victim] or "enemy", head == true)
-		self.ctx.player:collect_skull(1)
+		if not practice then self.ctx.player:collect_skull(1) end
 	end
 	if victim == self.me then
+		if self.ctx.finale.demo then self.ctx.finale:stop() end
 		local player = self.ctx.player
-		player.killCam={id=attacker,name=names[attacker] or "Arena",gun=gun,untilAt=os.clock()+2}
+		player.killCam={recap=if attacker~=0 then self.recap else nil,id=attacker,name=names[attacker] or "Arena",gun=gun,untilAt=os.clock()+2}
+		self.recap=nil
 		if not player.dead and self.deployed then
 			player.hp, player.shield = 0, 0
 			player:die()
@@ -688,7 +714,7 @@ function Online:on_death(victim: number, attacker: number, _at, _from, gun: stri
 end
 
 -- Кто-то набрал тридцать. Тем, кто в матче, крутится катсцена; в хабе только строчка
-function Online:on_finale(id: number, name: string, skin: number, wear)
+function Online:on_finale(id: number, name: string, skin: number, wear,podium,cinematic,arena,scene)
 	local finale = self.ctx.finale
 	if not finale then
 		return
@@ -697,27 +723,26 @@ function Online:on_finale(id: number, name: string, skin: number, wear)
 		self.ctx.hud:feed(`{name} reached {Rules.FINALE_KILLS} kills. New match`)
 		return
 	end
+	if finale.demo then finale:stop() end
 	if self.menu then
 		self.menu:interrupt()
 	end
 	self.ctx.projectiles:clear()
-	Arena.show(self.ctx.player.world,1)
- finale:start(name, id == self.me, skin, wear)
+	local world=self.ctx.player.world
+ local bloom=Arena.garden(arena)
+ if cinematic~=false then Arena.show(world,if bloom then arena else 1) end
+ finale:start(name,id==self.me,skin,wear,podium,cinematic,if bloom then world.rooms[arena] else nil,scene)
 end
 
 function Online:on_new_match()
 	self.ctx.hud.goalUntil = nil
 	if self.deployed and not self.waiting then self.ctx.hud:start_round() end
-	if self.ctx.finale then
+	if self.ctx.finale and not self.ctx.finale.preview then
 		self.ctx.finale:stop()
 	end
 	self.scores = {}
 	table.clear(self.ctx.hud.lines)
 	table.clear(self.ctx.hud.kills)
-end
-
-function Online:test_finale()
-	event:FireServer("finale_test")
 end
 
 function Online:on_bots(on: boolean)

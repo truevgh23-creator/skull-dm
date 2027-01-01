@@ -4,11 +4,11 @@ local M = require(script.Parent.Mathx)
 local V, CF, A = Vector3.new, CFrame.new, CFrame.Angles
 local rgb, pi, sin, cos = Color3.fromRGB, math.pi, math.sin, math.cos
 local stone, pearl, cap = rgb(234,213,181), rgb(255,235,201), rgb(255,242,212)
-local ash, ink, bronze = rgb(92,119,145), rgb(39,51,78), rgb(126,56,48)
-local copper, ember, glow = rgb(203,77,49), rgb(255,151,53), rgb(255,212,130)
-local moss, bark, pool = rgb(70,139,112), rgb(79,45,63), rgb(43,180,185)
+local ash, ink, bronze = rgb(122,139,150), rgb(57,66,79), rgb(147,88,64)
+local copper, ember, glow = rgb(184,92,57), rgb(223,145,78), rgb(255,222,174)
+local moss, bark, pool = rgb(106,143,110), rgb(97,68,64), rgb(93,169,170)
 local petals = {rgb(249,137,182),rgb(255,166,202),rgb(255,217,232),rgb(255,241,246)}
-local jade, indigo, saffron = rgb(0,177,185), rgb(85,71,207), rgb(255,148,34)
+local jade, indigo, saffron = rgb(62,144,148), rgb(103,112,159), rgb(211,139,69)
 local paving, sand = rgb(164,178,188), rgb(208,187,154)
 local function district(x,z)
 	if math.abs(x)>math.abs(z) then return if x>0 then jade else indigo end
@@ -59,8 +59,8 @@ return function(world, room, crates)
 
 	local function part(cf,size,color,solid,material,name)
 		if color==pearl or color==stone or color==cap then
-			color=if color==stone then rgb(226,233,235) else rgb(245,242,235)
-			if material==rock or material==nil then material=smooth end
+			color=if color==stone then rgb(211,209,201) else rgb(230,225,215)
+			if material==rock or material==nil then material=Enum.Material.Limestone end
 		elseif color==copper and not name then
 			color=district(cf.X,cf.Z)
 		end
@@ -80,7 +80,7 @@ return function(world, room, crates)
 	local function light(p)
 		if not p then return end
 		local bulb=Instance.new("PointLight")
-		bulb.Color=glow bulb.Range=15 bulb.Brightness=.78 bulb.Shadows=false bulb.Parent=p
+		bulb.Color=glow bulb.Range=15 bulb.Brightness=.59 bulb.Shadows=false bulb.Parent=p
 	end
 	-- Printed wayfinding uses the face of the sign, never a second layer of geometry.
 	local function sign(cf,w,h,hue,number,title)
@@ -162,9 +162,9 @@ return function(world, room, crates)
 	end
 	-- The presentation layer has a separate random stream. The original seed
 	-- still drives every tree collider on both client and server.
-	local ivory, shell, alloy = rgb(241,242,239), rgb(245,240,231), rgb(201,210,216)
-	local steel, carbon, lacquer = rgb(57,70,83), rgb(39,51,65), rgb(231,71,53)
-	local cedar, leaf, foam = rgb(169,97,61), rgb(120,188,85), rgb(155,246,236)
+	local ivory, shell, alloy = rgb(223,218,206), rgb(228,222,211), rgb(186,191,191)
+	local steel, carbon, lacquer = rgb(90,99,106), rgb(64,73,81), rgb(185,83,60)
+	local cedar, leaf, foam = rgb(169,114,80), rgb(136,169,100), rgb(179,226,217)
 	local wood=Enum.Material.Wood
 	local plant,finishFlora
 	if not server then
@@ -238,8 +238,7 @@ return function(world, room, crates)
 			end
 		end
 	end
-	local function ribbon(x,z,r,start,span,count,bottom,h)
-		local segments=math.max(count,math.ceil(math.abs(span)/(if r>8 then .14 else .114)))
+	local function ribbon(x,z,r,start,span,segments,bottom,h)
 		local step=span/segments
 		local slope=math.tan(math.abs(step)*.5)
 		for j=1,segments do
@@ -255,12 +254,38 @@ return function(world, room, crates)
 				end
 			end
 			if r>8 then
-				layer(-.055,h,1.1,if r>=15 then shell elseif z>=math.abs(x) then rgb(199,68,43) else district(x,z),smooth,"Roof")
+				-- Pale, uninterrupted running surfaces. A tapered strip is set
+				-- just proud of the stone on the two faces facing the jump lane.
+				local inner=(r==9 or r==12 or r==13)
+				local side=if inner then 1 else -1
+				local chalk=if inner then ivory else shell
+				layer(-.035,h,1.1,chalk,Enum.Material.Limestone,"Roof")
+				local pigment=if inner then copper else district(x,z):Lerp(bronze,.22)
+				local inset=if inner then 1 else 2
+				if j>inset and j<=segments-inset then
+					local radius=r+.55*side
+					local breadth=2*radius*slope
+					local tall=math.min(2.16,h*.31)
+					local level=math.min(h-.65-tall*.5,3.8)
+					local first,last=j==inset+1,j==segments-inset
+					local face=cf*CF(0,level,side*.576)
+					-- Bevel the two ends of the copper inlay in elevation.
+					if first or last then
+						local dir=if first then -1 else 1
+						local endCF=CFrame.fromMatrix(face.Position,face.ZVector*dir,face.XVector*dir,face.YVector)
+						place(endCF.Rotation+ground(endCF.Position),V(.052*SCALE,(breadth-.018)*SCALE,tall),pigment,false,smooth,"Scarf","WedgePart")
+					else
+						part(face,V(breadth-.012,tall,.052),pigment,false,smooth,"WallRun")
+					end
+					if not first and not last and inner then
+						part(face*CF(0,-tall*.5+.075,side*.029),V(breadth-.021,.046,.014),glow,false,neon,"LightCut")
+					end
+				end
 				continue
 			end
 			local low=.43
 			layer(-.055,low,1.04,steel,metal,"Reveal")
-			layer(low,h,1.1,ivory,smooth,"Roof")
+			layer(low,h,1.1,ivory,Enum.Material.Limestone,"Roof")
 		end
 	end
 	local function tree(x,y,z,k)
@@ -281,10 +306,11 @@ return function(world, room, crates)
 			elseif x<0 then "Leaning" elseif z>20 then "Young" else "Wide"
 		plant(key,root,V(k,k,k))
 	end
-	-- Preserve simulation planes independently of tessellation.
+	-- The visual wall and hit planes share their chord angles and radial seams.
 	local function arc(x,z,r,start,span,count,bottom,h)
+		count=math.max(count,math.ceil(math.abs(span)/(if r>8 then .14 else .114)))
 		local step=span/count
-		local w=2*(r+.64)*math.tan(math.abs(step)/2)+.015
+		local w=2*(r+.55)*math.tan(math.abs(step)/2)
 		if not server then ribbon(x,z,r,start,span,count,bottom,h) end
 		for i=1,count do
 			local cf=CF(x,bottom,z)*A(0,start+(i-.5)*step,0)*CF(0,0,r)
@@ -298,19 +324,20 @@ return function(world, room, crates)
 		local up=across:Cross(u)
 		local cf=CFrame.fromMatrix((a+b)/2,across,up,-u)
 		local len=(b-a).Magnitude
-		-- Chevrons sit on the sloped surface rather than on a horizontal decal.
+		-- End faces meet the landing at its exact height. The inset steel
+		-- stringer closes plate joints without adding collision lips.
 		if len>9 and width>4 then
 			for _,side in {-1,1} do
 				place(cf*CF(side*.382,.009,len*.33)*A(0,-side*.5,0),V(.80,.028,.105),cap,false,smooth,"Arrow")
 			end
 		end
-		world:add(origin*cf*CF(0,-.22,0),V(width,.44,len+.06))
+		world:add(origin*cf*CF(0,-.22,0),V(width,.44,len))
 
 		do
-			place(cf*CF(0,-.144,0),V(width-.072,.16,len),steel,false,metal,"Roof")
+			place(cf*CF(0,-.144,0),V(width-.036,.16,len),steel,false,metal,"Roof")
 			for i=1,5 do
 				local dist=len*(i-3)/5
-				place(cf*CF(0,-.032,dist),V(width-.076,.064,len/5-.037),if i==1 then alloy else ivory,false,smooth,"RampPlate")
+				place(cf*CF(0,-.032,dist),V(width-.012,.064,len/5-.016),if i==1 then alloy else ivory,false,rock,"RampPlate")
 			end
 			place(cf*CF(0,-.332,0),V(width-.444,.216,len-.14),steel,false,metal,"Stringer")
 			for _,side in {-1,1} do
@@ -318,7 +345,7 @@ return function(world, room, crates)
 			end
 		end
 		for _,side in {-1,1} do
-			place(cf*CF(side*(width/2-.16),.009,0),V(.14,.03,len-.11),if math.abs(a.Z-17*SCALE)<.01 then lacquer else district(a.X,a.Z),false,metal,"Edge")
+			place(cf*CF(side*(width/2-.16),.004,0),V(.125,.012,len-.11),if math.abs(a.Z-17*SCALE)<.01 then lacquer else district(a.X,a.Z),false,metal,"Edge")
 		end
 	end
 	local function terrace(x,z,w,h,d,finish)
@@ -334,7 +361,7 @@ return function(world, room, crates)
 		-- The plinth and coping are inset at the ends of rows.
 		do
 			part(CF(x,plinth/2,z),V(w,plinth,d),steel,false,metal,"Foot")
-			part(CF(x,(top+plinth-lip)/2,z),V(w,top-plinth-lip,if finish and d==2 then d-.034 else d),ivory,false,smooth,"Roof")
+			part(CF(x,(top+plinth-lip)/2,z),V(w,top-plinth-lip,if finish and d==2 then d-.034 else d),ivory,false,Enum.Material.Limestone,"Roof")
 			part(CF(x,top-lip*.74,z),V(w-.062,.52*lip,d-.062),carbon,false,metal,"Joint")
 			part(CF(x,top-lip*.24,z),V(w,lip*.48,d),alloy,false,smooth,"Coping")
 			return
@@ -449,11 +476,11 @@ return function(world, room, crates)
 
 					local walk=math.abs(px)<4 or math.abs(pz)<4
 					local bank=math.abs(px)>17 and math.abs(pz)>23 and math.abs(pz)<30
-					local tint=if bank then cedar elseif z< -21 and math.abs(x)<12 then rgb(232,220,200) elseif x< -20 then rgb(184,189,211) elseif x>20 then rgb(178,208,211) elseif vault then rgb(120,146,162)
-						elseif walk then shell
+					local tint=if bank then cedar elseif z< -21 and math.abs(x)<12 then rgb(204,195,178) elseif x< -20 then rgb(173,179,191) elseif x>20 then rgb(170,189,187) elseif vault then rgb(146,160,169)
+						elseif walk then rgb(206,203,191)
 						elseif math.abs(px)<12 then alloy else rgb(154,176,188)
-					local seam=.038
-					part(CF(px,-.015,pz),V(dx-seam,.03,dz-seam),tint,false,if bank then wood else smooth,"Tile")
+					local seam=.021
+					part(CF(px,-.015,pz),V(dx-seam,.03,dz-seam),tint,false,if bank then wood else rock,"Tile")
 				end
 			end
 			if math.abs(z)>20 and math.abs(z)<29 and math.abs(x)<12 then
@@ -541,7 +568,7 @@ return function(world, room, crates)
 					part(brace,V(.32,1.98,.49),steel,false,metal,"VBrace")
 					if side==1 then part(CF(0,3.156,z+edge*2.63),V(20.3,.328,.318),steel,false,metal,"Spine") end
 				end
-				local front=CF(x,0,12.28)
+				local front=CF(x,0,12.256)
 				part(front*CF(0,4.35,-.091),V(3.42,7.94,.18),carbon,false,metal,"Socket")
 				part(front*CF(-side*.91,4.36,-.235),V(1.37,7.74,.11),lacquer,false,smooth,"Shield")
 				for j=0,4 do
@@ -619,23 +646,24 @@ return function(world, room, crates)
 				end
 			end
 			-- Spawn screens, exit lanes and elevated blossom beds.
-			terrace(22*side,27*s,9,4.6,3)
+			local gardenX=21.5*side
+			terrace(gardenX,27*s,7.6,4.6,3)
 			if s==1 and not server then
 				for j=-4,4 do
-					local bed=CF(ground(V(22*side+j*.92,4.68,27+.57*cos(j*2.7))))
+					local bed=CF(ground(V(gardenX+j*.79,4.68,27+.57*cos(j*2.7))))
 					orb(bed*A(.13,j,.2),V(1.63,.69+.26*cos(j),1.27),leaf:Lerp(moss,.45+.37*cos(j*4)),Enum.Material.Grass)
 				end
 			end
-			local planter=CF(22*side,0,27*s)*A(0,facing,0)
+			local planter=CF(gardenX,0,27*s)*A(0,facing,0)
 			for _,k in {-1,1} do
-				rib(planter*CF(0,3.93,1.53*k),8.94,.76,.096,hue)
-				rib(planter*CF(0,3.48,1.54*k),8.86,.084,.12,ink)
+				rib(planter*CF(0,3.93,1.53*k),7.54,.76,.096,hue)
+				rib(planter*CF(0,3.48,1.54*k),7.48,.084,.12,ink)
 				for j=-1,1 do
-					rib(planter*CF(j*2.82,1.93,1.525*k),.16,2.91,.083,bronze)
+					rib(planter*CF(j*2.36,1.93,1.525*k),.16,2.91,.083,bronze)
 				end
 			end
-			trim(22*side,4.62,27*s,8.5,.07,2.65,moss)
-			tree(22*side,4.66,27*s,1.04)
+			trim(gardenX,4.62,27*s,7.24,.07,2.65,moss)
+			tree(gardenX,4.66,27*s,1.04)
 			terrace(5.5*side,25.8*s,6,3.45,1.4)
 			for _,face in {-1,1} do
 				if s==1 then
@@ -746,10 +774,6 @@ return function(world, room, crates)
 	local function deck(x,y,z,w,d)
 		world:add(origin*CF(ground(V(x,y-.34,z))),ground(V(w,.68,d)))
 		if server then return end
-		if y==5.15 then
-			z+=math.sign(z)*.013
-			d-=.026
-		end
 		do
 			part(CF(x,y-.48,z),V(w-.12,.4,d-.12),steel,false,metal,"Roof")
 			part(CF(x,y-.21,z),V(w,.14,d),if y>7 or math.abs(x)>36 then district(x,z) else cedar,false,if y>7 then smooth else wood,"Rim")
@@ -771,7 +795,7 @@ return function(world, room, crates)
 			local panels=math.ceil(d/4)
 			for i=1,panels do
 				local dz=d/panels
-				part(CF(x,y-.026,z+(i-.5-panels*.5)*dz),V(w-.284,.052,dz-.084),if i%3==0 then alloy else ivory,false,smooth,"DeckTop")
+				part(CF(x,y-.026,z+(i-.5-panels*.5)*dz),V(w-.095,.052,dz-.031),if i%3==0 then alloy else ivory,false,rock,"DeckTop")
 			end
 			return
 		end
@@ -782,7 +806,7 @@ return function(world, room, crates)
 			local x=12*t
 			terrace(x,13.07*s,3.55,9,1.58,.68)
 			deck(x,9,16.98*s,5.25,9.7)
-			deck(x,5.15,10.64*s,2.2,3.32)
+			deck(11.9*t,5.15,10.64*s,2.2,3.28)
 			if s<0 then
 				trim(x,6.45,12.24*s,3.39,1.35,.1,copper,metal)
 				trim(x,5.75,12.19*s,3.41,.074,.04,glow,neon)
@@ -791,9 +815,11 @@ return function(world, room, crates)
 			trim(x+1.4*t,10.36,18*s,.08,1.03,3.78,bronze,metal)
 			trim(x+1.36*t,10.90,18*s,.065,.074,3.8,glow,neon)
 			-- Keep the low lane open under the roof shortcut.
-			deck(9*t,4.56,11.67*s,2.6,3.48)
+			deck(8.9*t,4.56,11.67*s,2.6,3.74)
 			block(9.23*t,1.94,11.67*s,1.55,3.88,2.1,stone)
-			deck(15.7*t,9,20.87*s,2.15,1.92)
+			-- Carry the outside half of the sky walk around the parapet.
+			-- A 1.92 m dead end used to force a blind turn at the crest.
+			deck(15.7*t,9,18.43*s,2.15,6.8)
 			deck(16.4*t,5.55,22.58*s,3.3,2.85)
 			deck(19.2*t,7.23,22.58*s,2.3,2.85)
 			block(19.2*t,3.275,22.58*s,1.35,6.55,1.95,stone)
@@ -848,8 +874,8 @@ return function(world, room, crates)
 		deck(43*s,5,0,8,26)
 		for _,t in {-1,1} do
 			terrace(43*s,10*t,6,5,3.4,.68)
-			rampBetween(V(43*s,0,28*t),V(43*s,5,13*t),5.6)
-			terrace(37*s,16*t,2.2,9.5,12)
+			rampBetween(V(43*s,0,26.65*t),V(43*s,5,13*t),5.6)
+			terrace(37*s,16*t,2.2,9.32,12)
 			trim(35.85*s,6.2,16*t,.11,2.3,11.8,copper,metal)
 			trim(35.78*s,7.38,16*t,.08,.085,11.68,glow,neon)
 			terrace(52*s,14*t,4.8,6,9)
@@ -870,7 +896,7 @@ return function(world, room, crates)
 				end
 			else
 				for j=-2,2 do
-					rib(viaduct*CF(j*.66,1.53,-.067)*A(0,0,-.57),.32,1.12,.13,if j%2==0 then hue else rgb(156,135,238))
+					rib(viaduct*CF(j*.66,1.53,-.067)*A(0,0,-.57),.32,1.12,.13,if j%2==0 then hue else rgb(145,140,188))
 				end
 				for j=-1,1 do
 					part(CF(-35.848,3.08,16*t+j*2.35)*A(.62,0,0),V(.069,4.52,.84),if j==0 then carbon else indigo,false,metal,"Slash")
@@ -890,13 +916,14 @@ return function(world, room, crates)
 			for _,edge in {-1,1} do
 				rib(landing*CF(edge*3.18,h*.25,-3.045),.28,h/2-.16,.13,district(s,0))
 			end
-			rampBetween(V(28*s,0,20*t),V(28*s,h/2,30.5*t),4.6)
+			rampBetween(V(28*s,0,21.1*t),V(28*s,h/2,30.5*t),4.6)
 			rampBetween(V(25*s,h/2,34*t),V(18.5*s,h,34*t),4.6)
 			deck(15*s,h,40*t,7,17)
 			rampBetween(V(15.1*s,h,31.5*t),V(15.1*s,9,21.83*t),2.86)
 			terrace(15*s,46*t,5,h,3.6,.68)
 			terrace(17.7*s,34*t,1.6,h-.68,3.6)
-			terrace(12.4*s,39*t,1.4,h+3,4)
+			terrace(12.4*s,39*t,1.4,h-.68,4)
+			block(12.4*s,h+1.5,39*t,1.4,3,4,stone)
 			trim(13.13*s,h+1.6,39*t,.084,1.6,3.9,copper,metal)
 			crate(29*s,h/2,36*t)
 			crate(16.7*s,h,44*t)
@@ -943,7 +970,8 @@ return function(world, room, crates)
 			table.insert(room.spawns,V(53*s,room.y+1.05,52*t))
 			table.insert(room.spawns,V(24*s,room.y+1.05,54*t))
 		end
-		terrace(43*s,0,2.4,7,4.3)
+		terrace(43*s,0,2.4,4.32,4.3)
+		block(43*s,6,0,2.4,2,4.3,stone)
 		for _,side in {-1,1} do
 			local core=CF(43*s,0,0)*A(0,side*pi/2,0)
 			sign(core*CF(0,2.61,-1.23),3.66,1.33,district(s,0),if s==1 then "02" else "04",if s==1 then "TIDE" else "IRIS")
@@ -959,8 +987,8 @@ return function(world, room, crates)
 	if not server then
 		local function bed(base,length,phase)
 			part(base*CF(0,.035,0),V(length,.07,1.22),steel,false,metal,"Drain")
-			part(base*CF(0,.075,0),V(length-.12,.04,1.05),rgb(14,149,164),false,smooth,"Rill")
-			local sheet=part(base*CF(0,.111,0),V(length-.16,.032,1.02),rgb(47,214,208),false,Enum.Material.Glass,"Sheen")
+			part(base*CF(0,.075,0),V(length-.12,.04,1.05),rgb(72,134,144),false,smooth,"Rill")
+			local sheet=part(base*CF(0,.111,0),V(length-.16,.032,1.02),rgb(105,187,181),false,Enum.Material.Glass,"Sheen")
 			sheet.Transparency=.34
 			sheet.Reflectance=.1
 			for i=1,5 do
@@ -995,12 +1023,12 @@ return function(world, room, crates)
 		for _,s in {-1,1} do
 			local tone=if s==1 then rgb(236,245,222) else rgb(182,143,249)
 			bed(CF(s*46.78,0,9.3)*A(0,pi/2,0),5.6,s+2)
-			bed(CF(s*22,0,-24.76),8,3*s)
+			bed(CF(s*21.5,0,-24.76),7.28,3*s)
 			for i=-1,1 do
 				local a=CF(ground(V(s*51+i*1.14,.11,19.96)))
 				spray(a,tone,3+i)
 				orb(a*CF(.28,.019,.08)*A(.27,i,.18),V(.6,.35,.47),ash,Enum.Material.Slate)
-				local b=CF(ground(V(22*s+i*1.8,4.76,-27.65)))
+				local b=CF(ground(V(21.5*s+i*1.8,4.76,-27.65)))
 				spray(b,rgb(255,209,71),i+4)
 				for j=-1,1 do
 					orb(b*CF(.18*j,.16,.17*cos(j*4)),V(.16,.18,.2),if j==1 then shell else glow,smooth)
@@ -1008,7 +1036,7 @@ return function(world, room, crates)
 			end
 			for i=-1,1 do
 				local anchor=CF(ground(V(10*s,.17,i*2.42)))
-				spray(anchor,if s==1 then leaf else rgb(157,122,230),i+7)
+				spray(anchor,if s==1 then leaf else rgb(143,125,184),i+7)
 			end
 		end
 		for i=0,3 do
@@ -1022,7 +1050,7 @@ return function(world, room, crates)
 		end
 		for _,s in {-1,1} do
 			bed(CF(s*10.02,0,0)*A(0,s*pi/2,0),10.4,s)
-			bed(CF(s*21.6,0,24.83)*A(0,if s==1 then pi else 0,0),8.6,s+2)
+			bed(CF(s*21.5,0,24.83)*A(0,if s==1 then pi else 0,0),7.28,s+2)
 			bed(CF(s*7,0,58.62),9,s+4)
 			for i=1,3 do
 				local cf=CF(s*(4.4+i*1.72),.024,23.13)
@@ -1079,10 +1107,10 @@ return function(world, room, crates)
 	end
 	-- The continuous physics floor covers a recessed twelve-centimetre pool.
 	disc(-.101,.026,4.79,carbon,metal)
-	disc(-.080,.016,4.54,rgb(10,131,153),smooth)
-	disc(-.064,.016,4.18,rgb(24,166,171),smooth)
-	disc(-.048,.016,3.54,rgb(18,146,153),smooth)
-	local surface=disc(.007,.088,4.51,rgb(46,214,208),Enum.Material.Glass)
+	disc(-.080,.016,4.54,rgb(62,125,137),smooth)
+	disc(-.064,.016,4.18,rgb(73,154,158),smooth)
+	disc(-.048,.016,3.54,rgb(62,138,143),smooth)
+	local surface=disc(.007,.088,4.51,rgb(93,182,178),Enum.Material.Glass)
 	if surface then
 		surface.Transparency=.37
 		surface.Reflectance=.09
@@ -1117,12 +1145,12 @@ return function(world, room, crates)
 			if j%4==0 then glint.Name="WaterMotion" end
 		end
 	end
-	disc(.228,.30,2.67,steel,metal)
+	disc(.196,.364,2.67,steel,metal)
 	disc(.473,.19,2.62,cedar,wood)
-	disc(1.09,1.044,2.58,shell,smooth)
+	disc(1.09,1.044,2.58,shell,Enum.Material.Limestone)
 	disc(1.729,.234,2.59,carbon,metal)
 	disc(1.816,.04,2.605,foam,neon)
-	disc(2.023,.354,2.65,ivory,smooth)
+	disc(2.023,.354,2.65,ivory,Enum.Material.Limestone)
 	disc(2.215,.03,2.43,rgb(82,154,79),Enum.Material.Grass)
 	if not server then
 		for j=0,15 do
@@ -1153,6 +1181,24 @@ return function(world, room, crates)
 		for _,pad in pads do addCrate(pad) end
 	end
 	if server then return end
+	-- Columnar basalt at the ends of the galleries. All four outcrops
+	-- sit beyond the collision perimeter, below the floating gardens.
+	for _,sx in {-1,1} do
+		for _,sz in {-1,1} do
+			local ridge=CF(68*SCALE*sx,0,45*SCALE*sz)
+			local cool=rgb(113,131,144):Lerp(if sx==1 then jade else indigo,.13)
+			for i,h in {9.7,12.5,17.4,15.2,19.1,13.3,10.6} do
+				local top=h+sin(i*sz+sx)*1.3
+				local depth=4+.21*i
+				local cf=ridge*CF(cos(i*2.7)*1.7,(top-depth)*.5,(i-4)*3.15*sz)*A(0,.27*i,0)
+				local tint=cool:Lerp(shell,.08+.04*(i%4))
+				place(cf,V(5.2,top+depth,4.35),tint,false,Enum.Material.Basalt,"Basalt")
+				if i%2==1 then
+					place(cf*CF(-2.8*sx,-2.36,.63)*A(0,.52,0),V(2.94,top+depth,2.7),tint:Lerp(ash,.37),false,Enum.Material.Basalt,"Basalt")
+				end
+			end
+		end
+	end
 	-- Landmarks sit above the active sight lines. Dimensions below are
 	-- already in movement metres to keep circular profiles circular.
 	do
@@ -1162,7 +1208,7 @@ return function(world, room, crates)
 			local span=pi/2-.24
 			arch(tide,10.6,1.26,2.52,angle,span,8,ivory,smooth)
 			arch(tide,9.73,.48,2.08,angle,span,8,steel,metal)
-			arch(tide,9.01,.96,2.31,angle,span,8,rgb(0,194,202),smooth)
+			arch(tide,9.01,.96,2.31,angle,span,8,rgb(68,160,169),smooth)
 			local lock=place(tide*A(0,0,angle)*CF(0,9.83,0),V(.18,2.95,2.79),steel,false,metal,"Coupler")
 			stream(lock,V(.09,0,0),V(2.42,-.28,0),1.31,j%2==0,false)
 			local fin=tide*A(0,0,angle+.22)
@@ -1201,7 +1247,7 @@ return function(world, room, crates)
 			local frame=core*A(.13*layer-.19,(layer-2)*.34,({pi*.25,.09,-.53})[layer])
 			for i=0,3 do
 				local axis=frame*A(0,0,i*pi/2)*CF(0,r,0)
-				local tint=if layer==1 then indigo elseif layer==2 then ivory else rgb(150,117,255)
+				local tint=if layer==1 then indigo elseif layer==2 then ivory else rgb(144,135,194)
 				place(axis*CF(-.45,0,0),V(r*2-2.22,1.08,1.55),tint,false,smooth,"Fold")
 				place(axis*CF(.28,-.73,0),V(r*1.59,.38,1.28),steel,false,metal,"Facet")
 				place(axis*CF(r-.41,0,0)*A(0,pi/2,0),V(1.44,.95,1.47),tint,false,metal,"Shards","WedgePart")

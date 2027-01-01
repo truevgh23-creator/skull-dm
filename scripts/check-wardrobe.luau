@@ -23,7 +23,12 @@ assert(skins.selected("rifle", 999)==1)
 local previews = load("Previews").new()
 local count=0
 for _,id in arsenal.ORDER do
-	for i in skins.GUNS do
+	for _,signature in skins.signature.byGun[id] do
+  local view=previews:gun(nil,id,signature.code,0,0,173,57,roblox.Color3.new(0,0,0),{})
+  assert(#view:FindFirstChildOfClass("WorldModel"):GetChildren()>0,id)
+  count+=1
+ end
+ for i in skins.GUNS do
 		local view = previews:gun(nil,id,i,0,0,173,57,roblox.Color3.new(0,0,0),{})
 		assert(#view:FindFirstChildOfClass("WorldModel"):GetChildren()>0,id)
 		count+=1
@@ -54,8 +59,8 @@ load("MenuWeaponSkins")(ui,{slab=frame,words=empty,make=empty,skull=empty,action
 end})
 ui:buildWeaponSkins(frame())
 assert(actionName=="EQUIPPED" and ui.paintPreview==9)
-assert(#cards==#skins.GUNS+3)
-for n,id in {1,3,4,5,2,9,10,6,7,8,11,12,13} do
+assert(#cards==#skins.GUNS+8)
+for n,id in {1,3,4,5,2,9,10,15,17,18,6,7,8,11,12,13,14,16} do
 	cards[n]()
 	assert(ui.paintPick==id, "wrong finish at "..n)
 end
@@ -68,7 +73,7 @@ ui.ctx.online.profile.owned.vector=nil
 previews:release()
 ui:buildWeaponSkins(frame())
 assert(actionName:find("WEAPON LOCKED"))
-for _,tab in {"character","outfit"} do
+for _,tab in {"character","outfit","victory"} do
 	previews:release()
 	ui.closet,ui.skin_pick=tab,nil
 	ui:build_shop(frame())

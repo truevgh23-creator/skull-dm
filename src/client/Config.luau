@@ -25,6 +25,9 @@ C.DEFAULTS = {
 	vol_ui = 1.0,
 	skin = 1,
 	gun_skin = 1,
+	killFx = 0,
+	cinematic = true,
+	victoryScene = 1,
 	-- вещи гардероба поверх набора skin, по слотам: "" значит как в наборе
 	wear_head = "",
 	wear_face = "",
@@ -89,7 +92,7 @@ C.keys = {
 	sens_down = Enum.KeyCode.LeftBracket,
 	sens_up = Enum.KeyCode.RightBracket,
 	bots = Enum.KeyCode.N,
-	finale_test = Enum.KeyCode.K, -- только в тесте из Studio
+
 }
 
 C.CROSSHAIRS = {

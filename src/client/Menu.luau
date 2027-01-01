@@ -174,6 +174,7 @@ function Menu.new(ctx)
 	end)
 	-- Esc открывает меню Roblox: под ним сразу встаёт наша пауза
 	GuiService.MenuOpened:Connect(function()
+		if self.adminPreview then self.ctx.online.ctx.finale:stop() return end
 		self.waiting = nil
 		if self.state == "intro" then
 			self:enter_game()
@@ -266,8 +267,12 @@ function Menu:rebuild()
 		self:build_pause(screen)
 	elseif name == "settings" then
 		self:build_settings(screen)
-	elseif name == "shop" then
-		self:build_shop(screen)
+	elseif name == "victoryPreview" then
+  self:button(screen,self.w-204,18,176,42,"EXIT PREVIEW",function()
+   self:endVictoryPreview()
+  end,16,"center",false,"soft")
+ elseif name == "shop" then
+  self:build_shop(screen)
 	elseif name == "cases" then
 		self:build_cases(screen)
 	elseif name == "gunsmith" then
@@ -610,8 +615,38 @@ function Menu:set_preview(on: boolean)
 	end
 end
 
+-- Local F4 demos return to the exact UI and arena the player came from.
+function Menu:startDemo(kind,finished)
+	local online=self.ctx.online
+	local finale=online.ctx.finale
+	if not online.panel or finale.active or self.adminPreview or self.vote or self.waiting
+		or self.deploying and self.state=="main" or self.state=="intro"
+		or self.ctx.player.dead and online.deployed or self.victoryPreview then return false end
+	if kind~="death" and kind~="victory" then return false end
+	local world=self.ctx.player.world
+	local previousArena=if self.training then Arena.RANGE elseif online.deployed then online.arena or Arena.BLOOM else Arena.BLOOM
+	local locked,visible,focused,showHud=Config.locked,self.root.Visible,self.lobbyFocus.Enabled,not self.ctx.hud.hidden
+	self.adminPreview=true
+	self.dragging=false
+	self.root.Visible=false
+	self.lobbyFocus.Enabled=false
+	if previousArena~=Arena.BLOOM then Arena.show(world,Arena.BLOOM) end
+	finale:startDemo(kind,game:GetService("Players").LocalPlayer.DisplayName,Config.values.skin,
+		Skins.wear(),world.rooms[Arena.BLOOM],Config.values.victoryScene,function()
+			if previousArena~=Arena.BLOOM then Arena.show(world,previousArena) end
+			self.adminPreview=nil
+			self.root.Visible=visible
+			self.lobbyFocus.Enabled=focused
+			self.ctx.hud:set_visible(showHud)
+			Config.locked=locked
+			finished()
+		end)
+	return true
+end
+
 -- Где стоит камера в этом кадре (в метрах)
 function Menu:camera(delta: number, game_view: CFrame, game_fov: number): (CFrame, number)
+	if self.adminPreview then return game_view,game_fov end
 	self:tick_live(delta)
 	self:case_step(delta)
 	self.clock += delta
@@ -631,6 +666,7 @@ function Menu:camera(delta: number, game_view: CFrame, game_fov: number): (CFram
 		local margin=(1-scale)/2
 		local l,r,cy,ht=Menu.gunBounds(self.w,self.customizing)
 		if self.armoryTab=="SKINS" then l,r,cy,ht=478,self.w-28,340,380 end
+		if self.armoryTab=="EFFECTS" then l,r,cy,ht=387,self.w-23,382,382 end
 		local from,to=margin+l/self.w*scale,margin+r/self.w*scale
 		local middle=1-pageScale/2+(cy-324)/self.h*scale
 		local tall=ht/self.h*scale
@@ -708,6 +744,14 @@ function Menu:finishBind(code)
 end
 
 function Menu:on_input(input, processed: boolean)
+	if self.adminPreview then
+		if input.KeyCode==Enum.KeyCode.Backspace then self.ctx.online.ctx.finale:stop() end
+		return
+	end
+ if self.victoryPreview then
+  if input.KeyCode==Enum.KeyCode.M or input.KeyCode==Enum.KeyCode.Backspace then self:endVictoryPreview() end
+  return
+ end
  if self.vote then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		-- в главном меню персонажа можно покрутить мышью
@@ -1348,7 +1392,9 @@ function Menu:testGun()
  local gun=ctx.online.profile.loadout[1]
  if self.state~="main" then return end
  local mods=table.clone(ctx.online.profile.mods)
- ctx.hud.practice=nil
+ ctx.hud.practice=nil ctx.hud.drill=nil
+ local range=ctx.player.world.rooms[Arena.RANGE]
+ range.tracking,range.lap,range.onPad=nil,nil,nil
  local gear=table.clone(ctx.online.profile.loadout)
  self.training=gun
  ctx.player.rangeHud=ctx.hud
@@ -1385,12 +1431,13 @@ function Menu:voteMap(count,left,send)
  local gui=make("ScreenGui",self.ctx.gui,{DisplayOrder=40,IgnoreGuiInset=true,ResetOnSpawn=false})
  self.vote=gui
  local cover=make("Frame",gui,{Size=UDim2.fromScale(1,1),BorderSizePixel=0,BackgroundColor3=ink,BackgroundTransparency=.07,Active=true})
- local host=frame(cover,0,0,1020,380)
+ local width=204*#Arena.names
+ local host=frame(cover,0,0,width,380)
  host.AnchorPoint=Vector2.new(.5,.5) host.Position=UDim2.fromScale(.5,.5)
- local scale=make("UIScale",host,{Scale=self.k})
+ local scale=make("UIScale",host,{Scale=math.min(self.k,self.w*self.k/(width+40))})
  skull_icon(host,26,32,1.9)
  words(host,"NEXT MAP",69,0,600,62,47,paper,display)
- local clock=words(host,"",760,0,254,62,26,accent,mono,"right")
+ local clock=words(host,"",width-260,0,254,62,26,accent,mono,"right")
  for i,name in Arena.names do
   local index=i
   local btn=action(self,host,4+(i-1)*204,93,196,236,"",function()
@@ -1411,7 +1458,7 @@ function Menu:voteMap(count,left,send)
  local deadline=os.clock()+left
  task.spawn(function()
   while self.vote==gui do
-   scale.Scale=self.k
+   scale.Scale=math.min(self.k,self.w*self.k/(width+40))
    clock.Text=math.ceil(math.max(0,deadline-os.clock())).." s"
    task.wait(.2)
   end
@@ -1625,12 +1672,13 @@ function Menu:build_gunsmith(screen)
 	self:mountBack(host)
 	skull_icon(host,38,36,1.08)
 	words(host,"ARMORY",62,12,138,48,28,paper,display)
-	for i,tab in {"WEAPONS","SKINS","GADGETS","PERKS","LOADOUTS"} do
-		local x=206+(i-1)*105
-		local _,text=action(self,host,x,14,102,44,tab,function()
+	for i,tab in {"WEAPONS","SKINS","GADGETS","PERKS","LOADOUTS","EFFECTS"} do
+		local x=190+(i-1)*92
+		local _,text=action(self,host,x,14,91,44,tab,function()
 			self:drop_preview()
 			self.customizing,self.confirmSave,self.paintPick=false,nil,nil
 			self.armoryTab=if i==1 then nil else tab
+			if tab=="EFFECTS" then self.fxPick=Config.values.killFx end
 			if self.armoryTab then
 				self.ctx.weapon:preview(nil)
 				self.ctx.weapon.lobby="rest"
@@ -1640,13 +1688,13 @@ function Menu:build_gunsmith(screen)
 			self:rebuild()
 		end,"clear",16)
 		text.FontFace=display
-		if (self.armoryTab or "WEAPONS")==tab then slab(host,x+9,60,84,3,accent,0,1) end
+		if (self.armoryTab or "WEAPONS")==tab then slab(host,x+7,60,77,3,accent,0,1) end
 	end
 	if self.armoryTab=="SKINS" or self.customizing then
-		local slotWidth=math.min(156,(w-1016)/3)
+		local slotWidth=math.min(156,(w-1036)/3)
 		for slot,weapon in prof.loadout do
 			local focused=if self.armoryTab=="SKINS" then weapon==id else not self.armoryTab and slot==self:slot_for(id,self.compareSlot)
-			local b=action(self,host,734+(slot-1)*slotWidth,16,slotWidth-8,44,"",function() self:focusSlot(slot) end,if focused then "paper" else "dark")
+			local b=action(self,host,746+(slot-1)*slotWidth,16,slotWidth-8,44,"",function() self:focusSlot(slot) end,if focused then "paper" else "dark")
 			words(b,"0"..slot,0,0,if slotWidth>=84 then 38 else slotWidth-8,44,16,if focused then ink else accent,mono,"center")
 			if slotWidth>=84 then self:gear_icon(b,weapon,prof.mods[weapon],38,3,slotWidth-54,38) end
 		end
@@ -1661,6 +1709,29 @@ function Menu:build_gunsmith(screen)
 		return
 	elseif self.armoryTab=="LOADOUTS" then
 		self:equipmentPage(host,prof)
+		return
+	elseif self.armoryTab=="EFFECTS" then
+		local fx=require(script.Parent.Finishers)
+		local pick=self.fxPick or Config.values.killFx or 0
+		if pick~=0 and not fx.names[pick] then pick=0 end
+		local rail=slab(host,22,92,336,534,ink,.05)
+		words(rail,"ELIMINATIONS",20,10,290,50,27,paper,display)
+		for n,i in fx.order do
+			local b=action(self,rail,14,67+(n-1)*51,308,44,fx.names[i] or "USE SKIN EFFECT",function()
+				self.fxPick=i
+				self:rebuild()
+			end,if pick==i then "tile" else "dark",17)
+			slab(b,10,12,4,20,fx.colors[i] or fog,0,2)
+		end
+		words(host,fx.names[pick] or "USE SKIN EFFECT",400,106,w-450,52,40,paper,display)
+		if pick~=0 and pick~=5 then fx.preview(frame(host,387,161,w-410,382),pick)
+		else words(host,if pick==0 then "Use the effect built into each finish." else "No cosmetic effect on elimination.",400,172,w-435,42,19,fog) end
+		local active=Config.values.killFx==pick
+		action(self,host,w-304,562,274,56,if active then "EQUIPPED" else "EQUIP",function()
+			Config.values.killFx=pick
+			self.ctx.online:saveOptions()
+			self:rebuild()
+		end,if active then "tile" else "hot",20)
 		return
 	end
 	local railW=if self.customizing then 462 else 486
@@ -1767,6 +1838,7 @@ function Menu:build_gunsmith(screen)
    Config.values.volt=not Config.values.volt
    Config.settingsChanged=true
    self.ctx.weapon:set_mods(id,self:picked_mods())
+   Skins.apply(self.ctx.player.model,self.ctx.weapon)
    if self.armory.gun then self.armory.gun.key="" end
    self.armory:focus(id,self:picked_mods())
    self:rebuild()

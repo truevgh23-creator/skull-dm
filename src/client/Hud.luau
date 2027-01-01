@@ -1,5 +1,6 @@
 -- Прицел, инвентарь, щит и здоровье, патроны, карточки усилений (hud.gd)
 local GuiService = game:GetService("GuiService")
+local TextService=game:GetService("TextService")
 
 local Mathx = require(script.Parent.Mathx)
 local Theme = require(script.Parent.Theme)
@@ -841,17 +842,26 @@ function Hud:ammo(g)
 end
 
 
-function Hud:death(g)
+function Hud:death(g,preview,remaining)
 	local player=self.weapon.player
-	local cam=player.killCam
-	local x,y=g.w/2,g.h*.76
+	local cam=preview or player.killCam
+	local x,y=g.w/2,min(g.h*.74,g.h-144)
 	local gun=cam and Arsenal.GUNS[cam.gun]
-	g:rect(x-191,y,382,82,Theme.Navy,.92,"tile")
-	skullIcon(g,x-154,y+39,1)
+	local recap=cam and cam.recap
+	local hasStats=recap and recap.k~=nil
+	g:rect(x-191,y,382,if hasStats then 136 elseif recap then 113 else 82,Theme.Navy,.92,"tile")
+	if hasStats then
+		local stats=string.format("KILLER     %d K     %d D     %d A",recap.k,recap.d,recap.a)
+		g:text(x-190,y+122,stats,14,Theme.Accent,1,"center",380,0,Theme.Bold)
+	end
+ if recap then
+  g:text(x-190,y+100,string.format("%d m     ·     %d DAMAGE DEALT     ·     %d HP LEFT",recap.meters,recap.dealt,recap.hp),14,WHITE,1,"center",380,0,Theme.Bold)
+ end
+ skullIcon(g,x-154,y+39,1)
 	g:text(x-117,y+24,"ELIMINATED BY",13,Theme.Accent,1,"left",205,0,Theme.Heavy)
 	g:text(x-117,y+48,cam and cam.name or "Arena",22,WHITE,1,"left",217,0,Theme.Display,true)
 	g:text(x-117,y+68,gun and gun.title or (if cam and cam.gun=="kick" then "Melee kick" elseif cam and cam.gun=="adrenaline" then "Deferred damage" else "Environmental"),14,Theme.Muted)
-	g:text(x+110,y+38,tostring(max(1,ceil(player.dead_left))),26,WHITE,1,"center",70,0,Theme.Display)
+	g:text(x+110,y+38,tostring(max(1,ceil(remaining or player.dead_left))),26,WHITE,1,"center",70,0,Theme.Display)
 	g:text(x+110,y+59,"RESPAWN",11,Theme.Muted,1,"center",70)
 end
 -- Вывеска «M MENU», как в других режимах Roblox
@@ -872,10 +882,41 @@ function Hud:menu_tag(g, top: number)
 end
 
 -- Строчка киллфида: кто, чем, в голову ли, и кого. mine: ты убил, died: убили тебя
+local function feedNameWidth(name)
+ return ceil(TextService:GetTextSize(name,15,Enum.Font.Roboto,Vector2.new(2048,50)).X)+5
+end
+local function headshotMark(g,x,y,age,alpha)
+	-- Right-facing ivory profile. Keep the impact readable after the hit frame.
+	local t=math.clamp(age/.14,0,1)
+	local kick=math.max(0,1-math.abs(age-.14)*8)
+	local bone=Color3.fromRGB(255,253,245)
+	local ink=Theme.Navy
+	local cx=x+15+kick
+	g:circle(cx,y-3,7.3,bone,alpha)
+	g:rect(cx-5,y-3,11,7,bone,alpha)
+	g:rect(cx+2,y,6,3,bone,alpha)
+	g:line(cx-3,y+3,cx,y+8,bone,alpha,3.8)
+	g:rect(cx-1,y+6,7,3,bone,alpha)
+	g:rect(cx+1,y+3,1.5,3,bone,alpha)
+	g:rect(cx+4,y+3,1,2,bone,alpha)
+	g:circle(cx+2,y-2,2.4,ink,alpha)
+	g:line(cx+1,y-2,cx+4.4,y-3.3,ink,alpha,2)
+	g:rect(cx+5,y,1.5,1.5,ink,alpha)
+	g:line(cx-6,y-5,cx-3,y-4,ink,alpha,1.2)
+	local nose=x+6+6*t
+	g:rect(nose-8,y-5,6,1.6,bone,alpha)
+	g:circle(nose-1,y-4.2,1.4,bone,alpha)
+	g:line(cx+6,y-4,cx+13+kick*2,y-4.8,bone,alpha,1.65)
+	g:line(cx+7,y-6,cx+10+kick*2,y-8,bone,alpha,1.35)
+	g:rect(cx+11,y-2.7,2,1.4,bone,alpha)
+	g:rect(cx+15+kick,y-6,1.7,1.6,bone,alpha)
+	if kick>0 then g:circle(cx+7,y-4,2.6*kick,Theme.Accent,kick*alpha) end
+end
+
 function Hud:kill_line(killer: string, victim: string, gun: string?, head: boolean, mine: boolean, died: boolean,
 	killer_level: number?, victim_level: number?)
 	self.feedSlot = (self.feedSlot or 0) % FEED_ROWS + 1
-	table.insert(self.kills, { pool = "kill" .. self.feedSlot, killer = killer, victim = victim, gun = gun, head = head, mine = mine, died = died, left = KILL_SHOWN,
+	table.insert(self.kills, { pool = "kill" .. self.feedSlot, leftWidth=feedNameWidth(killer), rightWidth=feedNameWidth(victim), killer = killer, victim = victim, gun = gun, head = head, mine = mine, died = died, left = KILL_SHOWN,
 		killer_level = killer_level or 1, victim_level = victim_level or 1 })
 	while #self.kills > FEED_ROWS do
 		table.remove(self.kills, 1)
@@ -900,7 +941,7 @@ local function level_chip(g, x: number, y: number, level: number, alpha: number)
 	g:text(x, y + 13, tostring(level), 11, C(0.05, 0.05, 0.07), alpha, "center", 22, 0)
 end
 
--- Лента у левого края, с запасом места под выбор перков.
+-- Right-aligned feed. Reserve headshot space before allocating the two names.
 function Hud:killfeed(g, delta: number, top: number, sideWidth: number, hidden: boolean?)
 	for i = #self.kills, 1, -1 do
 		local line = self.kills[i]
@@ -924,32 +965,30 @@ function Hud:killfeed(g, delta: number, top: number, sideWidth: number, hidden: 
 	for i, line in self.kills do
 		if i <= #self.kills - rows then continue end
 		local alpha = math.min(line.left * 2, 1)
-		local slide = max(line.left - (KILL_SHOWN - 0.15), 0) / 0.15 * 60
-		local icons = 56 + (if line.head then 24 else 0)
-		local fixed = 12 + icons + 26
-		local room = math.max(80, sideWidth - fixed - 30)
-		local left_w = min(text_width(line.killer, 15) + 10, room / 2)
-		local right_w = min(text_width(line.victim, 15) + 10, room - left_w)
-		local width = fixed + left_w + right_w
-		local x = g.w - width - 20 + slide
-		g:rect(x, y, width, 26, Theme.Navy, 0.73 * alpha, "feed")
-		g:text(x + 12, y + 18, line.killer, 15, if line.mine then Theme.Highlight else WHITE, alpha,
-			"left", left_w, 0, Theme.Bold, true)
-		local at = x + 12 + left_w + 28
+		local age=KILL_SHOWN-line.left
+		local badge=if line.head then 37 else 0
+		local fixed=12+58+badge+10
+		local available=max(80,min(g.w*.46,math.max(sideWidth,250))-fixed-20)
+		local left_w=min(line.leftWidth,max(available*.5,available-line.rightWidth))
+		local right_w=min(line.rightWidth,available-left_w)
+		local width=fixed+left_w+right_w
+		local x=g.w-width-16
+		g:rect(x,y,width,28,Theme.Navy,.79*alpha,"feed")
+		g:text(x+12,y+19,line.killer,15,if line.mine then Theme.Highlight else WHITE,alpha,
+			"left",left_w,0,Theme.Bold,true)
+		local at = x + 12 + left_w + 29
 		if line.gun and (Arsenal.GUNS[line.gun] or line.gun == "dart") then
-			gear(g, line.pool, line.gun, nil, at - 24, y + 1, 48, 24, alpha)
+			gear(g, line.pool, line.gun, nil, at - 24, y + 2, 48, 24, alpha)
 		else
-			skullIcon(g, at, y + 13, 0.8)
+			skullIcon(g, at, y + 14, 0.75,alpha)
 		end
-		at += 28
+		at += 29
 		if line.head then
-			-- значок выстрела в голову: мишень
-			g:arc(at + 8, y + 13, 7, 0, TAU, 16, C(1.0, 0.55, 0.15), alpha, 2)
-			g:circle(at + 8, y + 13, 2.5, C(1.0, 0.55, 0.15), alpha)
-			at += 24
+			headshotMark(g,at,y+14,age,alpha)
+			at += badge
 		end
-		g:text(at, y + 18, line.victim, 15, if line.died then Theme.Hot else WHITE, alpha, "left", right_w, 0, Theme.Bold, true)
-		y += 30
+		g:text(at, y + 19, line.victim, 15, if line.died then Theme.Hot else WHITE, alpha, "left", right_w, 0, Theme.Bold, true)
+		y += 32
 	end
 	for i, line in self.lines do
 		if (#self.lines - i + 1) * 19 > bottom - y then continue end
@@ -1020,7 +1059,8 @@ function Hud:score(g, top: number): number
 		g:rect(g.w/2-222,top+6,444,55,Theme.Navy,.92,"tile")
 		g:text(g.w/2-222,top+26,if self:fingers() then (if near then "TAP WORKBENCH                 /       EXIT" else "BENCH AT SPAWN              /       EXIT") elseif near then "E   WORKBENCH      /      T   EXIT" else "WORKBENCH AT SPAWN      /      T   EXIT",15,Theme.Accent,1,"center",444,0,Theme.Display)
 		g:text(g.w/2-222,top+50,text,16,WHITE,1,"center",444)
-		return top+65
+		g:text(g.w/2-222,top+81,self.drill or "BLUE PAD   /   TRACKING      •      GOLD   /   PARKOUR",15,WHITE,.94,"center",444,2,Theme.Display)
+  return top+90
 	end
 	local leader, kills = self:leader()
 	local goal = Rules.FINALE_KILLS
@@ -1341,6 +1381,15 @@ function Hud:draw(delta: number, camera: Camera)
 		bottom, sideWidth = self:offer(g, scoreBottom)
 	end
 	self:killfeed(g, delta, top, sideWidth, board)
+	if self.style and not board then
+		local t=os.clock()-self.style.at
+		local tags=self.style.tags
+		local tint=({WALLRIDER=Color3.fromRGB(105,222,215),AIRBORNE=Color3.fromRGB(166,207,255),
+			["SLIDE SHOT"]=Theme.Accent,HEADSHOT=Theme.Hot,REVENGE=Theme.Hot,["LAST BREATH"]=Theme.Health})[tags[1]] or WHITE
+		if t>1.55 then self.style=nil
+		else g:text(g.w*.5-255,g.h*.69-5*min(1,t*5),table.concat(tags,"   ·   ",1,min(3,#tags)),14,tint,
+			.94*min(1,t*12,(1.55-t)*3),"center",510,0,Theme.Display,true) end
+	end
 	self:gain_popups(g, delta, board)
 	if board then
 		self:scoreboard(g)

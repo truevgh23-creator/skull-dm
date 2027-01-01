@@ -4,18 +4,24 @@ local M=require(script.Parent.Mathx)
 local V=Vector3.new
 local Sirocco = require(script.Parent.Sirocco)
 local Bloom = require(script.Parent.Bloom)
-local R={names={"CITY","FREIGHT","REACTOR","BLOOM","SIROCCO"}, RANGE=6, SIROCCO=5, BLOOM=4}
+local BloomV2 = require(script.Parent.BloomV2)
+local R={names={"CITY","FREIGHT","REACTOR","BLOOM","SIROCCO","BLOOM V2"}, RANGE=7, BLOOM_V2=6, SIROCCO=5, BLOOM=4}
+function R.garden(id)
+	return id==R.BLOOM or id==R.BLOOM_V2
+end
 local rgb=Color3.fromRGB
 function R.build(world,crates)
 	world.rooms={}
 	for i=2,R.RANGE do
-		local y=(i-1)*100
+		-- Preserve the existing practice layer at 500 m.
+		local y=if i==R.RANGE then 500 elseif i==R.BLOOM_V2 then 600 else (i-1)*100
 		local model=Instance.new("Model")
 		model.Name=R.names[i] or "FIRING RANGE"
 		local room={model=model,spawns={},y=y,targets={}}
 		world.rooms[i]=room
-		if i==R.BLOOM then
-			Bloom(world,room,crates)
+		if R.garden(i) then
+			local build=if i==R.BLOOM then Bloom else BloomV2
+			build(world,room,crates)
 			continue
 		end
 		local base=rgb(39,44,55)
@@ -139,18 +145,34 @@ function R.build(world,crates)
 					box(side*12.45,.009,8-m,2.9,.018,.11,white,true)
 				end
 			end
-			for n,z in {-1,-4,-7,-12,-17,-22,-27,-32,-37,-42,-47,-52} do
-				local x=({-6,6,-3,3,-10,10,-7,7,-4,4,-1,1})[n]
-				box(x,.015,z,1.9,.03,1.25,white,true)
+			-- Dedicated traversal line, outside the target lanes.
+   for i,h in { .6,1.35,2.1,1.1,2.6,1.8,3,2,3.2,2.4,1.25 } do
+    local x=if i%3==0 then 11.9 else 12.75
+    local z=6-(i-1)*5.5
+    local pad=box(x,h/2,z,2.25,h,2.55,steel)
+    box(x,h+.012,z,2.25,.024,2.55,if i==11 then white else accent,true)
+    if i==1 or i==11 then sign(pad,Enum.NormalId.Back,if i==1 then "RUN" else "FINISH") end
+   end
+   local blue=rgb(61,188,242)
+   box(-6,.015,8,2.7,.03,2,blue,true)
+   sign(box(-6,.28,6.85,2.6,.56,.05,rubber,true),Enum.NormalId.Back,"TRACK  /  15s")
+   for n,z in {-1,-4,-7,-12,-17,-22,-27,-32,-37,-42,-47,-52} do
+				local x=({-2,6,-3,3,-10,10,-7,7,-4,4,-1,1})[n]
+				local pad=box(x,.015,z,1.9,.03,1.25,white,true)
 				local pos=V(x,y+1,z)
 				local target={pos=pos,id=-n,hp=TARGET_HP,shield=0,flags=0,parts={},boxes={},dummy=true,present=true,dead=false}
-				local function piece(dy,w,h,color,zone)
+				target.origin=x target.pad=pad
+    if n==7 then
+     target.track=true
+     if pad then pad.Color=blue end
+    end
+    local function piece(dy,w,h,color,zone)
 					local part=box(x,1+dy,z,w,h,.42,color,true)
 					if part then table.insert(target.parts,part) end
 					local hit=require(script.Parent.World).makeBox(CFrame.new(pos+V(0,dy,0)),V(w,h,.42))
 					hit.zone=zone table.insert(target.boxes,hit)
 				end
-				piece(.68,.46,.46,white,"head") piece(-.02,.76,.92,base,"body") piece(-.72,.47,.54,base,"body")
+				piece(.68,.46,.46,white,"head") piece(-.02,.76,.92,if target.track then blue else base,"body") piece(-.72,.47,.54,base,"body")
 				function target:take_damage(v)
 					self.hp=math.max(0,self.hp-v)
 					if self.hp==0 then
@@ -163,21 +185,75 @@ function R.build(world,crates)
 		end
 	end
 end
+-- Move the visual and the exact same three hit volumes in one update.
+function R.practice(room,dt,player,camera)
+ local t=(room.clock or 0)+dt
+ room.clock=t
+ for n,target in room.targets do
+  local offset
+  if n==7 then offset=math.sin(t*1.21)*3.2
+  elseif n==4 or n==9 or n==12 then
+   offset=math.sin(t*1.53+n)*1.6
+  elseif n==2 or n==8 or n==10 then
+   offset=1.05*math.sin(3*t+n)+.45*math.sin(t*5.31)+.17*math.sin(t*7)
+  else continue end
+  local dx=target.origin+offset-target.pos.X
+  local d=V(dx,0,0)
+  target.pos+=d
+  for _,hit in target.boxes do
+   hit.c+=d hit.minx+=dx hit.maxx+=dx
+  end
+  if target.pad then target.pad.CFrame+=d*M.S end
+  for _,p in target.parts do p.CFrame+=d*M.S end
+ end
+ local hud=player.rangeHud
+ local p=player.body.pos
+ local onPad=math.abs(p.X+6)<1.36 and math.abs(p.Z-8)<1.06
+ if not onPad and room.tracking then room.tracking=nil hud.drill="TRACKING   /   Return to blue pad" end
+ if onPad and not room.onPad then room.tracking=0 room.lock=0 room.lap=nil end
+ room.onPad=onPad
+ if p.X>11.5 and math.abs(p.Z-6)<1.3 and p.Y>room.y+1.35 and p.Y<room.y+1.75 then
+  room.lap=t room.tracking=nil
+ end
+ if room.lap then
+  if p.X<10.5 or p.Y<room.y+1.15 then
+   room.lap=nil hud.drill="COURSE   /   Return to RUN"
+  elseif p.Z < -47.8 and p.Z > -50.2 and p.Y>=room.y+2.10 and p.Y<room.y+2.5 then
+   hud.drill=string.format("FINISH   /   %.2f s",t-room.lap) room.lap=nil
+  else hud.drill=string.format("COURSE   /   %.2f s",t-room.lap) end
+ elseif room.tracking then
+  local target=room.targets[7]
+  local cf=camera.CFrame
+  local ray=cf.LookVector
+  local eye=cf.Position/M.S
+  local depth=if ray.Z<-.01 then (target.pos.Z-eye.Z)/ray.Z else -1
+  local delta=eye+ray*depth-target.pos
+  local width=if delta.Y>.44 then .23 elseif delta.Y<-.48 then .235 else .38
+  local elapsed=math.min(dt,15-room.tracking)
+  if depth>0 and math.abs(delta.X)<width and delta.Y>-.99 and delta.Y<.91 then room.lock+=elapsed end
+  room.tracking+=elapsed
+  hud.drill=string.format("TRACK BLUE   /   %.1f s   /   %.0f%% ON TARGET",15-room.tracking,100*room.lock/math.max(.001,room.tracking))
+  if room.tracking>=15 then room.tracking=nil end
+ end
+end
 -- Preserve the place's lighting and the user's bloom/shadow switches between arenas.
 local savedLight
 local skyClouds
-local function bloomLight(enabled)
-	if enabled == (savedLight ~= nil) then return end
-	if not enabled then
+local activeV2,daySky
+local function bloomLight(enabled,v2)
+	if enabled == (savedLight ~= nil) and (not enabled or activeV2==v2) then return end
+	if savedLight then
 		for obj,properties in savedLight do
 			if obj.Parent then
 				for key,value in properties do obj[key]=value end
 			end
 		end
 		if skyClouds then skyClouds:Destroy() skyClouds=nil end
+		if daySky then daySky:Destroy() daySky=nil end
 		savedLight=nil
-		return
 	end
+	if not enabled then return end
+	activeV2=v2
 	local light=game:GetService("Lighting")
 	savedLight={}
 	local function apply(obj,properties)
@@ -189,11 +265,15 @@ local function bloomLight(enabled)
 		end
 		savedLight[obj]=original
 	end
+	if v2 and not light:FindFirstChildOfClass("Sky") then
+		daySky=Instance.new("Sky")
+		daySky.Parent=light
+	end
 	apply(light:FindFirstChildOfClass("Sky"),{StarCount=0,SunAngularSize=9})
 	if workspace and workspace.Terrain then
 		local terrain=workspace.Terrain
 		local clouds=terrain:FindFirstChildOfClass("Clouds")
-		local cfg={Enabled=true,Cover=.34,Density=.48,Color=rgb(248,251,255)}
+		local cfg=if v2 then {Enabled=true,Cover=.295,Density=.62,Color=rgb(255,247,233)} else {Enabled=true,Cover=.41,Density=.41,Color=rgb(243,245,251)}
 		if clouds then
 			apply(clouds,cfg)
 		else
@@ -202,24 +282,41 @@ local function bloomLight(enabled)
 			skyClouds.Parent=terrain
 		end
 	end
+	if v2 then
+		apply(light,{
+			ClockTime=14.45,GeographicLatitude=26,Brightness=2.46,ExposureCompensation=-.24,
+			Ambient=rgb(112,122,154),OutdoorAmbient=rgb(140,161,189),
+			EnvironmentDiffuseScale=.58,EnvironmentSpecularScale=.26,ShadowSoftness=.29,
+			ColorShift_Top=rgb(20,10,1),ColorShift_Bottom=rgb(0,5,16),
+		})
+		apply(light:FindFirstChildOfClass("ColorCorrectionEffect"),{
+			Enabled=true,Brightness=.008,Contrast=.049,Saturation=.104,TintColor=rgb(255,254,250),
+		})
+		apply(light:FindFirstChildOfClass("Atmosphere"),{
+			Density=.259,Offset=.17,Haze=.56,Glare=.055,Color=rgb(148,205,252),Decay=rgb(243,192,161),
+		})
+		apply(light:FindFirstChildOfClass("BloomEffect"),{Intensity=.043,Size=13,Threshold=1.46})
+		apply(light:FindFirstChildOfClass("SunRaysEffect"),{Enabled=true,Intensity=.029,Spread=.73})
+		return
+	end
 	apply(light,{
-		ClockTime=15.05, GeographicLatitude=30, Brightness=2.46, ExposureCompensation=-.26,
-		Ambient=rgb(98,114,142), OutdoorAmbient=rgb(133,155,183),
-		EnvironmentDiffuseScale=.49, EnvironmentSpecularScale=.29, ShadowSoftness=.27,
+		ClockTime=15.35, GeographicLatitude=30, Brightness=2.06, ExposureCompensation=-.21,
+		Ambient=rgb(129,134,149), OutdoorAmbient=rgb(151,162,177),
+		EnvironmentDiffuseScale=.54, EnvironmentSpecularScale=.19, ShadowSoftness=.47,
 		ColorShift_Top=rgb(13,7,1), ColorShift_Bottom=rgb(2,4,9),
 	})
 	apply(light:FindFirstChildOfClass("ColorCorrectionEffect"),{
-		Enabled=true, Brightness=.001, Contrast=.069, Saturation=.081, TintColor=rgb(255,251,249),
+		Enabled=true, Brightness=.002, Contrast=-.026, Saturation=.012, TintColor=rgb(255,253,250),
 	})
 	apply(light:FindFirstChildOfClass("Atmosphere"),{
-		Density=.19, Offset=.07, Haze=.33, Glare=.026, Color=rgb(162,207,249), Decay=rgb(175,161,184),
+		Density=.215, Offset=.11, Haze=.46, Glare=.016, Color=rgb(191,211,228), Decay=rgb(186,172,174),
 	})
-	apply(light:FindFirstChildOfClass("BloomEffect"),{Intensity=.055, Size=11, Threshold=1.35})
+	apply(light:FindFirstChildOfClass("BloomEffect"),{Intensity=.039, Size=10, Threshold=1.48})
 	apply(light:FindFirstChildOfClass("SunRaysEffect"),{Enabled=true, Intensity=.016, Spread=.65})
 end
 
 function R.show(world,n)
-	if not game:GetService("RunService"):IsServer() then bloomLight(n==R.BLOOM) end
+	if not game:GetService("RunService"):IsServer() then bloomLight(R.garden(n),n==R.BLOOM_V2) end
 	-- Keep the city available for previews and the finale, outside the active scene.
 	if world.city then world.city.Parent = if n==1 then workspace else nil end
 	for id,room in world.rooms do room.model.Parent=if id==n then workspace else nil end

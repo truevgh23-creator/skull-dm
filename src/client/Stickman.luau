@@ -109,6 +109,7 @@ function Stickman.new(colors)
 	local chest = Node.new(upper)
 	self.chest = chest
 	local torso = box(chest, V(0.37, 0.25, 0.22), V(0, 0.375, 0), jacket)
+	self.torso=torso
 	suit(box(chest, V(0.11, 0.17, 0.012), V(0, 0.415, -0.112), SHIRT))
 	suit(box(chest, V(0.042, 0.19, 0.012), V(0, 0.39, -0.12), TIE))
 	suit(box(chest, V(0.058, 0.04, 0.016), V(0, 0.478, -0.122), TIE))
