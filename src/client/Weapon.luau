@@ -1210,6 +1210,9 @@ function Weapon:render_camera(pivot: CFrame, alpha: number): (CFrame, number)
 	local pulse=lerp(self.recoilState.lastPulse,self.recoilState.pulse,alpha)
 	fov+=pulse*Config.values.shake
 	local roll = self.recoilState:visualRoll(alpha,Config.values.shake)
+	local x,y,jolt = self.recoilState:visualShake(alpha,Config.values.shake)
+	roll+=jolt
+	if x~=0 or y~=0 then view *= CFrame.new(x,y,0) end
 	if roll~=0 then view *= Mathx.rotZ(roll) end
 	return view,fov
 end
