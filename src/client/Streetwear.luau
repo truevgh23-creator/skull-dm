@@ -7,7 +7,8 @@ local steel, metal = rgb(195,204,217), {metal=true}
 local denim, wash, seam = rgb(46,66,100), rgb(59,83,122), rgb(108,132,161)
 local green, lime = rgb(20,103,78), rgb(195,242,80)
 local wine, cherry, amber = rgb(99,22,44), rgb(167,43,48), rgb(254,149,35)
-local khaki, canvas, moss = rgb(117,113,89), rgb(163,157,122), rgb(84,85,68)
+local khaki = rgb(117,113,89)
+local canvas, pocket, flap = rgb(168,155,131), rgb(158,145,121), rgb(145,133,111)
 local midnight, blue, red, ice = rgb(16,28,58), rgb(36,74,177), rgb(231,39,50), rgb(235,247,252)
 local hair = rgb(39,24,42)
 
@@ -172,17 +173,17 @@ local function hockey(m,_,k)
 end
 
 local function cargos(m,_,k)
-	k.box(m.hips[1],V(.449,.205,.289),V(0,-.046,0),khaki)
+	k.box(m.hips[1],V(.449,.205,.289),V(0,-.046,0),canvas)
 	for i,leg in m.legs do
 		local s=2*i-3
 		local a,b=leg[1],leg[2]
 		k.panel(a,.247,.293,.017*s,0,0,1.04,canvas)
-		k.panel(a,.073,.215,.142*s,0,.32,.78,khaki)
-		k.panel(a,.084,.221,.145*s,0,.32,.43,moss)
+		k.panel(a,.073,.215,.142*s,0,.32,.78,pocket)
+		k.panel(a,.084,.221,.145*s,0,.32,.43,flap)
 		k.panel(a,.016,.047,.188*s,0,.395,.51,ink)
 		k.panel(b,.239,.29,.018*s,0,-.04,.87,canvas)
-		k.panel(b,.249,.299,.018*s,0,.54,.64,khaki,{rx=.09})
-		k.panel(b,.244,.286,.018*s,0,.69,.879,khaki,{rx=-.08})
+		k.panel(b,.249,.299,.018*s,0,.54,.64,canvas,{rx=.09})
+		k.panel(b,.244,.286,.018*s,0,.69,.879,canvas,{rx=-.08})
 		k.panel(b,.226,.274,.017*s,0,.849,.95,canvas)
 	end
 	local strap=k.box(m.hips[1],V(.052,.311,.019),V(-.146,-.138,-.188),ink)
