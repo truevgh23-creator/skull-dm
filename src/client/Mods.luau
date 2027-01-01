@@ -26,15 +26,15 @@ Mods.LIST = {
 	},
 	comp = {
 		slot = "muzzle", title = "Compensator", guns = { "rifle", "smg", "revolver", "lmg", "ak", "burst", "vector" },
-		pro = "28% less climb", con = "20% more side kick",
+		pro = "28% less climb, less shake", con = "20% more side kick",
 	},
 	silencer = {
 		slot = "muzzle", title = "Suppressor", guns = { "rifle", "smg", "revolver", "sniper", "ak", "burst", "vector" },
-		pro = "quiet, no flash or tracers", con = "shorter range",
+		pro = "quiet, no tracers, less shake", con = "shorter range",
 	},
 	longbarrel = {
 		slot = "muzzle", title = "Long Barrel", guns = { "rifle", "smg", "lmg", "shotgun", "ak", "burst", "vector" },
-		pro = "40% more range, 12% less kick", con = "30% slower to aim, slower move",
+		pro = "more range, less kick and shake", con = "30% slower to aim, slower move",
 	},
 	choke = {
 		slot = "muzzle", title = "Choke", guns = { "shotgun", "doublebarrel", "autoshotgun", "duals" },
@@ -50,7 +50,7 @@ Mods.LIST = {
 	},
 	vgrip = {
 		slot = "grip", title = "Vertical Grip", guns = { "rifle", "smg", "lmg", "ak", "burst", "vector" },
-		pro = "35% less side kick", con = "slower draw and move",
+		pro = "less side kick, 30% less shake", con = "slower draw and move",
 	},
 	laser = {
 		slot = "grip", title = "Laser Sight", guns = { "shotgun", "smg", "revolver", "lmg", "sniper", "autoshotgun", "rpg" },
@@ -62,7 +62,7 @@ Mods.LIST = {
 	},
 	heavystock = {
 		slot = "stock", title = "Heavy Stock", guns = { "rifle", "shotgun", "smg", "lmg", "sniper", "ak", "burst", "autoshotgun" },
-		pro = "22% less kick", con = "20% slower to aim and move",
+		pro = "22% less kick, 35% less shake", con = "20% slower to aim and move",
 	},
 }
 
@@ -80,7 +80,7 @@ for gun, options in compatibility do
 end
 
 -- Keep existing finish thresholds when adding new options.
-local extra = {"holo","prism3","brake","ported","angled","stop","coupler","fieldstock"}
+local extra = {"holo","prism3","brake","ported","angled","stop","coupler","fieldstock","magnifier","hybrid"}
 local function option(id, base, title, pro, con)
 	local source = Mods.LIST[base]
 	Mods.LIST[id] = {slot=source.slot, guns=source.guns, title=title, pro=pro, con=con}
@@ -88,12 +88,15 @@ local function option(id, base, title, pro, con)
 end
 option("holo","reddot","Holo","open ring, faster aim","slightly more kick")
 option("prism3","scope","3x Prism","3x zoom","slower aim and strafe")
-option("brake","comp","Side Brake","35% less side kick","15% more climb")
+option("brake","comp","Side Brake","less side kick and shake","15% more climb")
 option("ported","choke","Spreader","wider pellet fan","shorter reach")
-option("angled","vgrip","Angled Grip","faster aim, less climb","more side kick")
-option("stop","vgrip","Hand Stop","tighter hip fire","slower to aim")
+option("angled","vgrip","Angled Grip","faster aim, less climb and shake","more side kick")
+option("stop","vgrip","Hand Stop","tighter hip fire, less shake","slower to aim")
 option("coupler","quickmag","Pull Tab","15% faster reload","slower equip")
-option("fieldstock","lightstock","Field Stock","faster aim strafe","slower sprint")
+option("fieldstock","lightstock","Field Stock","faster aim strafe, less shake","slower sprint")
+-- комбо: два прицела сразу, переключаются клавишей
+option("magnifier","scope","Holo + 2x","holo that flips to a 2x lens","slower aim and draw")
+option("hybrid","scope","3x + Dot","3x lens with a top red dot","much slower aim")
 
 -- насколько оружие управляемо без обвесов (полоска Control)
 local CONTROL = { awp=.18, mp7=.67, fiveseven=.72, badger=.4, val=.63, fal=.39, mp5=.75, rifle = 0.55, shotgun = 0.32, smg = 0.62, revolver = 0.24, lmg = 0.38, sniper = 0.2,
@@ -204,12 +207,25 @@ function Mods.spec(gun: string, equipped)
  local mag_bonus = if on.mag then 1 else 0
 	spec.recoil_x, spec.recoil_y = 1, 1
 	spec.spread, spec.hip_spread, spec.reach = 1, 1, 1
+	-- shake: сколько от визуального пинка камеры остаётся при стрельбе
+	spec.shake = 1
 	spec.silenced, spec.laser, spec.sight = base.suppressed == true, false, on.sight
 	spec.control = CONTROL[gun] / (spec.kick or 1)
 	spec.mods = on
 
 	-- ads: сколько секунд вскидывать ствол к прицелу
-	if has(on,"holo") then
+	if has(on,"magnifier") then
+		spec.sight = "holo"
+		spec.ads *= 1.3
+		spec.aim_move *= .82
+		spec.equip *= 1.15
+	elseif has(on,"hybrid") then
+		spec.sight = "prism3"
+		spec.zoom, spec.fov = 3, 28
+		spec.ads *= 1.8
+		spec.aim_move *= .7
+		spec.equip *= 1.15
+	elseif has(on,"holo") then
 		spec.ads *= .92
 		spec.recoil_y *= 1.08
 	elseif has(on,"prism3") then
@@ -221,6 +237,7 @@ function Mods.spec(gun: string, equipped)
 		spec.ads *= 1.12
 	elseif has(on, "scope") then
 		spec.fov -= 18
+		spec.zoom = 2
 		spec.aim_move *= 0.82
 		spec.equip *= 1.12
 		spec.ads *= 1.6
@@ -307,9 +324,26 @@ function Mods.spec(gun: string, equipped)
 		spec.ads *= 1.2
 	end
 
+	local shake = { comp=.75, brake=.82, silencer=.85, longbarrel=.9, vgrip=.7, angled=.82, stop=.9, heavystock=.65, fieldstock=.85 }
+	for _, id in { on.muzzle or "", on.grip or "", on.stock or "" } do
+		spec.shake *= shake[id] or 1
+	end
+	spec.shake = math.max(spec.shake, .45)
+
 	spec.control = math.clamp(spec.control / (spec.recoil_y * 0.65 + spec.recoil_x * 0.35), 0.05, 1)
 	-- перезарядку обвесы меняют только у магазинных: у дробовика патроны вставляются по одному
 	spec.has_mag_mod = mag_bonus == 1
+	-- второй режим комбо-прицела: те же числа, другое приближение. swap ведёт обратно
+	if on.sight == "magnifier" or on.sight == "hybrid" then
+		local other = table.clone(spec)
+		if on.sight == "magnifier" then
+			other.sight, other.zoom, other.fov = "scope", 2, spec.fov - 18
+		else
+			other.sight, other.zoom, other.fov = "reddot", nil, base.fov - 6
+		end
+		other.alt = true
+		spec.swap, other.swap = other, spec
+	end
 	return spec
 end
 

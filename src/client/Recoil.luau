@@ -74,10 +74,13 @@ function Recoil:fire(id, spec, n, side, aim, movement, control)
 	-- zoom) that settles before it can turn into shaking. The aim itself never moves.
 	local heft=clamp(.75+.25*spec.weight,.85,1.6)*lerp(1,if spec.zoom then .3 else .6,aim)
 	local direction = if spec.akimbo then (if side==1 then 1 else -1) elseif n%2==0 then 1 else -1
-	self.tiltWave=math.min(self.tiltWave+heft,2.2)
-	self.turnWave=clamp(self.turnWave+.4*sin((n+1)*2.4)*heft,-.9,.9)
-	self.wave=clamp(self.wave+1.4*direction*heft,-2.2,2.2)
-	self.pulseWave=math.min(self.pulseWave+2*heft,4)
+	-- Обвесы гасят пинок: и сам удар, и предел, до которого он копится в очереди.
+	local q=spec.shake or 1
+	heft*=q
+	self.tiltWave=math.min(self.tiltWave+heft,2.2*q)
+	self.turnWave=clamp(self.turnWave+.4*sin((n+1)*2.4)*heft,-.9*q,.9*q)
+	self.wave=clamp(self.wave+1.4*direction*heft,-2.2*q,2.2*q)
+	self.pulseWave=math.min(self.pulseWave+2*heft,4*q)
 	-- Per-shot impulse in degrees, excluding residual motion and visual roll.
 	return drift, rise
 end

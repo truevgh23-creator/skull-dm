@@ -1154,38 +1154,42 @@ function Menu:build_attachments(host)
 		self:show_mods()
 		self:rebuild()
 	end
+	-- семь строк у винтовок (с комбо-прицелами): строки ужимаются, чтобы влезть в панель
+	local tight = #rows > 6
+	local tall = if tight then 48 else 54
+	local line_y = if tight then { 1, 18, 32 } else { 3, 22, 36 }
 	for i, id in rows do
 		local mod = Mods.LIST[id]
-		local y = 92 + (i - 1) * (if #rows > 5 then 57 else 64)
+		local y = 92 + (i - 1) * (if tight then 49 elseif #rows > 5 then 57 else 64)
 		local owned = mod == nil or profile.mods_owned[Mods.key(gun, id)] == true
-		local row = self:button(host, 32, y, 236, 54, "", function()
+		local row = self:button(host, 32, y, 236, tall, "", function()
 			self.mod_pick = id
 			self:show_mods()
 			self:rebuild()
 		end)
 		if pick == id then
-			corner(frame(row, 0, 0, 236, 54, Theme.Accent, 0.74), 12)
+			corner(frame(row, 0, 0, 236, tall, Theme.Accent, 0.74), 12)
 		end
 		if mod then
-			bold(label(row, mod.title, 17, WHITE, 10, 3, 220, 20))
-			label(row, "+ " .. mod.pro, 12, GOOD, 10, 22, 220, 16)
+			bold(label(row, mod.title, 17, WHITE, 10, line_y[1], 220, 20))
+			label(row, "+ " .. mod.pro, 12, GOOD, 10, line_y[2], 220, 16)
 			if mod.con ~= "" then
-				label(row, "− " .. mod.con, 12, BAD, 10, 36, 220, 16)
+				label(row, "− " .. mod.con, 12, BAD, 10, line_y[3], 220, 16)
 			end
 		else
-			label(row, "Stock", 17, TEXT, 10, 0, 200, 54)
+			label(row, "Stock", 17, TEXT, 10, 0, 200, tall)
 		end
 		if current == id then
-			local box = frame(host, 274, y, 98, 54, WHITE, 0.88)
+			local box = frame(host, 274, y, 98, tall, WHITE, 0.88)
 			corner(box, 4)
-			bold(label(box, "EQUIPPED", 13, GOOD, 0, 0, 98, 54, "center"))
+			bold(label(box, "EQUIPPED", 13, GOOD, 0, 0, 98, tall, "center"))
 		elseif owned then
-			self:button(host, 274, y, 98, 54, "EQUIP", function()
+			self:button(host, 274, y, 98, tall, "EQUIP", function()
 				put(id)
 			end, 18, "center", true)
 		else
 			local rank = table.find(Mods.track(gun),id)
-			bold(label(host, `RANK {rank}`, 15, Theme.Highlight, 274, y, 98, 54, "center"))
+			bold(label(host, `RANK {rank}`, 15, Theme.Highlight, 274, y, 98, tall, "center"))
 		end
 	end
 end

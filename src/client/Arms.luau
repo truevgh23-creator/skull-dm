@@ -916,7 +916,7 @@ return function(Guns, kit)
 		autoshotgun = { top = V(0, 0.1435, -0.02), tip = V(0, 0.028, -0.538), laser = V(-.075,.017,-.25),
 			stock = {.23,.452,.053,-.037,.115,.161} },
 		doublebarrel = { tip = V(0, 0.023, -0.580) },
-		minigun = { top = V(0, 0.222, 0.13) },
+		minigun = { top = V(0, 0.154, -0.01) },
 		railgun = { top = V(0, 0.092, 0.02) },
 		launcher = { top = V(0, 0.129, -0.02) },
 		crossbow = { top = V(0, 0.0865, 0.09) },

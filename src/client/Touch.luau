@@ -30,6 +30,7 @@ local BUTTONS = {
 	{ id = "kick", left = true, x = 186, y = -318, r = 36 },
 	{ id = "reload", x = -122, y = -55, r = 42 },
 	{ id = "aim_view", x = -184, y = -310, r = 40 },
+	{ id = "sight_mode", x = -340, y = -326, r = 36 },
 }
 local HOLD = { fire = "fire", fire2 = "fire", jump = "jump", crouch = "crouch" }
 
@@ -108,6 +109,10 @@ local function shown(self, button): boolean
 	if button.id == "aim_view" then
 		return self.aim_on
 	end
+	if button.id == "sight_mode" then
+		local spec = self.weapon and self.weapon.item and self.weapon:spec()
+		return self.aim_on and spec ~= nil and spec.swap ~= nil
+	end
 	return true
 end
 
@@ -141,7 +146,7 @@ function T:began(input)
 			finger.button = button.id
 			if button.id == "aim" then
 				self.aim_on = not self.aim_on
-			elseif button.id=="kick" or button.id == "reload" or button.id == "aim_view" then
+			elseif button.id=="kick" or button.id == "reload" or button.id == "aim_view" or button.id == "sight_mode" then
 				Input.latched[button.id] = true
 			else
 				-- короткий тычок не должен потеряться между шагами симуляции
@@ -271,6 +276,8 @@ local function symbol(g, id: string, x: number, y: number, r: number, color: Col
 		g:line(x + r * 0.44, y - r * 0.14, x + r * 0.24, y + r * 0.02, color, alpha, 4)
 	elseif id == "aim_view" then
 		g:text(x - r, y + 6, "1P/3P", 15, color, alpha, "center", r * 2, 3)
+	elseif id == "sight_mode" then
+		g:text(x - r, y + 5, "SIGHT", 13, color, alpha, "center", r * 2, 3)
 	end
 end
 
