@@ -33,7 +33,7 @@ function Dart.advance(world,dart,actors,delta,lowMask)
 	if hit then length = hit.distance end
 	local victim
 	for _, target in actors do
-		if target == dart.owner or not target.alive or not target.deployed then continue end
+		if target == dart.owner or (dart.owner and dart.owner.team and target.team==dart.owner.team) or not target.alive or not target.deployed then continue end
 		local low = bit32.band(target.flags or 0,lowMask) ~= 0
 		local at = target.pos - V(0,if low then .28 else 0,0)
 		local t = Dart.contact(from,dir,at,if low then .26 else .56)

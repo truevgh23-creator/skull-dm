@@ -8,6 +8,7 @@ local C = Color3.new
 local Cases = {}
 
 Cases.NAME = "SKIN CASE"
+Cases.titles={sweat="SWEAT CASE",arcade="ARCADE CASE"}
 Cases.PRICE = 25
 Cases.BATCH = 50 -- предел одного сетевого сообщения, большие заказы идут частями
 -- шанс в процентах, что набор придёт со своей шапкой с эффектом

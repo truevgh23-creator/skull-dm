@@ -478,6 +478,16 @@ function Weapon:view_model(view: CFrame, root: CFrame, alpha: number?)
 			fade = max(fade,crossing*(1-smoothstep(.22,.41,math.sqrt(eye.X*eye.X+eye.Y*eye.Y))))
 		end
 	end
+	-- The 5x lens replaces the physical tube only for the local shooter.
+	local lens=if item.kind=="awp" and self.reload_left<=0 and not self.launcher.visible then smoothstep(.58,.85,k) else 0
+	self.scopeBlend=lens
+	if item.kind=="awp" then item.parts.node.viewFade=if lens>0 then lens else nil end
+	if lens>0 or self.lensArms then
+		for _,chain in model.arms do
+			for _,joint in chain do joint.viewFade=if lens>0 then lens else nil end
+		end
+		self.lensArms=lens>0
+	end
 	model:first_person(k>=.65, item.kind == "bow" and not self.launcher.visible,fade)
 	if self.lobby ~= "" then
 		self.placed = false

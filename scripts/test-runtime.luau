@@ -13,7 +13,7 @@ local services = { GetService=function(_,key)
 end }
 local modules = { RunService = service, Config = { values = {}, clean=function(v) return v end }, ServerBots={}, Perks={STEP={wall=0}},
 	Input={held=function() return false end}, Audio={}, Sounds={}, Fx={} }
-local paths = { Progress="server/", Match="server/", Profiles="server/", Net="shared/" }
+local paths = { Progress="server/", Match="server/", Rounds="server/", Profiles="server/", Net="shared/" }
 local function load(name)
 	if modules[name] then return modules[name] end
 	local source = fs.readFile("src/" .. (paths[name] or "client/") .. name .. ".luau")

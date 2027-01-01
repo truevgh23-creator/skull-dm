@@ -216,6 +216,7 @@ kit("gold", {
 
 -- Unusual-эффекты над головой (HeadFx). Первые семь приходят с наборами, все падают из кейсов.
 for _, set in require(script.Parent.Sweat) do kit(set.id,set.parts) end
+for _, set in require(script.Parent.Arcade) do kit(set.id,set.parts) end
 
 -- grade: как часто выпадает внутри unusual
 local function effect(id, name, color, grade)

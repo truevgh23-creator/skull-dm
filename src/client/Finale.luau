@@ -896,10 +896,10 @@ function Finale:draw(g)
   for rank,row in self.podium do
    local w=g.w*.27
    local x=(.5+.28*lanes[rank])*g.w-w*.5
-   local label=if rank==1 then "01   /   WINNER" else "0"..rank
+   local label=if row.team and row.team==self.podium[1].team then "TEAM WIN" elseif rank==1 then "01   /   WINNER" else "0"..rank
    g:text(x,g.h*.835,label,17,Theme.Accent,fade,"center",w,2,Theme.Display)
    g:text(x,g.h*.88,row.name,math.min(26,math.floor(w/math.max(1,#row.name)*1.32)),white,fade,"center",w,2,Theme.Display)
-   g:text(x,g.h*.93,string.format("%d K    %d D    %d A",row.k,row.d,row.a),18,white,fade,"center",w,2)
+   g:text(x,g.h*.93,if row.hold then `{row.hold}s   /   {row.k} K` else string.format("%d K    %d D    %d A",row.k,row.d,row.a),18,white,fade,"center",w,2)
   end
   return
  end
@@ -919,8 +919,10 @@ function Finale:draw(g)
 	local head = smoothstep(0.2, 0.55, t) * (1 - smoothstep(T.slam - 0.25, T.slam, t))
 	if head > 0.01 and not shortPreview then
 		local pop = floor(26 * (1 - smoothstep(0.2, 0.5, t)))
-		g:text(0, bar + 62, `{Rules.FINALE_KILLS} KILLS`, 54 + pop, RED, head, "center", g.w, 7)
-		g:text(0, bar + 92, if self.mine then "YOU ENDED THE MATCH" else `{self.name} IS UNSTOPPABLE`, 22, C(1, 1, 1),
+		local win=self.podium[1]
+		local result=if win.team then (if win.team==1 then "BLUE WINS" else "RED WINS") elseif win.hold then "CROWN   /   60s" else `{Rules.FINALE_KILLS} KILLS`
+		g:text(0, bar + 62, result, 54 + pop, RED, head, "center", g.w, 7)
+		g:text(0, bar + 92, if win.team then (if self.mine then "YOUR TEAM WON" else "TEAM DEFEAT") elseif self.mine then "YOU ENDED THE MATCH" else `{self.name} IS UNSTOPPABLE`, 22, C(1, 1, 1),
 			head, "center", g.w, 7)
 	end
 	local name = if shortPreview then (if self.garden then "PETAL ASCENSION" else "BLOOM RUPTURE") elseif self.mine then "YOU" else self.name

@@ -316,7 +316,9 @@ function Online:sync_settings(delta: number)
 	end
 end
 
+local Objective=require(script.Parent.Objective)
 function Online:step(delta: number)
+	Objective.update(self)
 	for id,dart in self.darts or {} do
 		local from = dart.pos
 		local _,done = Dart.advance(self.ctx.player.world,dart,{},delta,0)
@@ -487,12 +489,33 @@ function Online:on_arena(id)
  if self.deployed then Arena.show(self.ctx.player.world,id) end
  if self.menu then self.menu:closeVote() end
 end
-function Online:on_ballot(count,left)
+function Online:on_unavailable(reason)
+	self.deployed,self.waiting=false,false
+	Arena.show(self.ctx.player.world,Arena.BLOOM)
+	if self.menu then
+		self.menu.deploying=false
+		self.menu:rebuild()
+		self.menu:toast(reason)
+	end
+end
+
+function Online:on_mode(data)
+	local old=self.mode
+	self.mode,self.round=data.id,data
+	local teams={}
+	for _,row in data.teams do teams[row[1]]=row[2] end
+	self.teams=teams
+	self.ctx.others.teams=teams
+	if old~=data.id and self.menu and self.menu.state=="main" and self.menu.page=="" then self.menu:rebuild() end
+end
+
+function Online:on_ballot(count,left,modes,playing)
  if not self.deployed or not self.menu then return end
  if self.ctx.finale.active then self.ctx.finale:stop() end
- self.menu:voteMap(count,left,function(i) event:FireServer("vote",i) end)
+ self.menu:voteMap(count,left,function(i,mode) event:FireServer(if mode then "modeVote" else "vote",i) end,modes,playing)
 end
-function Online:on_flash(origin: Vector3, velocity: Vector3)
+function Online:on_flash(origin: Vector3, velocity: Vector3,owner)
+	if self.teams and self.teams[owner] and self.teams[owner]==self.teams[self.me] then return end
 	self.ctx.flash:throw(origin, velocity)
 end
 
@@ -721,7 +744,7 @@ function Online:on_finale(id: number, name: string, skin: number, wear,podium,ci
 		return
 	end
 	if not self.deployed or self.waiting then
-		self.ctx.hud:feed(`{name} reached {Rules.FINALE_KILLS} kills. New match`)
+		self.ctx.hud:feed(`{name} won the match`)
 		return
 	end
 	if finale.demo then finale:stop() end
@@ -732,7 +755,9 @@ function Online:on_finale(id: number, name: string, skin: number, wear,podium,ci
 	local world=self.ctx.player.world
  local bloom=Arena.garden(arena)
  if cinematic~=false then Arena.show(world,if bloom then arena else 1) end
- finale:start(name,id==self.me,skin,wear,podium,cinematic,if bloom then world.rooms[arena] else nil,scene)
+ local team=podium and podium[1] and podium[1].team
+ local mine=if team then self.teams[self.me]==team else id==self.me
+ finale:start(name,mine,skin,wear,podium,cinematic,if bloom then world.rooms[arena] else nil,scene)
 end
 
 function Online:on_new_match()

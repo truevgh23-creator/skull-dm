@@ -224,6 +224,50 @@ end
 
 -- Прицел стоит намертво в центре экрана: не прыгает от стрельбы. От бедра расходится ровно
 -- настолько, насколько могут разлететься пули
+-- Opaque tangent strips meet outside the lens. No image download or per-frame UI allocation.
+local function lensMask(g,amount)
+	local x,y=g.w/2,g.h/2
+	local r=math.min(x,y)*.887
+	local outer=math.sqrt(x*x+y*y)+4
+	local inner=r+(outer-r)*(1-amount)^2
+	local extent=math.min(outer,inner*1.52)
+	local w=extent*math.tan(math.pi/64)*2+2
+	local shade=C(.018,.021,.029)
+	for i=0,63 do
+		local t=i*PI/32
+		local dx,dy=math.cos(t),math.sin(t)
+		g:line(x+dx*inner,y+dy*inner,x+dx*extent,y+dy*extent,shade,1,w)
+	end
+	local edge=extent*.69
+	if x>edge then
+		g:rect(0,0,x-edge,2*y,shade)
+		g:rect(x+edge,0,x-edge,2*y,shade)
+	end
+	if y>edge then
+		g:rect(0,0,2*x,y-edge,shade)
+		g:rect(0,y+edge,2*x,y-edge,shade)
+	end
+end
+
+local function precision(c,blend)
+	local r=math.min(c.w,c.h)*.4435
+	local hair=C(.025,.027,.035)
+	for _,s in {-1,1} do
+		c:line(4*s,0,r*s,0,hair,blend,1.3)
+		c:line(0,4*s,0,r*s,hair,blend,1.3)
+		c:line(r*.6*s,0,r*s,0,hair,blend,4)
+		for j=1,5 do
+			local d=r*j*.096
+			local h=if j%2==0 then 5 else 3
+			c:line(s*d,-h,s*d,h,hair,blend,1.45)
+			c:line(-h,d*s,h,d*s,hair,blend,1.45)
+		end
+	end
+	c:line(0,r*.6,0,r,hair,blend,4)
+	c:circle(0,0,2.25,hair,blend)
+	c:circle(0,0,1.45,C(1,.24,.13),blend)
+end
+
 function Hud:crosshair(g, camera: Camera, delta: number)
 	local weapon = self.weapon
 	local player = weapon.player
@@ -306,7 +350,9 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 		c:circle(0, 0, 1.65, color)
 	elseif not player.sprinting then
 		if optic then
-			if optic == "scope" then
+			if weapon.item.kind=="awp" then
+				precision(c,weapon.scopeBlend or 0)
+			elseif optic == "scope" then
 				for _, side in {-1,1} do
 					c:line(7*side,0,30*side,0,BLACK,.94,2)
 					c:line(0,7*side,0,30*side,BLACK,.94,2)
@@ -1091,6 +1137,7 @@ function Hud:leader(): (number?, number)
 end
 
 -- Счёт вверху по центру: лидер и твои киллы из тех, после которых матч кончается
+local Objective=require(script.Parent.Objective)
 function Hud:score(g, top: number): number
 	if self.weapon.player.rangeHud then
 		local r=self.practice
@@ -1107,6 +1154,7 @@ function Hud:score(g, top: number): number
 		g:text(g.w/2-222,top+81,self.drill or "BLUE PAD   /   TRACKING      •      GOLD   /   PARKOUR",15,WHITE,.94,"center",444,2,Theme.Display)
   return top+90
 	end
+	if self.ctx and self.ctx.online and (self.ctx.online.mode or 1)~=1 then return Objective.score(self,self.ctx.online,g,top) end
 	local leader, kills = self:leader()
 	local goal = Rules.FINALE_KILLS
 	local online = self.ctx and self.ctx.online
@@ -1304,7 +1352,7 @@ function Hud:scoreboard(g)
 g:text(x + 51, y + 32, "MATCH STATS", 22, WHITE, 1, "left", 200, 0, Theme.Display)
 	g:text(x + w - 18, y + 32, `{#rows} playing`, 13, Theme.Muted, 1, "right", 140)
 	g:text(x + 70, y + 56, "PLAYER", 12, Theme.Muted, 1, "left", 100)
-	g:text(x + 390, y + 56, "KILLS", 12, Theme.Muted, 1, "center", 60)
+	g:text(x + 390, y + 56, if online.mode==3 then "HELD" else "KILLS", 12, Theme.Muted, 1, "center", 60)
 	g:text(x + 450, y + 56, "DEATHS", 12, Theme.Muted, 1, "center", 60)
 	local at = y + 66
 	for place, row in rows do
@@ -1315,8 +1363,9 @@ g:text(x + 51, y + 32, "MATCH STATS", 22, WHITE, 1, "left", 200, 0, Theme.Displa
 		g:text(x + 18, at + 20, tostring(place), 14, Theme.Muted, 1, "left", 30)
 		level_chip(g, x + 40, at + 6, online.levels[row[1]] or 1, 1)
 		local name = if mine then "You" else (online.names[row[1]] or "?")
+		if row[5] then name=(if row[5]==1 then "BLUE   /   " else "RED   /   ")..name end
 		g:text(x + 70, at + 20, name, 16, if mine then Theme.Highlight else WHITE, 1, "left", 300, 3)
-		g:text(x + 390, at + 20, tostring(row[2]), 16, WHITE, 1, "center", 60)
+		g:text(x + 390, at + 20, if online.mode==3 then tostring(row[4] or 0).."s" else tostring(row[2]), 16, WHITE, 1, "center", 60)
 		g:text(x + 450, at + 20, tostring(row[3] or 0), 16, C(0.75, 0.78, 0.85), 1, "center", 60)
 		at += 30
 	end
@@ -1338,6 +1387,7 @@ function Hud:draw(delta: number, camera: Camera)
 		return
 	end
 	local player = self.weapon.player
+	if (self.weapon.scopeBlend or 0)>0 and not player.dead then lensMask(g,self.weapon.scopeBlend) end
 	local top = GuiService:GetGuiInset().Y / g.k
 	local board = self.board or Input.scores()
 	local touch = self:fingers()
@@ -1387,7 +1437,10 @@ function Hud:draw(delta: number, camera: Camera)
 	end
 
 	self:hurt(g, camera)
-	if not board and not self.covered then self:packWarnings(g,camera) end
+	if not board and not self.covered then
+		self:packWarnings(g,camera)
+		if self.ctx and self.ctx.online.deployed then Objective.marker(self.ctx.online,g,camera) end
+	end
 	self:drawDamage(g, camera)
 	if player.dead then
 		self:death(g)

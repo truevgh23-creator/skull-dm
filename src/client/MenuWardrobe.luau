@@ -281,7 +281,7 @@ return function(Menu, kit)
 			return y
 		end
 		local style = Cases.style(Skins.set_rarity(index))
-		bold(label(screen, if look.collection then "Available in the Sweat Case" else "Available in the Skin Case", 14, style.color, 56, y, 434, 18))
+		bold(label(screen, "Available in "..(Cases.titles[look.collection] or Cases.NAME), 14, style.color, 56, y, 434, 18))
 		y += 22
 		menu:button(screen, 56, y, 434, 40, `Preview {look.name} in cases`, function()
 			to_case(menu, index)
@@ -892,8 +892,8 @@ return function(Menu, kit)
 			rail.Active = true
 			Theme.glass(rail, 22)
 			title(rail, "CASES", 28, 19, 16, 170, 44)
-			for i,name in {Cases.NAME,"SWEAT CASE"} do
-				local collection = if i==2 then "sweat" else nil
+			for i,name in {Cases.NAME,Cases.titles.sweat,Cases.titles.arcade} do
+				local collection = if i==2 then "sweat" elseif i==3 then "arcade" else nil
 				self:button(rail,12,65+(i-1)*47,184,42,name,function()
 					if busy then return end
 					self.case = {state="idle",collection=collection,odds=case.odds,amount=1}
@@ -901,9 +901,9 @@ return function(Menu, kit)
 					self:rebuild()
 				end,16,"center",case.collection==collection)
 			end
-			label(rail, "FILTER CONTENTS", 12, MUTED, 22, 166, 160, 24)
+			label(rail, "FILTER CONTENTS", 12, MUTED, 22, 213, 160, 24)
 			local function filter(n, text, id)
-				self:button(rail, 12, 200 + n*48, 184, 41, text, function()
+				self:button(rail, 12, 242 + n*45, 184, 39, text, function()
 					if not busy then case.filter = id self:rebuild() end
 				end, 15, "left", case.filter == id)
 			end
@@ -919,7 +919,7 @@ return function(Menu, kit)
 		self:mountBack(panel)
 		local unusual = Cases.style("unusual")
 		local gap = if Input.touch then 24 else 0
-		title(panel, if case.collection then "SWEAT CASE" else Cases.NAME, 25, 24 + gap, 15, 202, 46)
+		title(panel, Cases.titles[case.collection] or Cases.NAME, 25, 24 + gap, 15, 202, 46)
 		
 		-- банк
 		local bank = frame(panel, 394, 10, 178, 56, Theme.Raised, 0.12)
@@ -951,7 +951,7 @@ return function(Menu, kit)
 			else
 				-- витрина: несколько наборов из кейса
 				drops = {}
-				local showcase = if case.collection then {"Hush","Breach","Lane Eight","Pacer","Zero Ping"} else SHOWCASE
+				local showcase = if case.collection=="arcade" then {"Lo-Fi","Catbyte","Solstice","Wild Card","Kickflip"} elseif case.collection then {"Hush","Breach","Lane Eight","Pacer","Zero Ping"} else SHOWCASE
 				for _, wanted in showcase do
 					for i, look in Skins.CHARACTERS do
 						if look.name == wanted then
