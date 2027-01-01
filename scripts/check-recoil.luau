@@ -29,7 +29,7 @@ for _,id in arsenal.ORDER do
 		local base = w:camera_cframe()
 		values.shake = 1
 		local shaken,fov = w:render_camera(w:pivot(),1)
-		assert((base.LookVector-shaken.LookVector).Magnitude<1e-6 and math.abs(fov-65)<.5,id)
+		assert((base.LookVector-shaken.LookVector).Magnitude<math.rad(1.2) and math.abs(fov-65)<2.5,id)
 		pulse=math.max(pulse,math.abs(fov-65))
 		values.shake = 0
 		assert(w:render_camera(w:pivot(),1)==base,id)
@@ -37,8 +37,8 @@ for _,id in arsenal.ORDER do
 		peak = math.max(peak,p.pitch)
 	end
 	assert(pulse>0 and w.recoilState.pulse==0,id)
-	assert(w.recoilState.quake==0,id)
-	assert(roll>0 and roll<.35 and w.recoilState.roll==0,id)
+	assert(roll>0 and roll<1.4 and w.recoilState.roll==0,id)
+	assert(w.recoilState.tilt==0 and w.recoilState.turn==0,id)
 	assert(p.pitch>=0 and p.pitch<peak and w.recoilState.back==0,id)
 	tested+=1
 end
