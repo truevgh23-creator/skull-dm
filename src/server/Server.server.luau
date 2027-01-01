@@ -39,6 +39,9 @@ end
 
 local world, data = load_map(workspace:WaitForChild("Map"))
 local match = Match.new(world, data, send)
+if RunService:IsStudio() and workspace:GetAttribute("TestCity") == true then
+	match.arena, match.spawns = 1, match.citySpawns
+end
 
 event.OnServerEvent:Connect(function(player, what, ...)
 	if what == "hello" then
