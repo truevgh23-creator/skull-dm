@@ -37,6 +37,7 @@ for _,id in arsenal.ORDER do
 		peak = math.max(peak,p.pitch)
 	end
 	assert(pulse>0 and w.recoilState.pulse==0,id)
+	assert(w.recoilState.quake==0,id)
 	assert(roll>0 and roll<.35 and w.recoilState.roll==0,id)
 	assert(p.pitch>=0 and p.pitch<peak and w.recoilState.back==0,id)
 	tested+=1

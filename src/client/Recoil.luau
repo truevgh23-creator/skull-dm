@@ -9,6 +9,7 @@ function Recoil.new()
 	return setmetatable({
 		x=0, y=0, vx=0, vy=0, delay=0, back=0, speed=0,
 		roll=0, lastRoll=0, wave=0, pulse=0, lastPulse=0, pulseWave=0,
+		quake=0, lastQuake=0, clock=0, lastClock=0,
 	},Recoil)
 end
 
@@ -75,6 +76,9 @@ function Recoil:fire(id, spec, n, side, aim, movement, control)
 	local impact=strength*lerp(1,if spec.zoom then .25 else .62,aim)
 	self.wave = clamp(self.wave + direction*impact,-.56,.56)
 	self.pulseWave=math.min(.85,self.pulseWave+impact*1.45)
+	-- Screen shake in the Call of Duty style: heavier guns jolt harder, aiming calms it.
+	local jolt=clamp(.42+.18*spec.weight,.48,1)*lerp(1,if spec.zoom then .25 else .5,aim)
+	self.quake=math.min(1,self.quake+jolt)
 	-- Per-shot impulse in degrees, excluding residual motion and visual roll.
 	return drift, rise
 end
@@ -111,6 +115,12 @@ function Recoil:step(player, dt: number)
 		player.pitch = math.max(-1.2,player.pitch-math.rad(back-self.back))
 	end
 
+	self.lastQuake,self.lastClock=self.quake,self.clock
+	if self.quake~=0 then
+		self.clock+=dt
+		self.quake*=math.exp(-15*dt)
+		if self.quake<.01 then self.quake=0 end
+	end
 	self.lastPulse=self.pulse
 	if self.pulse~=0 or self.pulseWave~=0 then
 		local c,s=math.cos(51*dt),sin(51*dt)
@@ -129,6 +139,15 @@ end
 
 function Recoil:visualRoll(alpha, strength)
 	return math.rad(lerp(self.lastRoll,self.roll,alpha)*strength)
+end
+
+-- Camera offset in studs and extra roll in radians. The sight line never turns,
+-- so shots still go exactly where the crosshair is.
+function Recoil:visualShake(alpha, strength)
+	local amount=lerp(self.lastQuake,self.quake,alpha)*strength
+	if amount==0 then return 0,0,0 end
+	local t=lerp(self.lastClock,self.clock,alpha)
+	return sin(t*113)*.1*amount, sin(t*89+1.3)*.075*amount, math.rad(sin(t*71+.6)*.8*amount)
 end
 
 return Recoil
