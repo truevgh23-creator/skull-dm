@@ -64,6 +64,7 @@ function Hud:set_visible(on: boolean)
 	self.hidden = not on
 	self.canvas.root.Visible = on
 	self.cross.root.Visible = on
+	if not on and self.lens then self.lens.root.Visible = false end
 end
 
 -- Короткая подсказка (например, чувствительность)
@@ -228,7 +229,7 @@ end
 local function lensMask(g,amount)
 	local x,y=g.w/2,g.h/2
 	local r=math.min(x,y)*.887
-	local outer=math.sqrt(x*x+y*y)+4
+	local outer=math.sqrt(x*x+y*y)+10
 	local inner=r+(outer-r)*(1-amount)^2
 	local extent=math.min(outer,inner*1.52)
 	local w=extent*math.tan(math.pi/64)*2+2
@@ -236,17 +237,37 @@ local function lensMask(g,amount)
 	for i=0,63 do
 		local t=i*PI/32
 		local dx,dy=math.cos(t),math.sin(t)
-		g:line(x+dx*inner,y+dy*inner,x+dx*extent,y+dy*extent,shade,1,w)
+		g:line(x+dx*inner,y+dy*inner,x+dx*extent,y+dy*extent,shade,1,w,math.abs(dy)>math.abs(dx))
 	end
 	local edge=extent*.69
 	if x>edge then
-		g:rect(0,0,x-edge,2*y,shade)
-		g:rect(x+edge,0,x-edge,2*y,shade)
+		g:rect(-6,-6,x-edge+6,2*y+12,shade)
+		g:rect(x+edge,-6,x-edge+6,2*y+12,shade)
 	end
 	if y>edge then
-		g:rect(0,0,2*x,y-edge,shade)
-		g:rect(0,y+edge,2*x,y-edge,shade)
+		g:rect(-6,-6,2*x+12,y-edge+6,shade)
+		g:rect(-6,y+edge,2*x+12,y-edge+6,shade)
 	end
+end
+
+-- The lens is a separate layer so its geometry stays put while the HUD changes.
+local function drawLens(hud,size,amount)
+	local lens = hud.lens
+	if amount <= 0 then
+		if lens and lens.root.Visible then lens.root.Visible = false end
+		return
+	end
+	if not lens then
+		lens = Canvas.new(hud.canvas.root.Parent)
+		lens.root.ZIndex = 1
+		hud.lens = lens
+	end
+	if not lens.root.Visible then lens.root.Visible = true end
+	if lens.viewport == size and lens.amount == amount then return end
+	lens.viewport, lens.amount = size, amount
+	lens:begin(size)
+	lensMask(lens,amount)
+	lens:finish()
 end
 
 local function precision(c,blend)
@@ -264,8 +285,8 @@ local function precision(c,blend)
 		end
 	end
 	c:line(0,r*.6,0,r,hair,blend,4)
-	c:circle(0,0,2.25,hair,blend)
-	c:circle(0,0,1.45,C(1,.24,.13),blend)
+	c:circle(0,0,2.7,hair,blend)
+	c:circle(0,0,1.75,C(1,.30,.15),blend)
 end
 
 function Hud:crosshair(g, camera: Camera, delta: number)
@@ -348,11 +369,11 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 	if weapon.reload_left > 0 then
 		c:actionRing(weapon.reload_t, Color3.fromRGB(255, 242, 207))
 		c:circle(0, 0, 1.65, color)
+	elseif weapon.item.kind=="awp" and (weapon.scopeBlend or 0)>0 then
+		precision(c,weapon.scopeBlend)
 	elseif not player.sprinting then
 		if optic then
-			if weapon.item.kind=="awp" then
-				precision(c,weapon.scopeBlend or 0)
-			elseif optic == "scope" then
+			if optic == "scope" then
 				for _, side in {-1,1} do
 					c:line(7*side,0,30*side,0,BLACK,.94,2)
 					c:line(0,7*side,0,30*side,BLACK,.94,2)
@@ -1379,6 +1400,9 @@ function Hud:draw(delta: number, camera: Camera)
 	g:begin(camera.ViewportSize)
 	self.cross:begin(camera.ViewportSize)
 	table.clear(self.zones)
+	local player = self.weapon.player
+	local scoped = not player.dead and not (self.finale and self.finale.active)
+	drawLens(self,camera.ViewportSize,if scoped then self.weapon.scopeBlend or 0 else 0)
 	-- идёт финал: на экране только кино
 	if self.finale and self.finale.active then
 		self.finale:draw(g)
@@ -1386,8 +1410,6 @@ function Hud:draw(delta: number, camera: Camera)
 		self.cross:finish()
 		return
 	end
-	local player = self.weapon.player
-	if (self.weapon.scopeBlend or 0)>0 and not player.dead then lensMask(g,self.weapon.scopeBlend) end
 	local top = GuiService:GetGuiInset().Y / g.k
 	local board = self.board or Input.scores()
 	local touch = self:fingers()

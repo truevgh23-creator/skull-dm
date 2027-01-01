@@ -26,6 +26,16 @@ local function start(mode)
 	m.finale=nil
 	R.reset(m)
 end
+m.finale={}
+R.ballot(m)
+m:message(a.player,"modeVote",2)
+m:message(c.player,"modeVote",3)
+m:message(d.player,"vote",1)
+R.leave(m,d)
+assert(m.finale.modes[2]==0 and m.finale.modes[3]==1 and m.finale.count[1]==0)
+m:message(a.player,"modeVote",1)
+assert(m.finale.modes[1]==1)
+d.deployed=true
 start(2)
 assert(a.team==d.team and b.team==c.team and a.team~=b.team)
 assert(not R.reserve(m,{}))

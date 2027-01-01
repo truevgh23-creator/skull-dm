@@ -1416,19 +1416,27 @@ function Menu:exitRange()
 end
 function Menu:closeVote()
  if not self.vote then return end
- self.vote:Destroy() self.vote=nil self.choice=nil self.modeChoice=nil self.voteLabels=nil self.modeLabels=nil
+ self.vote:Destroy() self.vote=nil self.choice=nil self.modeChoice=nil self.modeMark=nil self.voteLabels=nil self.modeLabels=nil
  Config.locked=false
  self.ctx.hud:set_visible(true)
 end
+local function voteCount(n)
+ return if n==1 then "1 VOTE" else n.." VOTES"
+end
 local modeNames={"DEATHMATCH","2V2","CROWN"}
-local objectives={"First to "..Rules.FINALE_KILLS.." kills","First team to 20 kills","Hold the crown for 60 seconds"}
+local objectives={"First to "..Rules.FINALE_KILLS.." kills","First team to 20 kills","Hold the crown for 60s total"}
 function Menu:voteMap(count,left,send,modes,playing)
  self.canPair=playing==4
  if self.vote then
-  for i,label in self.modeLabels do
-   label.Text=if i==2 and not self.canPair then "4 PLAYERS REQUIRED" else modes[i].." VOTES"
+  if self.modeChoice==2 and not self.canPair then
+   self.modeChoice=nil
+   self.modeMark:Destroy()
+   self.modeMark=nil
   end
-  for i,label in self.voteLabels do label.Text=tostring(count[i]).." VOTES" end
+  for i,label in self.modeLabels do
+   label.Text=if i==2 and not self.canPair then "NEEDS 4 PLAYERS" else voteCount(modes[i])
+  end
+  for i,label in self.voteLabels do label.Text=voteCount(count[i]) end
   return
  end
  self.voteLabels={} self.modeLabels={}
@@ -1442,7 +1450,7 @@ function Menu:voteMap(count,left,send,modes,playing)
  host.AnchorPoint=Vector2.new(.5,.5) host.Position=UDim2.fromScale(.5,.5)
  local scale=make("UIScale",host,{Scale=math.min(self.k,self.w*self.k/(width+40))})
  skull_icon(host,26,32,1.9)
- words(host,"NEXT MAP",69,0,360,62,47,paper,display)
+ words(host,"NEXT MATCH",69,0,360,62,47,paper,display)
  words(host,"PICK ONE MAP AND ONE MODE",410,4,500,56,17,fog,mono)
  local clock=words(host,"",width-260,0,254,62,26,accent,mono,"right")
  for i,name in Arena.names do
@@ -1460,7 +1468,7 @@ function Menu:voteMap(count,left,send,modes,playing)
   local pane=slab(btn,7,7,182,145,ink,0)
   mapPreview(pane,self.ctx.player.world,i,name)
   words(btn,name,13,158,172,39,24,tint,display)
-  self.voteLabels[i]=words(btn,tostring(count[i]).." VOTES",14,198,168,25,15,tint,mono)
+  self.voteLabels[i]=words(btn,voteCount(count[i]),14,198,168,25,15,tint,mono)
  end
  words(host,"GAME MODE",5,341,450,44,28,paper,display)
  for i,name in modeNames do
@@ -1468,14 +1476,14 @@ function Menu:voteMap(count,left,send,modes,playing)
   local tile=action(self,host,4+(i-1)*408,393,400,104,"",function()
    if self.modeChoice or (index==2 and not self.canPair) then return end
    self.modeChoice=index
-   local mark=make("UIStroke",self.modeLabels[index].Parent,{Color=accent,Thickness=3,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+   self.modeMark=make("UIStroke",self.modeLabels[index].Parent,{Color=accent,Thickness=3,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
    send(index,true)
   end,"tile")
   local tint=({paper,Color3.fromRGB(100,211,255),Color3.fromRGB(255,199,70)})[i]
   slab(tile,0,0,5,104,tint,0)
   words(tile,name,18,8,207,44,27,tint,display)
   words(tile,objectives[i],18,52,365,36,17,paper)
-  local votes=if i==2 and not self.canPair then "4 PLAYERS REQUIRED" else modes[i].." VOTES"
+  local votes=if i==2 and not self.canPair then "NEEDS 4 PLAYERS" else voteCount(modes[i])
   self.modeLabels[i]=words(tile,votes,213,11,171,36,14,fog,mono,"right")
  end
  local deadline=os.clock()+left

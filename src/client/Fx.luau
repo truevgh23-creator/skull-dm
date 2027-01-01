@@ -13,6 +13,7 @@ local TRACER = Color3.new(1, 0.82, 0.35)
 local temps = {} -- { part, left }
 local drops = {}
 local bits = {} -- частицы
+local moving, transforms = {}, {}
 local puffs = {}
 local streaks = {} -- гаснущие лучи: рельса и след клинка
 local blasts = {} -- растущие шары взрыва
@@ -132,6 +133,7 @@ function Fx.bit(p)
 	part.Size = p.size * S
 	part.CFrame = CFrame.new(p.pos * S)
 	p.part = part
+	p.solidColor = p.colors[1] == p.colors[2] and p.colors[2] == p.colors[3]
 	p.age = 0
 	table.insert(bits, p)
 end
@@ -285,6 +287,8 @@ function Fx.update(delta: number)
 		p.part.Size = Vector3.one * 0.1 * Mathx.lerp(1, p.grow, k) * S
 		p.part.Transparency = Mathx.lerp(0.6, 1, k)
 	end
+	table.clear(moving)
+	table.clear(transforms)
 	for i = #bits, 1, -1 do
 		local p = bits[i]
 		p.age += delta
@@ -296,20 +300,24 @@ function Fx.update(delta: number)
 		end
 		p.vel += p.gravity * delta
 		p.pos += p.vel * delta
-		local a, b, c = p.colors[1], p.colors[2], p.colors[3]
-		p.part.Color = if k < 0.5 then a:Lerp(b, k * 2) else b:Lerp(c, (k - 0.5) * 2)
+		if not p.solidColor then
+			local a, b, c = p.colors[1], p.colors[2], p.colors[3]
+			p.part.Color = if k < 0.5 then a:Lerp(b, k * 2) else b:Lerp(c, (k - 0.5) * 2)
+		end
 		if p.fade then
 			p.part.Transparency = math.max(0, (k - 0.6) / 0.4)
 		end
 		if p.shrink then
 			p.part.Size = p.size * (1 - 0.9 * k) * S
 		end
-		if p.align and p.vel.Magnitude > 0.01 then
-			-- искра вытянута по направлению полёта (длинная ось это Y)
-			p.part.CFrame = CFrame.lookAt(p.pos * S, (p.pos + p.vel) * S) * CFrame.Angles(math.pi / 2, 0, 0)
-		else
-			p.part.CFrame = CFrame.new(p.pos * S)
-		end
+		local slot = #moving + 1
+		moving[slot] = p.part
+		transforms[slot] = if p.align and p.vel.Magnitude > 0.01
+			then CFrame.lookAt(p.pos * S, (p.pos + p.vel) * S) * CFrame.Angles(math.pi / 2, 0, 0)
+			else CFrame.new(p.pos * S)
+	end
+	if #moving > 0 then
+		workspace:BulkMoveTo(moving, transforms, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end
 

@@ -18,7 +18,15 @@ function R.ballot(m)
 		f.left,f.votes,f.modeVotes=12,{},{}
 		f.count,f.modes=table.create(#m.maps,0),{0,0,0}
 	end
-	m.send.all("ballot",f.count,math.max(f.left,0),f.modes,#players(m))
+	local playing=#players(m)
+	-- A fourth player leaving shouldn't strand the remaining votes on a disabled tile.
+	if playing~=4 and f.modes[2]>0 then
+		for id,choice in f.modeVotes do
+			if choice==2 then f.modeVotes[id]=nil end
+		end
+		f.modes[2]=0
+	end
+	m.send.all("ballot",f.count,math.max(f.left,0),f.modes,playing)
 end
 
 function R.vote(m,a,key,index,userId)

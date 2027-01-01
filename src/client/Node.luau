@@ -79,7 +79,7 @@ end
 function Node:walk(parent_cf: CFrame, scale: Vector3, shown: boolean, fn, rendering: boolean?, hitTest: boolean?, fade: number?)
 	if hitTest and (self.nohit or self.cosmetic) then return end
 	if rendering then
-		if not self.visible then hideBranch(self) return end
+		if not self.visible or self.viewFade == 1 then hideBranch(self) return end
 		fade = self.viewFade or fade
 		self.rendered = true
 	end
