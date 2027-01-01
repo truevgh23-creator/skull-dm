@@ -70,7 +70,7 @@ function Stickman.new(colors)
 		chest_goal = CHEST_TURN, chest_turn = CHEST_TURN, poles = nil,
 		look_left = 1.5, tilt = CFrame.identity, last_dir = FORWARD, on_step = nil,
 		arms = {}, legs = {}, shades = {}, shade_base = {}, hair_top = {}, hair_rest = {}, extras = {}, mats = {},
-		bands = {}, fx = nil, fx_time = 0, fx_lift = 0, anims = {}, suit = {},
+		tailored = {}, bands = {}, fx = nil, fx_time = 0, fx_lift = 0, anims = {}, suit = {},
 		-- для ткани, хвоста и крыльев: отлёт назад и вбок, скорость, полёт и фаза взмаха
 		motion = { lift = 0, sway = 0, speed = 0, air = 0, slide = 0, extra = 0, lift_v = 0, sway_v = 0, spread = 1 },
 	}, Stickman)
@@ -102,6 +102,7 @@ function Stickman.new(colors)
 	self.waist = waist
 	waist.scale = WIDE
 	local abdomen = box(waist, V(0.31, 0.19, 0.2), V(0, 0.175, 0), jacket)
+	self.abdomen = abdomen
 	for _, y in { 0.13, 0.21 } do
 		suit(box(waist, V(0.022, 0.022, 0.012), V(0, y, -0.103), BLACK))
 	end
@@ -200,6 +201,10 @@ function Stickman:set_spree(tier)
 end
 
 function Stickman:wear(look)
+	for _, node in self.tailored do
+		node.visualGrow, node.visualShift = nil, nil
+	end
+	table.clear(self.tailored)
 	for _, node in self.extras do
 		node:remove()
 	end
@@ -268,6 +273,19 @@ function Stickman:wear(look)
 			end
 			node.alpha = opts.alpha or 0
 		end
+		return node
+	end
+	-- Render dimensions only. Node:walk ignores these offsets for hit tests.
+	function kit.cut(node, delta, shift)
+		node.visualGrow, node.visualShift = delta, shift or Vector3.zero
+		table.insert(self.tailored, node)
+	end
+	-- From/to are fractions of the limb measured from the hip or shoulder.
+	function kit.panel(limb, w, h, x, y, fromJoint, toJoint, color, opts)
+		local span, center = toJoint-fromJoint, .5-(fromJoint+toJoint)*.5
+		local length = limb.size.Z
+		local node = kit.box(limb, V(w,h,length*span), V(x,y,length*center), color, opts)
+		node.panelSpan, node.panelCenter, node.fittedLength = span, center, length
 		return node
 	end
 	function kit.guard(limb, size, offset, color)
@@ -432,7 +450,15 @@ local function stick(node, a: Vector3, b: Vector3)
 	node.size = V(node.size.X, node.size.Y, length + 0.04)
 	-- Pads follow the elbow or knee even when the IK solver stretches a limb.
 	for _, child in node.children do
-		if child.jointOffset then
+		if child.panelSpan then
+			local size = child.size
+			local span = node.size.Z * child.panelSpan
+			if math.abs(node.size.Z-child.fittedLength) > .00035 then
+				child.fittedLength = node.size.Z
+				child.size = V(size.X,size.Y,span)
+				child.cf += V(0,0,node.size.Z*child.panelCenter-child.cf.Z)
+			end
+		elseif child.jointOffset then
 			child.cf = CFrame.new(child.jointOffset + V(0,0,length/2))
 		end
 	end

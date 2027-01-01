@@ -73,6 +73,9 @@ print("DM, teams, friendly fire, replacement, Crown, voting and wins passed")
 local Cases,Skins=load("Cases"),load("Skins")
 local rig=load("Stickman").new()
 local total=0
+local reference
+rig:animate(1/60,V(0,0,-9),0)
+rig:hands_on_hips()
 for _,tier in Cases.ODDS do
 	local pool=Cases.pool(tier.id,"arcade")
 	assert(#pool>0)
@@ -81,6 +84,14 @@ for _,tier in Cases.ODDS do
 		rig:wear(Skins.look(i))
 		rig:animate_fx(.1)
 		assert(rig.pack and #rig.pack.children>0)
+		-- Dressing a posed rig must not alter any damage volumes.
+		local hits=rig:hit_parts(r.CFrame.identity)
+		reference=reference or hits
+		assert(#hits==#reference,item.name)
+		for j,part in hits do
+			local old=reference[j]
+			assert(part.size==old.size and part.cf==old.cf and part.zone==old.zone,item.name)
+		end
 		for slot,id in item.items do
 			if slot=="effect" then continue end
 			local wear=Skins.valid_wear({[Skins.key("character",i)]=true},1,{[slot]=id})
@@ -90,5 +101,22 @@ for _,tier in Cases.ODDS do
 		end
 	end
 end
-assert(total==42)
+assert(total==56)
+local wardrobe=load("Wardrobe")
+rig:wear(wardrobe.compose({legs="kickflip",shoes="sundae",top="slipstream",head="backlot",back="catbyte"}))
+for frame=1,60 do
+	local crouch=math.sin(frame*math.pi/60)
+	rig:animate(1/60,V(0,0,-9),0,crouch)
+	rig:hands_on_hips()
+	for _,piece in rig.extras do
+		if piece.panelSpan then
+			assert(math.abs(piece.size.Z-piece.parent.size.Z*piece.panelSpan)<.00051)
+			assert(math.abs(piece.cf.Z-piece.parent.size.Z*piece.panelCenter)<.00025)
+		end
+	end
+end
+local tailored=table.clone(rig.tailored)
+assert(#tailored>0)
+rig:wear(Skins.look(1))
+for _,node in tailored do assert(not node.visualGrow and not node.visualShift) end
 print("Arcade standalone slots",total)
