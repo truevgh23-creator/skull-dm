@@ -951,7 +951,7 @@ return function(Menu, kit)
 			else
 				-- витрина: несколько наборов из кейса
 				drops = {}
-				local showcase = if case.collection=="arcade" then {"Kickflip","Slipstream","Catbyte","Backlot","Solstice"} elseif case.collection then {"Hush","Breach","Lane Eight","Pacer","Zero Ping"} else SHOWCASE
+				local showcase = if case.collection=="arcade" then {"Kickflip","Polo Prodigy","Catbyte","Backlot","Slipstream"} elseif case.collection then {"Hush","Breach","Lane Eight","Pacer","Zero Ping"} else SHOWCASE
 				for _, wanted in showcase do
 					for i, look in Skins.CHARACTERS do
 						if look.name == wanted then

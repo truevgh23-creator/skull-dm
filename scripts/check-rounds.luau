@@ -101,7 +101,13 @@ for _,tier in Cases.ODDS do
 		end
 	end
 end
-assert(total==56)
+assert(total==63)
+-- IDs are save positions. New Arcade sets must come after the original eight.
+local arcade={}
+for _,item in Skins.CHARACTERS do
+	if item.collection=="arcade" then table.insert(arcade,item.items.head) end
+end
+assert(table.concat(arcade,",")=="kickflip,lofi,sundae,catbyte,cardsharp,solstice,backlot,slipstream,polo")
 local wardrobe=load("Wardrobe")
 rig:wear(wardrobe.compose({legs="kickflip",shoes="sundae",top="slipstream",head="backlot",back="catbyte"}))
 for frame=1,60 do

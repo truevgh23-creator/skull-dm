@@ -342,4 +342,5 @@ return {
 	outfit("solstice","Solstice","legendary","A living eclipse with a turning sunburst.",rgb(37,26,51),rgb(162,68,31),rgb(255,178,42),"Sunburst","Corona"),
 	street.backlot,
 	street.slipstream,
+	require(script.Parent.Polo),
 }

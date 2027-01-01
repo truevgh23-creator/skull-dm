@@ -43,61 +43,61 @@ end
 
 local function skullTee(m,_,k)
 	local c=m.chest
-	k.cut(m.torso,V(.055,.016,.047))
-	k.cut(m.abdomen,V(.094,.049,.054))
-	k.box(m.waist,V(.417,.038,.268),V(0,.087,0),coal)
+	k.cut(m.torso,V(.027,.016,.028))
+	k.cut(m.abdomen,V(.066,.049,.035))
+	k.box(m.waist,V(.387,.038,.245),V(0,.087,0),coal)
 	k.box(c,V(.22,.047,.234),V(0,.505,0),ink)
 	for i,arm in m.arms do
 		local s=2*i-3
-		k.panel(arm[1],.209,.208,0,0,-.013,.81,ink)
-		k.panel(arm[1],.215,.214,0,0,.76,.86,coal)
+		k.panel(arm[1],.192,.191,0,0,-.013,.81,ink)
+		k.panel(arm[1],.198,.197,0,0,.76,.86,coal)
 		k.panel(arm[1],.165,.164,0,0,.855,1,chalk)
 		k.panel(arm[2],.131,.13,0,0,0,.87,rgb(202,199,183))
-		k.box(c,V(.018,.155,.012),V(.059*s,.458,-.144),steel,{rz=-s*.94})
-		k.box(c,V(.28,.023,.012),V(0,.335,-.143),green,{rz=s*.53})
+		k.box(c,V(.018,.155,.012),V(.059*s,.458,-.134),steel,{rz=-s*.94})
+		k.box(c,V(.28,.023,.012),V(0,.335,-.133),green,{rz=s*.53})
 	end
 	-- Screen printed skull with a slanted split jaw.
-	k.box(c,V(.148,.085,.014),V(0,.348,-.154),chalk)
-	k.box(c,V(.094,.038,.014),V(0,.296,-.154),chalk)
+	k.box(c,V(.148,.085,.014),V(0,.348,-.144),chalk)
+	k.box(c,V(.094,.038,.014),V(0,.296,-.144),chalk)
 	for _,s in sides do
-		k.box(c,V(.044,.029,.01),V(.039*s,.34,-.165),ink,{rz=.28*s})
-		k.box(c,V(.011,.023,.01),V(.017*s,.285,-.165),ink)
+		k.box(c,V(.044,.029,.01),V(.039*s,.34,-.155),ink,{rz=.28*s})
+		k.box(c,V(.011,.023,.01),V(.017*s,.285,-.155),ink)
 	end
-	badge(k,c,V(0,.413,-.159),.038,lime)
+	badge(k,c,V(0,.413,-.149),.038,lime)
 end
 
 local function denimShorts(m,_,k)
 	local belt=m.hips[2]
-	k.box(belt,V(.47,.077,.321),V(0,-.008,0),ink)
-	k.box(belt,V(.138,.088,.027),V(0,-.006,-.169),steel,metal).oval=true
-	k.box(belt,V(.104,.062,.021),V(0,-.006,-.181),coal).oval=true
-	k.box(belt,V(.018,.06,.012),V(0,-.006,-.191),chalk)
-	k.box(belt,V(.05,.016,.012),V(0,.002,-.192),chalk)
-	k.box(m.hips[1],V(.476,.174,.307),V(0,-.057,0),denim)
+	k.box(belt,V(.44,.077,.296),V(0,-.008,0),ink)
+	k.box(belt,V(.138,.088,.027),V(0,-.006,-.156),steel,metal).oval=true
+	k.box(belt,V(.104,.062,.021),V(0,-.006,-.168),coal).oval=true
+	k.box(belt,V(.018,.06,.012),V(0,-.006,-.178),chalk)
+	k.box(belt,V(.05,.016,.012),V(0,.002,-.179),chalk)
+	k.box(m.hips[1],V(.446,.174,.283),V(0,-.057,0),denim)
 	for i,leg in m.legs do
 		local s=2*i-3
 		local thigh,shin=leg[1],leg[2]
 		k.cut(shin,V(-.043,-.055,0))
-		k.box(belt,V(.029,.09,.019),V(.144*s,-.013,-.162),wash)
+		k.box(belt,V(.029,.09,.019),V(.136*s,-.013,-.15),wash)
 		-- Split at the knee: the below-knee hem swings with the shin.
-		k.panel(thigh,.266,.322,.027*s,0,.005,.73,denim)
-		k.panel(thigh,.285,.336,.034*s,0,.39,1.05,wash)
-		k.panel(thigh,.012,.018,.175*s,.02,.06,1,seam)
-		k.panel(thigh,.163,.182,.058*s,-.093,.12,.48,denim)
-		k.panel(thigh,.163,.016,.058*s,-.189,.13,.159,seam)
-		k.panel(thigh,.115,.013,.079*s,.164,.135,.165,seam,{ry=.41*s})
-		k.panel(thigh,.017,.017,.027*s,.166,.094,.129,steel,metal)
-		k.panel(thigh,.019,.012,.155*s,.08,.42,.965,seam)
-		k.panel(thigh,.015,.017,-.071*s,.161,.035,.317,wash)
-		k.panel(shin,.291,.343,.035*s,0,-.03,.319,wash)
-		k.panel(shin,.301,.351,.036*s,0,.283,.36,denim)
-		k.panel(shin,.303,.353,.036*s,0,.311,.327,seam)
+		k.panel(thigh,.241,.291,.018*s,0,.005,.73,denim)
+		k.panel(thigh,.258,.303,.023*s,0,.39,1.05,wash)
+		k.panel(thigh,.012,.018,.151*s,.02,.06,1,seam)
+		k.panel(thigh,.15,.16,.047*s,-.088,.12,.48,denim)
+		k.panel(thigh,.15,.016,.047*s,-.17,.13,.159,seam)
+		k.panel(thigh,.098,.013,.066*s,.149,.135,.165,seam,{ry=.41*s})
+		k.panel(thigh,.017,.017,.027*s,.151,.094,.129,steel,metal)
+		k.panel(thigh,.013,.012,.13*s,.08,.42,.965,seam)
+		k.panel(thigh,.015,.017,-.071*s,.146,.035,.317,wash)
+		k.panel(shin,.264,.308,.024*s,0,-.03,.319,wash)
+		k.panel(shin,.274,.317,.025*s,0,.283,.36,denim)
+		k.panel(shin,.276,.32,.025*s,0,.311,.327,seam)
 		k.panel(shin,.15,.157,0,0,.33,.98,ink)
 		k.panel(shin,.156,.163,0,0,.41,.438,coal)
 	end
 	for i=0,8 do
 		local t=i/8
-		local link=k.box(belt,V(.018,.038,.019),V(.045+.152*t,-.029-.107*math.sin(math.pi*t),-.202+.018*t^3),steel,metal)
+		local link=k.box(belt,V(.018,.038,.019),V(.045+.135*t,-.029-.107*math.sin(math.pi*t),-.183+.012*t^3),steel,metal)
 		link.cf*=rot(0,0,math.cos(t*math.pi)*.86)
 	end
 end
@@ -150,44 +150,44 @@ end
 
 local function hockey(m,_,k)
 	local c=m.chest
-	k.cut(m.torso,V(.067,.029,.072))
-	k.cut(m.abdomen,V(.104,.086,.081))
-	k.box(c,V(.393,.14,.208),V(0,.484,.086),coal,{rx=.29})
+	k.cut(m.torso,V(.036,.029,.049))
+	k.cut(m.abdomen,V(.072,.086,.058))
+	k.box(c,V(.368,.132,.193),V(0,.484,.086),coal,{rx=.29})
 	k.box(c,V(.291,.087,.264),V(0,.485,-.015),coal)
-	k.box(m.waist,V(.341,.058,.259),V(0,.076,0),chalk)
-	k.box(m.waist,V(.408,.025,.286),V(0,.116,0),amber)
+	k.box(m.waist,V(.33,.058,.249),V(0,.076,0),chalk)
+	k.box(m.waist,V(.386,.025,.266),V(0,.116,0),amber)
 	for i,arm in m.arms do
 		local s=2*i-3
-		k.panel(arm[1],.223,.221,0,0,-.045,.76,wine)
-		k.panel(arm[1],.228,.226,0,0,.49,.62,chalk)
-		k.panel(arm[1],.223,.216,0,0,.71,1,amber)
-		k.panel(arm[2],.196,.195,0,0,0,.69,wine)
-		k.panel(arm[2],.202,.2,0,0,.55,.64,chalk)
-		k.box(c,V(.235,.046,.017),V(.095*s,.413,-.155),chalk,{rz=.47*s})
-		k.box(c,V(.013,.127,.014),V(.049*s,.438,-.174),amber,{rz=-.1*s})
+		k.panel(arm[1],.203,.201,0,0,-.045,.76,wine)
+		k.panel(arm[1],.208,.206,0,0,.49,.62,chalk)
+		k.panel(arm[1],.203,.196,0,0,.71,1,amber)
+		k.panel(arm[2],.179,.178,0,0,0,.69,wine)
+		k.panel(arm[2],.185,.184,0,0,.55,.64,chalk)
+		k.box(c,V(.235,.046,.017),V(.095*s,.413,-.143),chalk,{rz=.47*s})
+		k.box(c,V(.013,.127,.014),V(.049*s,.438,-.162),amber,{rz=-.1*s})
 	end
-	k.box(c,V(.123,.123,.026),V(0,.328,-.165),wine,{rz=.785})
-	k.box(c,V(.025,.109,.016),V(-.016,.324,-.187),chalk,{rz=-.5})
-	k.box(c,V(.025,.068,.016),V(.025,.317,-.187),amber,{rz=-.5})
+	k.box(c,V(.123,.123,.026),V(0,.328,-.153),wine,{rz=.785})
+	k.box(c,V(.025,.109,.016),V(-.016,.324,-.175),chalk,{rz=-.5})
+	k.box(c,V(.025,.068,.016),V(.025,.317,-.175),amber,{rz=-.5})
 end
 
 local function cargos(m,_,k)
-	k.box(m.hips[1],V(.484,.205,.313),V(0,-.046,0),khaki)
+	k.box(m.hips[1],V(.449,.205,.289),V(0,-.046,0),khaki)
 	for i,leg in m.legs do
 		local s=2*i-3
 		local a,b=leg[1],leg[2]
-		k.panel(a,.27,.325,.025*s,0,0,1.04,canvas)
-		k.panel(a,.087,.234,.164*s,0,.32,.78,khaki)
-		k.panel(a,.099,.242,.166*s,0,.32,.43,moss)
-		k.panel(a,.016,.047,.217*s,0,.395,.51,ink)
-		k.panel(b,.262,.315,.026*s,0,-.04,.87,canvas)
-		k.panel(b,.273,.329,.026*s,0,.54,.64,khaki,{rx=.09})
-		k.panel(b,.267,.314,.026*s,0,.69,.879,khaki,{rx=-.08})
-		k.panel(b,.241,.296,.024*s,0,.849,.95,canvas)
+		k.panel(a,.247,.293,.017*s,0,0,1.04,canvas)
+		k.panel(a,.073,.215,.142*s,0,.32,.78,khaki)
+		k.panel(a,.084,.221,.145*s,0,.32,.43,moss)
+		k.panel(a,.016,.047,.188*s,0,.395,.51,ink)
+		k.panel(b,.239,.29,.018*s,0,-.04,.87,canvas)
+		k.panel(b,.249,.299,.018*s,0,.54,.64,khaki,{rx=.09})
+		k.panel(b,.244,.286,.018*s,0,.69,.879,khaki,{rx=-.08})
+		k.panel(b,.226,.274,.017*s,0,.849,.95,canvas)
 	end
-	local strap=k.box(m.hips[1],V(.052,.311,.019),V(-.154,-.138,-.207),ink)
+	local strap=k.box(m.hips[1],V(.052,.311,.019),V(-.146,-.138,-.188),ink)
 	k.anim(function(t,motion)
-		strap.cf=CF(-.154,0,-.21)*rot(-motion.lift*.37,0,-.19+.085*math.sin(3*t)+motion.sway)*CF(0,-.143,0)
+		strap.cf=CF(-.146,0,-.189)*rot(-motion.lift*.37,0,-.19+.085*math.sin(3*t)+motion.sway)*CF(0,-.143,0)
 	end)
 end
 
@@ -208,11 +208,11 @@ end
 local function trainers(m,_,k)
 	for i,leg in m.legs do
 		local s,p=2*i-3,leg[3]
-		k.box(p,V(.238,.062,.371),V(0,-.048,-.008),ink)
-		k.box(p,V(.243,.041,.359),V(0,-.024,-.009),chalk)
-		k.box(p,V(.233,.08,.23),V(0,.029,-.045),wine)
+		k.box(p,V(.225,.062,.35),V(0,-.048,-.008),ink)
+		k.box(p,V(.23,.041,.344),V(0,-.024,-.009),chalk)
+		k.box(p,V(.22,.08,.221),V(0,.029,-.045),wine)
 		k.box(p,V(.154,.077,.109),V(0,.083,-.062),chalk,{rx=.28})
-		k.box(p,V(.013,.037,.164),V(.117*s,.024,-.035),amber,{rx=.22})
+		k.box(p,V(.013,.037,.164),V(.111*s,.024,-.035),amber,{rx=.22})
 		for j=0,2 do k.box(p,V(.154,.017,.024),V(0,.081+.014*j,-.124+.03*j),ink) end
 	end
 end
@@ -352,7 +352,7 @@ return {
 			k.box(m.head,V(.076,.029,.014),V(.026,.106,-.123),chalk,{rz=.18})
 			k.box(m.head,V(.032,.027,.014),V(.027,.106,-.131),khaki,{rz=.18})
 		end}},
-		top={"Home Team",{jacket=wine,sleeve=coal,belt=ink,build=hockey}},
+		top={"Home Team",{jacket=wine,sleeve=wine,belt=ink,build=hockey}},
 		back={"Paint Sling",{swatch=wine,build=sling}},
 		hands={"Bench Cuffs",{hands=coal,build=cuffs(coal,amber)}},
 		legs={"Stacked Cargos",{pants=canvas,build=cargos}},
