@@ -107,8 +107,9 @@ return function(Guns, kit, done, group, grip)
 				panel(n,.113,.074,.418,-.018,-.217,green)
 				panel(n,.106,.019,.331,.056,-.348,art.sage)
 				for j=0,3 do pin(n,.118,-.016,-.43+j*.085,black) end
-				panel(n,.062,.032,.136,-.126,.21,green,-.05)
-				panel(n,.079,.114,.05,-.072,.272,green,.2)
+				-- скобы «дырки под палец» уходят вместе с прикладом
+				table.insert(stock,panel(n,.062,.032,.136,-.126,.21,green,-.05))
+				table.insert(stock,panel(n,.079,.114,.05,-.072,.272,green,.2))
 				panel(n,.102,.016,.187,.043,.05,black)
 				panel(n,.099,.027,.154,-.061,-.318,black)
 				for _, side in {-1,1} do

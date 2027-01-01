@@ -271,7 +271,7 @@ local function drawLens(hud,size,amount,wide)
 end
 
 local function precision(c,blend)
-	local r=math.min(c.w,c.h)*.4435
+	local r=math.min(c.w,c.h)*.426
 	local hair=C(.025,.027,.035)
 	for _,s in {-1,1} do
 		c:line(4*s,0,r*s,0,hair,blend,1.3)
@@ -290,7 +290,7 @@ local function precision(c,blend)
 end
 
 -- У кратной оптики меньше увеличение и шире окно, чем у AWP
-local LENS_SIZE = { [2] = .965, [3] = .93, [5] = .887 }
+local LENS_SIZE = { [2] = .926, [3] = .893, [5] = .852 }
 local HAIR, AMBER = C(.025,.027,.035), C(1,.30,.15)
 
 -- 2x: толстые стойки и красный шеврон
@@ -424,9 +424,11 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 			-- кратная оптика рисует сетку в своей линзе, здесь только коллиматоры
 			if optic ~= "scope" then
 				if optic == "holo" then
+					-- голографическая марка: кольцо, четыре риски и точка
+					c:arc(0,0,16,0,math.pi*2,40,red,.9,1.6)
 					for _,s in {-1,1} do
-						c:line(8*s,-3,8*s,3,red,.93,2)
-						c:line(-3,8*s,3,8*s,red,.93,2)
+						c:line(13*s,0,21*s,0,red,.93,2)
+						c:line(0,13*s,0,21*s,red,.93,2)
 					end
 				end
 				c:circle(0,0,3.8,red,.2)
