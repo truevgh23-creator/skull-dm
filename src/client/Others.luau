@@ -149,7 +149,10 @@ function Others:dress(actor)
 	Guns.tint(actor.wall_hand, Skins.dress(actor.model, nodes, actor.skin, actor.gun_skin, actor.wear))
 end
 
+-- Network tables are fresh instances even on respawns with unchanged cosmetics.
 local function same_wear(a, b): boolean
+	if a == b then return true end
+	if type(a) ~= "table" or type(b) ~= "table" then return false end
 	for slot, id in a do
 		if b[slot] ~= id then
 			return false
@@ -181,7 +184,7 @@ function Others:look(id: number, skin: number, gun_skin, loadout, mods, wear,tal
 		self:arm(actor)
 	end
 	wear = wear or {}
-	if rearm or actor.skin ~= skin or actor.gun_skin ~= gun_skin or not same_wear(actor.wear, wear) then
+	if rearm or actor.skin ~= skin or not same_wear(actor.gun_skin, gun_skin) or not same_wear(actor.wear, wear) then
 		actor.skin, actor.gun_skin, actor.wear = skin, gun_skin, wear
 		self:dress(actor)
 	end
@@ -261,16 +264,20 @@ function Others:snapshot(list, time: number)
 		if not actor then
 			continue
 		end
-		actor.last_seen = self.time
 		entry.time = time
 		local samples = actor.samples
 		local last = samples[#samples]
 		if last and (last.time >= time) then
 			continue
 		end
+		actor.last_seen = self.time
+		-- Protection is server state, not an interpolated part of the pose.
+		actor.safeFlag = bit32.band(entry.flags, Net.SAFE)
+		actor.flags = bit32.bor(bit32.band(actor.flags, bit32.bnot(Net.SAFE)), actor.safeFlag)
 		-- телепорт (появление): не тянем модель через весь город
 		if not last or (entry.pos - last.pos).Magnitude > 6 then
 			table.clear(samples)
+			actor.drawAt, actor.seen_at = nil, nil
 		end
 		table.insert(samples, entry)
 		if #samples > 20 then
@@ -356,6 +363,7 @@ function Others:hide(actor)
 		actor.model.root.visible = false
 		actor.model.root:render(actor.root, actor.holder)
 	end
+	actor.drawAt = nil
 	actor.seen = false
 	actor.line.Enabled = false
 	actor.show_bars(0, 0, false)
@@ -467,13 +475,18 @@ function Others:ray(from: Vector3, to: Vector3, wallDistance: number?)
 		-- хитбокс на каждый видимый блок в той позе, что на экране
 		if not actor.dummy and actor.boxes_frame ~= self.frame_no then
 			actor.boxes_frame = self.frame_no
-			table.clear(actor.boxes)
-			for _, part in actor.model:hit_parts(actor.root) do
-				local box = World.makeBox(part.cf, part.size)
-				box.zone = part.zone
-				box.coreHalf = part.coreHalf
-				table.insert(actor.boxes, box)
+			local parts = actor.model:hit_parts(actor.root, actor.hitScratch)
+			actor.hitScratch = parts
+			-- Ray-only boxes don't need the spatial grid's world bounds.
+			for i, part in parts do
+				local box = actor.boxes[i] or {}
+				local cf, half = part.cf, part.size * .5
+				box.c, box.r, box.u, box.b = cf.Position, cf.RightVector, cf.UpVector, -cf.LookVector
+				box.hx, box.hy, box.hz = half.X, half.Y, half.Z
+				box.zone, box.coreHalf = part.zone, part.coreHalf
+				actor.boxes[i] = box
 			end
+			for i = #actor.boxes, #parts+1, -1 do actor.boxes[i] = nil end
 		end
 		for _, box in actor.boxes do
 			local at, normal, inside = World.rayBox(box, from, dir)
@@ -483,7 +496,11 @@ function Others:ray(from: Vector3, to: Vector3, wallDistance: number?)
 			-- Край рукава не должен перехватывать точный выстрел в голову.
 			local direct, face = at, normal
 			if box.coreHalf then
-				direct, face = World.rayBox(box, from, dir, box.coreHalf)
+				local inCore
+				direct, face, inCore = World.rayBox(box, from, dir, box.coreHalf)
+				if inCore then direct, face = 0, -dir.Unit end
+			elseif inside then
+				direct, face = 0, -dir.Unit
 			end
 			if direct and direct < best and direct <= visibleEnd then
 				best = direct
@@ -779,7 +796,8 @@ local function update_outline(actor, delta: number)
 		actor.line.FillColor = color
 		shown = true
 	end
-	actor.line.FillTransparency = 1 - .63 * (1 - clamp((actor.blink - .065) / .32, 0, 1))
+	local fill = 1 - .63 * (1 - clamp((actor.blink - .065) / .32, 0, 1))
+	if actor.lastFill ~= fill then actor.line.FillTransparency, actor.lastFill = fill, fill end
 	if actor.line.OutlineColor ~= color then
 		actor.line.OutlineColor = color
 	end
@@ -844,6 +862,7 @@ function Others:update_actor(actor, delta: number, time: number)
 		velocity = actor.velocity:Lerp(velocity, 1 - exp(-10 * delta))
 	end
 	actor.seen_at = time
+	flags = bit32.bor(bit32.band(flags, bit32.bnot(Net.SAFE)), actor.safeFlag or 0)
 	actor.pos, actor.pitch, actor.model_yaw, actor.flags, actor.slot, actor.velocity = pos, pitch, model_yaw, flags, slot, velocity
 	actor.lean_x,actor.leanV = Mathx.damp(actor.lean_x,actor.leanV,lean,40,delta)
 	actor.slide,actor.slideV = Mathx.damp(actor.slide,actor.slideV,has(flags, Net.SLIDE),if has(flags, Net.SLIDE)==1 then 24 else 15,delta)
@@ -911,11 +930,10 @@ function Others:update_actor(actor, delta: number, time: number)
 	local blade = actor.guns[actor.slot] or actor.guns[1]
 	actor.trail = if actor.swing then Stance.trail(blade, blade.node:world(actor.root), actor.swing, actor.trail) else nil
 	-- чужой лазерный прицел светит: по лучу видно, откуда целятся
-	local held = actor.guns[actor.slot] or actor.guns[1]
-	if held.beam then
-		Guns.beam(held, held.node:world(actor.root), self.world)
+	if blade.beam then
+		Guns.beam(blade, blade.node:world(actor.root), self.world)
 	end
-	model.root:render(actor.root, actor.holder)
+	actor.poseFrame = self.frame_no
 	if actor.rope_to then
 		actor.rope = actor.rope or Utility.make_rope(self.folder)
 		local from = model.upper:world(actor.root) * (actor.rope_hand or V(-0.2, 0.35, -0.3))
@@ -989,8 +1007,9 @@ function Others:fire(id: number, kind: string, points)
 		actor.kicks[actor.side] = 1
 		muzzle_at = held.guns[actor.side].cf * (held.muzzles[actor.side] - V(held.gun_x[actor.side], 0, 0))
 	end
-	if self.emitCase then self.emitCase(kind,held.node:world(actor.root),actor.side) end
- local muzzle = held.node:world(actor.root):PointToWorldSpace(muzzle_at)
+	local gunFrame = held.node:world(actor.root)
+	if self.emitCase then self.emitCase(kind,gunFrame,actor.side) end
+	local muzzle = gunFrame:PointToWorldSpace(muzzle_at)
 	local gun = Arsenal.GUNS[kind]
 	if kind == "bot" then
 		local from, direction = points[1], points[2]
@@ -1154,7 +1173,12 @@ function Others:update(delta: number)
 	self.frame_no += 1
 	-- Slow down briefly on jitter instead of rewinding an already displayed target.
 	local goal = self.time - (self.offset or 0) - MIN_DELAY - (self.jitter or 0)
-	local time = if self.renderTime and math.abs(goal-self.renderTime)<GONE then clamp(goal,self.renderTime,self.renderTime+delta*1.15) else goal
+	local time = goal
+	if self.renderTime and math.abs(goal - self.renderTime) < GONE then
+		-- Absorb jitter gradually; don't stop the whole roster for a late packet.
+		local nominal = self.renderTime + delta
+		time = nominal + clamp(goal - nominal, -delta*.15, delta*.15)
+	end
 	self.renderTime = time
 	if self.hidden then
 		return
@@ -1172,6 +1196,40 @@ function Others:update(delta: number)
 	self:move_bullets(delta)
 end
 
+-- Use the final camera, including spectating and stretch. Never throttle
+-- simulation, hitboxes, nearby rigs or a rig crossing the edge of the view.
+local function inView(camera, pos, xSlope, ySlope)
+	local p = camera:PointToObjectSpace(pos * S) / S
+	if p.Magnitude < 10 then return true end
+	local z = -p.Z
+	return z > -3 and math.abs(p.X) <= (z+3)*xSlope+3 and math.abs(p.Y) <= (z+3)*ySlope+3
+end
+
+function Others:drawModels(camera, fov, scale, viewport)
+	if self.hidden or #self.list == 0 then return end
+	local slope = math.tan(math.rad(fov)*.5)
+	local xSlope = slope * viewport.X / max(viewport.Y, 1)
+	local ySlope = slope / scale
+	local parts, frames = self.drawParts, self.drawFrames
+	if not parts then
+		parts, frames = {}, {}
+		self.drawParts, self.drawFrames = parts, frames
+	end
+	table.clear(parts)
+	table.clear(frames)
+	for _,actor in self.list do
+		if actor.poseFrame ~= self.frame_no or not actor.present or actor.dead then continue end
+		actor.inView = inView(camera, actor.pos, xSlope, ySlope)
+		if actor.inView or not actor.drawAt or self.time >= actor.drawAt
+			or inView(camera, actor.lastDrawPos, xSlope, ySlope) then
+			actor.model.root:queueRender(actor.root, actor.holder, parts, frames)
+			actor.lastDrawPos = actor.pos
+			actor.drawAt = self.time + .05 + (actor.id % 7) * .003
+		end
+	end
+	if #parts > 0 then workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged) end
+end
+
 -- Кто сейчас на виду у камеры (eye в метрах). За кадр проверяем по нескольку бойцов
 function Others:watch(eye: Vector3, count: number)
 	if self.hidden then
@@ -1181,7 +1239,7 @@ function Others:watch(eye: Vector3, count: number)
 		self.watched = self.watched % #self.list + 1
 		local actor = self.list[self.watched]
 		local seen = false
-		if actor.present and not actor.dead then
+		if actor.present and not actor.dead and actor.inView ~= false then
 			local side = rotY(actor.model_yaw).RightVector * 0.24
 			seen = Marks.seen(self.world, eye, {
 				actor.pos + V(0, 0.82, 0), actor.pos + V(0, 0.35, 0), actor.pos + V(0, 0.45, 0) + side,
@@ -1192,12 +1250,14 @@ function Others:watch(eye: Vector3, count: number)
 				seen = false
 			end
 		end
-		if seen ~= actor.seen then
+		local changed = seen ~= actor.seen
+		if changed then
 			actor.seen = seen
 			actor.line.Enabled = seen
-			actor.show_bars(actor.shield / actor.max_shield, max(actor.hp, 0) / actor.max_hp, seen, actor.max_shield, actor.max_hp)
-		elseif seen then
-			actor.show_bars(actor.shield / actor.max_shield, max(actor.hp, 0) / actor.max_hp, true, actor.max_shield, actor.max_hp)
+		end
+		if changed or seen then
+			actor.show_bars(actor.shield / actor.max_shield, max(actor.hp, 0) / actor.max_hp,
+				seen, actor.max_shield, actor.max_hp, bit32.band(actor.flags, Net.SAFE) ~= 0)
 		end
 	end
 end

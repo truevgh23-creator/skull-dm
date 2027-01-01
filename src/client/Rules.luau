@@ -14,8 +14,6 @@ local Rules = {
 	SG_DELAY = 0.9,
 	SG_PELLETS = 10,
 	SG_PELLET_DAMAGE = 17,
-	SG_FULL_RANGE = 2.5,
-	SG_HALF_RANGE = 6.0,
 
 	ZONE = { head = 1.5, body = 1.0, limb = 0.75 },
 
@@ -65,18 +63,6 @@ function Rules.arrow(speed: number, spec): number
 	end
 	local k = math.clamp((speed - spec.min_speed) / (spec.speed - spec.min_speed), 0, 1)
 	return spec.min_damage + (spec.damage - spec.min_damage) * k
-end
-
--- Насколько слабеет дробь с расстоянием (в метрах)
-function Rules.falloff(distance: number): number
-	local full, half = Rules.SG_FULL_RANGE, Rules.SG_HALF_RANGE
-	if distance <= full then
-		return 1
-	end
-	if distance <= half then
-		return 1 - 0.5 * (distance - full) / (half - full)
-	end
-	return math.max(0.5 - 0.25 * (distance - half) / half, 0.25)
 end
 
 return Rules

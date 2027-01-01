@@ -499,9 +499,53 @@ end
 local CONTACT = require(script.Parent.GadgetRules).kick.contact
 local FLIP_TIME,ROLL_TIME = .50,.60
 
+-- Cache only animated joints. Draw between the two physics poses without
+-- feeding render-rate transforms back into movement, recoil or the hit tests.
+function Stickman:savePose()
+	if not self.joints then
+		local joints = {self.root, self.upper, self.chest, self.waist, self.head}
+		for side = 1, 2 do
+			for _, node in self.legs[side] do table.insert(joints, node) end
+			for _, node in self.arms[side] do table.insert(joints, node) end
+		end
+		self.joints = joints
+	end
+	for _, node in self.joints do
+		node.prevPose = node.cf
+		node.prevSize = node.size
+	end
+end
+
+function Stickman:blendPose(t)
+	if not self.joints or t >= 1 then return false end
+	for _, node in self.joints do
+		node.simPose = node.cf
+		node.cf = node.prevPose:Lerp(node.simPose, t)
+		if node.prevSize and node.size ~= node.prevSize then
+			node.simSize = node.size
+			node.size = node.prevSize:Lerp(node.simSize, t)
+		end
+	end
+	return true
+end
+
+function Stickman:restorePose()
+	for _, node in self.joints do
+		node.cf = node.simPose
+		if node.simSize then node.size, node.simSize = node.simSize, nil end
+	end
+end
+
+function Stickman:releaseTrick()
+	if not self.trick then return end
+	self.trickExit, self.foldFrom = self.root.cf, self.flipFold
+	self.trick, self.trickFrom, self.trickTime = nil, nil, 0
+end
+
 function Stickman:acrobat(kind)
 	-- При раннем приземлении продолжаем уже начатый оборот через плечо.
-	if kind == "roll" and self.trick == "flip" and self.trickTime < FLIP_TIME*.82 then
+	if kind == "roll" and self.trick == "flip" then
+		if self.trickTime >= FLIP_TIME*.82 then return end
 		self.trickTime *= ROLL_TIME/FLIP_TIME
 		self.trick,self.touchdown = "roll",self.trickTime
 		return
@@ -531,8 +575,7 @@ function Stickman:animate(delta: number, local_velocity: Vector3, lean_x: number
 	if self.climbing and (self.trick or self.trickExit) then
 		self:acrobat(nil)
 	elseif self.trick and (wl > .4 or sl > .3) then
-		self.trickExit,self.foldFrom = self.root.cf,self.flipFold
-		self.trick,self.trickFrom,self.trickTime = nil,nil,0
+		self:releaseTrick()
 	end
 	if self.trickExit then
 		self.trickTime += delta
@@ -971,8 +1014,9 @@ end
 local HIT_MARGIN = { head = 0.008, body = 0.012, limb = 0.012 }
 
 -- Все блоки с зоной попадания: по ним строятся хитбоксы
-function Stickman:hit_parts(root: CFrame)
-	local list = {}
+-- The body nodes persist across outfits. Reuse classification and scratch
+-- records for the crosshair trace and the entire pellet fan.
+local function classify(self)
 	local head = {}
 	local function mark(node)
 		head[node] = true
@@ -994,18 +1038,29 @@ function Stickman:hit_parts(root: CFrame)
 			hair[node] = true
 		end
 	end
+	self.hitGroups = {head=head, limbs=limbs, hair=hair}
+end
+
+function Stickman:hit_parts(root: CFrame, reuse)
+	if not self.hitGroups then classify(self) end
+	local groups = self.hitGroups
+	local list, n = reuse or {}, 0
 	self.root:walk(root, Vector3.one, true, function(node, cf, scale, visible)
 		local size = node.size * scale
 		-- наряд и эффекты не в счёт: что ни надень, попасть одинаково легко
-		if node.cosmetic or node.role == "fx" or not (visible or hair[node]) then
+		if node.cosmetic or node.role == "fx" or not (visible or groups.hair[node]) then
 			return
 		end
 		if min(size.X, size.Y, size.Z) >= 0.02 then
-			local zone = if head[node] then "head" elseif limbs[node] then "limb" else "body"
+			local zone = if groups.head[node] then "head" elseif groups.limbs[node] then "limb" else "body"
 			local padded = size + Vector3.one * (2 * HIT_MARGIN[zone])
-			table.insert(list, { cf = cf, size = padded, coreHalf = size * 0.5, zone = zone })
+			n += 1
+			local item = list[n] or {}
+			item.cf, item.size, item.coreHalf, item.zone = cf, padded, size * .5, zone
+			list[n] = item
 		end
 	end, false, true)
+	for i = #list, n+1, -1 do list[i] = nil end
 	return list
 end
 

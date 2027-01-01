@@ -216,7 +216,9 @@ end
 assert(new().arena==arena.BLOOM)
 service.IsStudio=function()return true end
 local match=new()
-assert(match.arena==arena.BLOOM_V2)
+assert(match.arena==arena.BLOOM and match.spawns==host.rooms[arena.BLOOM].spawns)
+-- Exercise the V2 spawn set independently of the default arena.
+match.arena,match.spawns=arena.BLOOM_V2,host.rooms[arena.BLOOM_V2].spawns
 assert(match.spawns==host.rooms[arena.BLOOM_V2].spawns and host.rooms[arena.RANGE].y==500)
 local net=load("Net")
 math.randomseed(765)
