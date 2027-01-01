@@ -343,7 +343,7 @@ Guns.TOSS = {
 Guns.DROP_AT = { rifle = { 0.28, 0.45 }, smg = { 0.30, 0.48 }, revolver = { 0.19, 0.42 }, lmg = { 0.25, 0.48 } }
 
 -- Поворот и сдвиг на доле t; третьим числом прокрутка пистолета на пальце
-function Guns.flourish(kind: string, t: number): (Vector3, Vector3, number)
+local function flourish(kind: string, t: number): (Vector3, Vector3, number)
 	local list = FLOURISH[kind]
 	local twirl = 0
 	if kind == "revolver" then
@@ -365,6 +365,23 @@ function Guns.flourish(kind: string, t: number): (Vector3, Vector3, number)
 end
 
 -- Пистолет прокручивают на пальце: крутится ствол, а кисти остаются на месте
+local Arsenal = require(script.Parent.Arsenal)
+local reloadPoses = {
+ -- pitch, yaw, roll, lift, pull back, second impulse time
+ rifles={.14,.28,-.38,.04,.04,.73}, small={.27,-.16,-.51,.06,.02,.66},
+ pistols={.44,.32,.26,.06,.08,.78}, shotguns={-.12,.17,.56,-.03,.08,.63},
+ machine={-.24,-.26,-.32,-.05,.11,.80}, heavy={.36,.41,-.14,-.07,.15,.69},
+ special={-.17,.13,.61,.025,.06,.70}, marksman={.09,-.34,.32,.01,.095,.84},
+}
+function Guns.flourish(kind,t)
+ local a,b,spin=flourish(kind,t)
+ local p=reloadPoses[Arsenal.category(kind)]
+ if not p or t<=0 or t>=1 then return a,b,spin end
+ local k=Mathx.smoothstep(0,.23,t)*(1-Mathx.smoothstep(p[6],1,t))
+ local insert=math.max(0,1-math.abs(t-p[6])/.09)^2
+ local pull=math.sin(math.pi*Mathx.smoothstep(.22,p[6],t))
+ return a+V(p[1]*k+.13*insert,p[2]*pull,p[3]*k),b+V(-.045*pull,p[4]*k+.033*insert,p[5]*pull),spin
+end
 local TWIRL_AT = V(0, -0.045, 0.031)
 -- выдвижной щит: раскрывается из середины, k 0..1
 function Guns.deploy(plate, k: number)
@@ -954,8 +971,16 @@ local function strip(parts)
 end
 
 function Guns.attach(parts, gun: string, equipped)
+	if parts.node.paintMarks then
+		for _,mark in parts.node.paintMarks do mark:remove() end
+	end
+	parts.node.paintMarks,parts.node.lookKey=nil,nil
+	parts.node.decorBodies=parts.guns
 	strip(parts)
 	parts.node.finish = equipped.finish
+	parts.node.volt = gun=="revolver" and require(script.Parent.Config).values.volt
+	parts.node.surfacesReady=nil
+	parts.node.weaponKind=gun
 	local at = ANCHORS[gun]
 	local node = parts.node
 	local function add(parent, size: Vector3, pos: Vector3, color: Color3, role: string?)
@@ -1008,52 +1033,9 @@ function Guns.attach(parts, gun: string, equipped)
 			end
 		end
 	end
- if gun=="revolver" and require(script.Parent.Config).values.volt then
- add(node,V(.081,.046,.172),V(0,.05,-.161),C(.075,.13,.24),"glass")
- for _,side in {-1,1} do
- for i=0,9 do
- local h=if i<5 then i*.005 else (i-5)*.005
- neon(node,V(.004,.009,.017),V(.042*side,.043+h,-.096-.014*i),C(.24,.79,1))
- end end
- neon(node,V(.084,.051,.009),V(0,.051,-.244),C(.23,.82,1))
- end
-	-- Relief inlays on the side faces follow moving groups and never cover sights.
-	if equipped.finish then
-		local surfaces = {}
-		local function gather(parent)
-			for _, child in parent.children do
-				local s = child.size
-				if s and s.Y >= .028 and s.Z >= .095 and child.role ~= "glass" and child.role ~= "hand" then
-					table.insert(surfaces,child)
-				elseif not s then gather(child) end
-			end
-		end
-		gather(node)
-		table.sort(surfaces,function(a,b) return a.size.Y*a.size.Z > b.size.Y*b.size.Z end)
-		for index=1,math.min(5,#surfaces) do
-			local panel = surfaces[index]
-			local w,h,d = panel.size.X,panel.size.Y,panel.size.Z
-			for _,side in {-1,1} do
-				local x = (w/2+.003)*side
-				for j=-1,1 do
-					local z = d*j*.265
-					if equipped.finish == "kintsugi" then
-						local seam = neon(panel,V(.006,.006,d*.305),V(x,0,z),C(1,.63,.1))
-						seam.cf *= Mathx.rotX((if j==0 then -1 else 1)*math.atan(.21*h/d*4))
-					elseif equipped.finish == "prism" then
-						local size = math.min(h*.61,d*.164)
-						local jewel = add(panel,V(.012,size,size),V(x,0,z),C(.41,.94,1),"glass")
-						jewel.cf *= Mathx.rotX(math.pi/4)
-						jewel.material,jewel.reflect = Enum.Material.DiamondPlate,.4
-					else
-						local width = math.min(h*.47,d*.12)
-						local ember = neon(panel,V(.006,width,width),V(x,0,z),C(1,.045,.18))
-						ember.cf *= Mathx.rotX(math.pi/4)
-						add(ember,V(.005,width*.72,width*.72),V(side*.005,0,0),BLACKOUT,"glass")
-					end
-				end
-			end
-		end
+	if node.volt then
+		add(node,V(.081,.046,.172),V(0,.05,-.161),C(.075,.13,.24),"glass")
+		neon(node,V(.084,.051,.009),V(0,.051,-.244),C(.23,.82,1))
 	end
 	local sight = equipped.sight
 	if sight then

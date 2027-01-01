@@ -74,3 +74,45 @@ assert(writes==1)
 for t=32,60 do profiles:flushChanges(1,profile,t) end
 assert(writes==2)
 print("Idle, coalesced and trailing profile writes passed")
+
+-- Exercise admin hotkeys and both local actions without a server remote.
+assert(config.keys.finale_test==nil)
+local nodes={}
+env.Instance={new=function(class,parent)
+	local widget={ClassName=class,Parent=parent,Activated=event(),AbsoluteSize={X=1366,Y=768},
+		GetPropertyChangedSignal=function()return event() end}
+	table.insert(nodes,widget)
+	return widget
+end}
+env.UDim2,env.UDim,env.Vector2=r.UDim2,r.UDim,r.Vector2
+services.Heartbeat=event()
+services.LocalPlayer.WaitForChild=function()return {}end
+env.require=function(key)
+	if key=="Input" then return input end
+	if key=="Theme" then return {} end
+	return load(key)
+end
+local preview,done
+local Admin=module("Admin")
+local refresh=Admin.new({admin={}},function()error("unexpected remote")end,function(kind,close)
+	if kind=="stop" then done() preview=nil else preview,done=kind,close end
+	return true
+end)
+refresh({})
+local function click(name)
+	for _,n in nodes do
+		if n.Text==name then n.Activated.fire() return end
+	end
+	error("missing button "..name)
+end
+press(r.Enum.KeyCode.K)
+assert(not input.adminOpen and not preview)
+for _,item in {{"Match finale","victory"},{"Death recap","death"}} do
+	press(r.Enum.KeyCode.F4)
+	assert(input.adminOpen)
+	click(item[1])
+	assert(preview==item[2] and not input.adminOpen)
+	press(r.Enum.KeyCode.F4)
+	assert(not input.adminOpen and preview==nil)
+end
+print("OK F4 local preview buttons, cancellation and removed K shortcut")

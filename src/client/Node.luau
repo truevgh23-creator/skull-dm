@@ -86,7 +86,11 @@ function Node:walk(parent_cf: CFrame, scale: Vector3, shown: boolean, fn, render
 	local cf = if scale == Vector3.one then parent_cf * self.cf else parent_cf * (self.cf.Rotation + self.cf.Position * scale)
 	local visible = shown and self.visible
 	if self.size then
-		fn(self, cf, scale, visible, fade)
+		if self.visualGrow and not hitTest and self.size.X>0 and self.size.Y>0 and self.size.Z>0 then
+   fn(self,cf*CFrame.new(self.visualShift*scale),scale*(Vector3.one+self.visualGrow/self.size),visible,fade)
+  else
+   fn(self, cf, scale, visible, fade)
+  end
 	end
 	if #self.children > 0 then
 		local inner = if self.scale then scale * self.scale else scale
@@ -99,6 +103,14 @@ end
 local function makePart(node, folder)
 	local part = Instance.new("Part")
 	part.Anchored = true
+	if node.primitive then part.Shape=node.primitive end
+	if node.oval then
+		local mesh=Instance.new("SpecialMesh")
+		mesh.MeshType=Enum.MeshType.Sphere
+		part.Size=Vector3.one
+		mesh.Parent=part
+		node.mesh=mesh
+	end
 	part.CanCollide = false
 	part.CanQuery = false
 	part.CanTouch = false
@@ -149,7 +161,7 @@ function Node:render(root: CFrame, folder: Instance)
 		local size = node.size * scale * S
 		if drawn.size ~= size then
 			drawn.size = size
-			part.Size = size
+			if node.oval then node.mesh.Scale=size else part.Size = size end
 		end
 		table.insert(parts, part)
 		table.insert(frames, Mathx.studs(cf))

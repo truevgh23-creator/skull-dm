@@ -191,3 +191,29 @@ for _,side in {-1,1} do
 	assert(mathx.flat(p.body.vel).Magnitude>=speed-.001)
 end
 print("Wall ride free look, kick momentum and delayed jump passed")
+
+-- Exercise the pending wall action as well as manual slide requests.
+for _,cd in {1.5,.4,.001,0} do
+ for _,bypass in {false,true} do
+  local p=fixture()
+  p.sliding=false
+  p.since_slide=2
+  p.slide_cooldown=cd
+  p.admin={slide=bypass}
+  p.sprint_speed=function()return 9 end
+  local starts=0
+  p.slide_audio={play=function()starts+=1 end,stop=function()end}
+  local wall=setmetatable({player=p,action="slide",flight=true},Wall)
+  assert(wall:landed() and not wall:landed())
+  p:start_slide(forward)
+  assert(p.sliding==(cd==0 or bypass) and p.slide_cooldown==cd)
+  if not p.sliding then
+   assert(starts==0 and p.height==1.9)
+   p.slide_cooldown=0
+   p:start_slide(forward)
+  end
+  p:start_slide(-forward)
+  assert(p.sliding and p.slide_dir==forward and starts==1)
+ end
+end
+print("OK pending wall slides respect the cooldown and Instant Slide")

@@ -123,13 +123,17 @@ function Marks.bars(folder: Instance, at: Vector3, name: string?)
 	anchor.Anchored = true
 	anchor.CanCollide = false
 	anchor.CanQuery = false
+	anchor.CanTouch = false
 	anchor.Transparency = 1
 	anchor.Size = Vector3.one * 0.1
 	anchor.CFrame = CFrame.new(at * S)
 	anchor.Parent = folder
-	-- размер в студах плюс пиксели: вблизи крупнее, а вдали полоска всё равно читается
+	-- Fixed pixel footprint. The bottom of the bar is above the projected root anchor.
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.new(0.72 * S, 56, 0.13 * S, 13)
+	gui.Size = UDim2.fromOffset(86, 40)
+	gui.SizeOffset = Vector2.new(0, .5)
+	gui.Enabled = false
+	gui.Adornee = anchor
 	gui.LightInfluence = 0
 	gui.MaxDistance = 600
 	gui.ClipsDescendants = false
@@ -139,8 +143,8 @@ function Marks.bars(folder: Instance, at: Vector3, name: string?)
 		title = Instance.new("TextLabel")
 		title.BackgroundTransparency = 1
 		title.AnchorPoint = Vector2.new(0.5, 1)
-		title.Position = UDim2.new(0.5, 0, 0, -2)
-		title.Size = UDim2.new(1.8, 0, 0.95, 4)
+		title.Position = UDim2.new(0.5, 0, 0, 18)
+		title.Size = UDim2.new(1.8, 0, 0, 18)
 		title.Font = Enum.Font.GothamBlack
 		title.TextScaled = true
 		title.TextColor3 = C(1, 1, 1)
@@ -149,24 +153,25 @@ function Marks.bars(folder: Instance, at: Vector3, name: string?)
 		title.Parent = gui
 	end
 	local panel = box(gui, C(0, 0, 0), 1)
-	panel.AnchorPoint = Vector2.new(0.5, 0.5)
-	panel.Position = UDim2.fromScale(0.5, 0.5)
-	panel.Size = UDim2.fromScale(1, 1)
+	panel.AnchorPoint = Vector2.new(0.5, 1)
+	panel.Position = UDim2.new(0.5,0,1,-2)
+	panel.Size = UDim2.new(1,0,0,17)
 	panel.BackgroundTransparency = 0.1
 	round(panel, 4)
 	local edge = Instance.new("UIStroke")
 	edge.Color = C(0, 0, 0)
 	edge.Thickness = 1.5
 	edge.Parent = panel
-	local scale = Instance.new("UIScale")
-	scale.Parent = panel
 
 	local shield = row(panel, SHIELD)
 	shield.back.Position = UDim2.new(0, 2, 0, 2)
-	shield.back.Size = UDim2.new(1, -4, 0.38, -2)
+	shield.back.Size = UDim2.new(1,-4,0,5)
+	shield.back.Name,shield.fill.Name="Shield","Fill"
+	shield.back.BackgroundColor3=C(.055,.105,.17)
 	local hp = row(panel, HP_HIGH)
-	hp.back.Position = UDim2.new(0, 2, 0.38, 1)
-	hp.back.Size = UDim2.new(1, -4, 0.62, -3)
+	hp.back.Position = UDim2.fromOffset(2,8)
+	hp.back.Size = UDim2.new(1,-4,0,7)
+	hp.back.Name,hp.fill.Name="Health","Fill"
 
 	-- осколки разбитого щита
 	local shards = {}
@@ -177,7 +182,7 @@ function Marks.bars(folder: Instance, at: Vector3, name: string?)
 		shards[i] = shard
 	end
 
-	local last, pop, broke, visible = 0, 0, 0, false
+	local last, broke, visible = 0, 0, false
 	local function show(shield_part: number, hp_part: number, shown: boolean, max_shield: number?, max_hp: number?)
 		gui.Enabled = shown
 		if not shown then
@@ -191,11 +196,8 @@ function Marks.bars(folder: Instance, at: Vector3, name: string?)
 		last, visible = now, true
 		shield_part, hp_part = math.clamp(shield_part, 0, 1), math.clamp(hp_part, 0, 1)
 		if snap then
-			pop, broke = 0, 0
+			broke = 0
 		else
-			if shield_part < shield.value or hp_part < hp.value then
-				pop = 1
-			end
 			if shield.value > 0 and shield_part <= 0 then
 				broke = 1
 			end
@@ -215,15 +217,13 @@ function Marks.bars(folder: Instance, at: Vector3, name: string?)
 			title.TextColor3 = C(1, 1, 1):Lerp(C(1.0, 0.45, 0.4), if low then 0.4 + beat * 0.6 else 0)
 		end
 
-		pop = math.max(pop - delta * 7, 0)
-		scale.Scale = 1 + 0.22 * pop * pop
 		broke = math.max(broke - delta * 2.6, 0)
 		for i, shard in shards do
 			shard.Visible = broke > 0
 			if broke > 0 then
 				local t = 1 - broke
 				local angle = i / #shards * math.pi * 2 + 0.3
-				shard.Position = UDim2.new(0.5 + math.cos(angle) * (0.3 + t * 0.55), 0, 0.3 + math.sin(angle) * (0.5 + t * 2.2), t * t * 14)
+				shard.Position = UDim2.new(0.5 + math.cos(angle) * (0.3 + t * 0.55), 0, 0, 25 + math.sin(angle) * (3 + t * 19) + t * t * 14)
 				local size = 3 + 6 * broke
 				shard.Size = UDim2.fromOffset(size, size)
 				shard.Rotation = i * 40 + t * 260
@@ -231,6 +231,7 @@ function Marks.bars(folder: Instance, at: Vector3, name: string?)
 			end
 		end
 	end
+	require(script.Parent.Projection).bind(gui,anchor)
 	return show, anchor
 end
 

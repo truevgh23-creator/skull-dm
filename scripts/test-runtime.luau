@@ -18,7 +18,7 @@ local function load(name)
 	if modules[name] then return modules[name] end
 	local source = fs.readFile("src/" .. (paths[name] or "client/") .. name .. ".luau")
 	local env = {
-		Vector3 = V, CFrame = CF, Color3 = roblox.Color3, Enum = roblox.Enum,
+		NumberRange=roblox.NumberRange, Vector3 = V, CFrame = CF, Color3 = roblox.Color3, Enum = roblox.Enum,
 		Random = { new = function() return random end }, Vector2 = roblox.Vector2,
 		UDim2 = roblox.UDim2, UDim = roblox.UDim,
 		ColorSequence = roblox.ColorSequence, NumberSequence = roblox.NumberSequence,

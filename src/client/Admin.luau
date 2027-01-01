@@ -10,9 +10,10 @@ local rows = {
 	{"abilities", "Instant gadgets & dash"},
 	{"slide", "Instant slide"},
 	{"speed", "Speed meter"},
+	{"dummy", "Respawn NPC here"},
 }
 
-function Admin.new(player, request)
+function Admin.new(player, request, demo)
 	local screen = Instance.new("ScreenGui")
 	screen.Name = "MovementTools"
 	screen.ResetOnSpawn = false
@@ -38,7 +39,7 @@ function Admin.new(player, request)
 	local panel = Instance.new("Frame")
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.Position = UDim2.fromScale(0.5, 0.5)
-	panel.Size = UDim2.fromOffset(310, 276)
+	panel.Size = UDim2.fromOffset(310, 405)
 	panel.BackgroundColor3 = Theme.Panel
 	panel.BackgroundTransparency = 0.04
 	panel.Visible = false
@@ -46,11 +47,11 @@ function Admin.new(player, request)
 	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 14)
 	local scale = Instance.new("UIScale", panel)
 	local function resize()
-		scale.Scale = math.clamp(math.min(screen.AbsoluteSize.X / 334, screen.AbsoluteSize.Y / 300), 0.4, 1)
+		scale.Scale = math.clamp(math.min(screen.AbsoluteSize.X / 334, screen.AbsoluteSize.Y / 429), 0.4, 1)
 	end
 	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 	resize()
-	local title = label(panel, "MOVEMENT LAB", 20, 10, 200, 36)
+	local title = label(panel, "ADMIN LAB", 20, 10, 200, 36)
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.FontFace = Theme.Display
 	title.TextSize = 22
@@ -59,7 +60,17 @@ function Admin.new(player, request)
 	meter.AnchorPoint = Vector2.new(0.5, 1)
 	meter.Position = UDim2.new(0.5, 0, 0.8, 0)
 	meter.TextStrokeTransparency = 0.4
+	local leave=label(screen,"PREVIEW    /    EXIT   F4",0,10,188,33,true)
+	leave.Position=UDim2.new(1,-202,0,10)
+	leave.TextSize=13
+	leave.Visible=false
+	local function stop()
+		demo("stop")
+		leave.Visible=false
+	end
+	leave.Activated:Connect(stop)
 	local function toggle()
+		if leave.Visible then stop() return end
 		panel.Visible = not panel.Visible
 		Input.adminOpen = panel.Visible
 	end
@@ -77,9 +88,28 @@ function Admin.new(player, request)
 		buttons[key] = state
 		button.Activated:Connect(function() request(key, not player.admin[key]) end)
 	end
-	local footer = label(panel, "PERSONAL   /   THIS SESSION", 0, 241, 310, 26)
-	footer.TextSize = 11
-	footer.TextColor3 = Theme.Muted
+	local caption=label(panel,"LOCAL PREVIEWS",17,286,276,24)
+	caption.TextXAlignment=Enum.TextXAlignment.Left
+	caption.TextSize=12
+	caption.TextColor3=Theme.Muted
+	local footer=label(panel,"SAMPLE STATS   /   ONLY YOU CAN SEE",0,365,310,26)
+	footer.TextSize=11
+	footer.TextColor3=Theme.Muted
+	for i,entry in {{"victory","Match finale"},{"death","Death recap"}} do
+		local launch=label(panel,entry[2],14+(i-1)*145,315,137,42,true)
+		launch.TextColor3=Theme.Highlight
+		launch.Activated:Connect(function()
+			if not panel.Visible then return end
+			local ok=demo(entry[1],function() leave.Visible=false end)
+			if ok then
+				toggle()
+				leave.Visible=true
+				footer.Text="SAMPLE STATS   /   ONLY YOU CAN SEE"
+			else
+				footer.Text="TRY FROM THE MAIN MENU OR DURING PLAY"
+			end
+		end)
+	end
 	local elapsed = 0
 	RunService.Heartbeat:Connect(function(dt)
 		elapsed += dt

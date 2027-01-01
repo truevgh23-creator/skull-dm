@@ -69,7 +69,10 @@ function Crates:set(id: number, hp: number, quiet: boolean?)
 			self.sound:play(crate.at, 10, 0, 90)
 		end
 	else
-		paint(crate, false, (Rules.CRATE_HP - hp) * 0.3)
+		-- Damage is expressed in HP, not number of hits. Even an almost
+		-- broken chest should remain easy to see in shadow.
+		local damage = math.clamp(1 - hp / Rules.CRATE_HP, 0, 1)
+		paint(crate, false, damage * 0.23)
 		if not quiet and hp < was then
 			crate.shake = 0.2
 			self.sound.pitch_scale = randf_range(0.6, 0.7)
@@ -85,11 +88,12 @@ function Crates:step(delta: number)
 		if crate.shake > 0 then
 			crate.shake = math.max(crate.shake - delta, 0)
 			local k = crate.shake * 0.5
+			local offset = V(randf_range(-k, k), 0, randf_range(-k, k)) * S
 			for _, look in crate.looks do
 				if not look.home then
 					look.home = look.piece.CFrame
 				end
-				look.piece.CFrame = look.home + V(randf_range(-k, k), 0, randf_range(-k, k)) * S
+				look.piece.CFrame = look.home + offset
 				if crate.shake == 0 then
 					look.piece.CFrame = look.home
 				end

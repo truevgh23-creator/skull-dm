@@ -2,6 +2,7 @@
 local Arsenal=require(script.Parent.Arsenal)
 local Theme = require(script.Parent.Theme)
 local Config = require(script.Parent.Config)
+local Arena = require(script.Parent.Arena)
 local Input = require(script.Parent.Input)
 local Skins = require(script.Parent.Skins)
 local Wardrobe = require(script.Parent.Wardrobe)
@@ -22,7 +23,7 @@ local BLACK = C(0, 0, 0)
 local GOOD = C(0.5, 0.92, 0.55)
 local BAD = C(1.0, 0.45, 0.38)
 
-local TABS = { { "character", "Outfits" }, { "outfit", "Mix & match" } }
+local TABS = { { "character", "Outfits" }, { "outfit", "Mix & match" }, { "victory", "Victory" } }
 -- куда смотрит камера, когда выбирают вещь в слоте: высота от центра тела и расстояние
 local SLOT_VIEWS = {
 	head = { 0.74, 1.9 }, face = { 0.7, 1.5 }, top = { 0.33, 2.5 }, back = { 0.35, 3.1 }, hands = { 0.22, 2.4 },
@@ -49,7 +50,7 @@ return function(Menu, kit)
 	-- что своё ----------------------------------------------------------
 
 	function Menu:skin_owned(kind: string, index: number): boolean
-		return Skins.price(kind, index) == 0 or self.ctx.online.profile.skins[Skins.key(kind, index)] == true
+		return Skins.owns(self.ctx.online.profile,kind,index)
 	end
 
 	function Menu:item_owned(slot: string, id: string): boolean
@@ -101,7 +102,7 @@ return function(Menu, kit)
 	function Menu:wear_skin(kind: string, index: number, gun: string?)
 		if kind=="weapon" then
 			local id=gun
-			if not id or not Arsenal.valid(id) or not self:skin_owned(kind,index) then return end
+			if not id or not Arsenal.valid(id) or Skins.selected(id,index)~=index or not self:skin_owned(kind,index) then return end
 			local equipped = self.ctx.online.profile.mods[id]
 			if equipped and equipped.finish then self.ctx.online:mod_equip(id,"finish",nil) end
 			Config.values["paint_"..id]=index
@@ -174,7 +175,7 @@ return function(Menu, kit)
 		if self.page == "cases" then
 			if not (self.case and (self.case.peek or self.case.state == "done")) then return nil, nil end
 			name, edge = "cases", CASE_PANEL
-		elseif self.page=="shop" and self.closet=="character" then
+		elseif self.page=="shop" and (self.closet=="character" or self.closet=="victory") then
  name,edge="cases",514
  elseif self.page == "shop" and self.closet == "outfit" then
 			name, edge = self.slot or "head", 540
@@ -569,7 +570,28 @@ return function(Menu, kit)
 		dress_self(self)
 	end
 
-	function Menu:build_shop(screen)
+	function Menu:showVictoryPreview(scene)
+  local online=self.ctx.online
+  local finale=online.ctx.finale
+  if self.victoryPreview or finale.active or self.state~="main" or online.deployed then return end
+  local room=self.ctx.player.world.rooms[Arena.BLOOM]
+  self.victoryPreview=true
+  self.dragging=false
+  self:show("victoryPreview")
+  finale:start("",true,Config.values.skin,Skins.wear(),nil,true,room,scene,true)
+ end
+
+ function Menu:endVictoryPreview()
+  if not self.victoryPreview then return end
+  self.victoryPreview=nil
+  local finale=self.ctx.online.ctx.finale
+  if finale.preview then finale:stop() end
+  Config.locked=true
+  self.ctx.hud:set_visible(false)
+  self:show("shop")
+ end
+
+ function Menu:build_shop(screen)
 		local width=480
 		frame(screen,0,0,self.w,self.h,PANEL,.83)
 		local shop=Theme.glass(frame(screen,34,24,width,self.h-34,PANEL,.09),19)
@@ -579,13 +601,36 @@ return function(Menu, kit)
 		skull_icon(shop,width-260,38,.85)
 		bold(label(shop,if profile.loaded then tostring(profile.skulls) else "...",18,TEXT,width-240,18,100,40))
 		for i,entry in TABS do
-			self:button(shop,22+(i-1)*220,76,216,38,string.upper(entry[2]),function()
+			self:button(shop,22+(i-1)*146,76,142,38,string.upper(entry[2]),function()
 				self:set_closet(entry[1])
 				self:rebuild()
 			end,16,"center",self.closet==entry[1],"soft")
 		end
-		if self.closet=="outfit" then
-			build_outfit(self, screen)
+		if self.closet=="victory" then
+   local selected=if Config.values.victoryScene==2 then 2 else 1
+   local entries={
+    {"BLOOM RUPTURE","Crush the skull and fracture the arena.","01    /    ALL MAPS"},
+    {"PETAL ASCENSION","Rise above the gates in a storm of sakura.","02    /    BLOOM"},
+   }
+   for i,entry in entries do
+    local on=Config.values.cinematic~=false and selected==i
+    local card=Theme.glass(frame(shop,22,130+(i-1)*181,width-44,169,PANEL,.1),12)
+    bold(label(card,entry[3],14,if i==1 then ACCENT else Color3.fromRGB(255,154,184),18,10,395,22,"left"))
+    bold(label(card,entry[1],26,TEXT,18,34,400,32,"left"))
+    label(card,entry[2],16,MUTED,18,69,401,25,"left")
+    self:button(card,18,108,151,43,"PREVIEW",function()
+     self:showVictoryPreview(i)
+    end,16,"center",false,"soft")
+    self:button(card,179,108,239,43,if on then "EQUIPPED   /   REMOVE" else "EQUIP",function()
+     Config.values.victoryScene=i
+     Config.values.cinematic=not on
+     self.ctx.online:saveOptions()
+     self:rebuild()
+    end,16,"center",on,"soft")
+   end
+   label(shop,if selected==2 and Config.values.cinematic~=false then "Other maps play Rupture. Podium always on." else "Plays at 30 kills. Podium always on.",16,MUTED,25,499,435,36,"left")
+  elseif self.closet=="outfit" then
+   build_outfit(self, screen)
 		else
 			build_sets(self, screen)
 		end

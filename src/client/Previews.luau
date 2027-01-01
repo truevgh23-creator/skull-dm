@@ -113,7 +113,7 @@ local function collect(root, keep)
 		end
 		if shown then
 			table.insert(list, { cf = cf, size = node.size * scale, color = node.color,
-				material = node.material, alpha = node.alpha or 0, framing = framing })
+				oval=node.oval, primitive=node.primitive, reflect=node.reflect, material = node.material, alpha = node.alpha or 0, framing = framing })
 		end
 	end)
 	return list
@@ -162,10 +162,15 @@ local function viewport(list, aspect: number, angle)
 	make("UICorner", view, { CornerRadius = UDim.new(0, 4) })
 	local world = make("WorldModel", view, {})
 	for _, part in list do
-		make("Part", world, {
+		local obj=make("Part", world, {
 			Anchored = true, Size = part.size * Mathx.S, Color = part.color, Material = part.material,
-			Transparency = part.alpha, CFrame = Mathx.studs(part.cf),
+			Transparency = part.alpha, CFrame = Mathx.studs(part.cf), Reflectance=part.reflect or 0,
 		})
+		if part.primitive then obj.Shape=part.primitive end
+		if part.oval then
+			obj.Size=Vector3.one
+			make("SpecialMesh",obj,{MeshType=Enum.MeshType.Sphere, Scale=part.size*Mathx.S})
+		end
 	end
 	local camera = make("Camera", view, { FieldOfView = FOV })
 	camera.CFrame = Mathx.studs(aim(list, aspect, angle[1], angle[2]))
@@ -272,7 +277,7 @@ function Previews.icon(kind: string, mods, aspect: number, silhouette: boolean?)
 			part.color = part.color:Lerp(C(0.85, 0.9, 1), 0.26)
 		end
 	end
-	local view = viewport(list, aspect, { if gun then -90 else 0, if silhouette then 0 else 0.055 })
+	local view = viewport(list, aspect, { if silhouette then 90 elseif gun then -90 else 0, if silhouette then 0 else 0.055 })
 	view.BackgroundTransparency = 1
 	view.Ambient = if silhouette then white else C(0.8, 0.82, 0.88)
 	view.LightColor = if silhouette then C(0, 0, 0) else white

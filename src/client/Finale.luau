@@ -6,6 +6,7 @@ local Theme=require(script.Parent.Theme)
 local Mathx = require(script.Parent.Mathx)
 local Config = require(script.Parent.Config)
 local Node = require(script.Parent.Node)
+local Guns = require(script.Parent.Guns)
 local Stickman = require(script.Parent.Stickman)
 local Skins = require(script.Parent.Skins)
 local Skulls = require(script.Parent.Skulls)
@@ -13,6 +14,8 @@ local Rules = require(script.Parent.Rules)
 local Audio = require(script.Parent.Audio)
 local Sounds = require(script.Parent.Sounds)
 local Fx = require(script.Parent.Fx)
+local Stage=require(script.Parent.StageFX)
+local Ascension=require(script.Parent.PetalAscension)
 
 local S = Mathx.S
 local V = Vector3.new
@@ -190,16 +193,16 @@ local function pose_at(t: number)
 	return KEYS[#KEYS][2]
 end
 
-function Finale:pose(delta: number)
-	local model, t = self.model, self.t
-	local p = pose_at(t)
-	local grow = 1 + 0.1 * smoothstep(T.crush, T.charged + 0.4, t)
+function Finale:pose(delta: number, override)
+	local model, t = self.model, if override then 0 else self.t
+	local p = override or pose_at(t)
+	local grow = if override then 1 else 1 + 0.1 * smoothstep(T.crush, T.charged + 0.4, t)
 	model.carry = 1
 	model:animate(delta, Vector3.zero, 0)
 	-- дрожь от переполняющей силы
-	local charged = if t > T.crush and t < T.windup then 1 else 0
+	local charged = if not override and t > T.crush and t < T.windup then 1 else 0
 	local shiver = V(sin(t * 71) * 0.006, sin(t * 93) * 0.004, 0) * charged
-	local squeeze = smoothstep(T.squeeze, T.crush, t) * (if t < T.crush then 1 else 0)
+	local squeeze = if override then 0 else smoothstep(T.squeeze, T.crush, t) * (if t < T.crush then 1 else 0)
 	shiver += V(sin(t * 97) * 0.012, sin(t * 121) * 0.01, 0) * squeeze
 
 	local upper = CFrame.new(V(0, p.hip, p.shift) + shiver) * rotY(p.twist) * rotX(-p.lean)
@@ -210,17 +213,17 @@ function Finale:pose(delta: number)
 	model.chest.scale = model.chest.scale * V(p.pump, lerp(1, p.pump, 0.4), p.pump)
 
 	local rh = p.rh
-	if t >= T.slam then
+	if not override and t >= T.slam then
 		-- кулак стоит на земле, пока он не начнёт вставать
 		rh = upper:PointToObjectSpace(FIST):Lerp(p.rh, smoothstep(T.rise, T.rise + 0.5, t))
-	elseif t > T.slam - 0.14 and t < T.slam then
+	elseif not override and t > T.slam - 0.14 and t < T.slam then
 		rh = rh:Lerp(upper:PointToObjectSpace(FIST), ((t - T.slam + 0.14) / 0.14) ^ 2)
 	end
 	rh += V(sin(t * 83) * 0.012, sin(t * 101) * 0.012, 0) * squeeze
 	model:reach_arm(1, p.lh, p.lp)
 	model:reach_arm(2, rh, p.rp)
 	-- раскрытая ладонь под черепом, потом кулак
-	local open = t < T.crush - 0.25
+	local open = override~=nil or t < T.crush - 0.25
 	local palm = self.hands[2]
 	palm.size = if open then V(0.12, 0.045, 0.13) else V(0.135, 0.135, 0.135)
 	palm.cf = CFrame.new(rh)
@@ -236,7 +239,7 @@ function Finale:pose(delta: number)
 		model:animate_fx(0)
 	end
 	for _, eye in self.eyes do
-		eye.visible = t >= T.crush
+		eye.visible = not override and t >= T.crush
 	end
 
 	model.root.scale = V(grow, grow, grow)
@@ -278,106 +281,78 @@ function Finale:pose_skull()
 		self.held.holder)
 end
 
--- Раздавил: куски черепа во все стороны, вспышка
 function Finale:crush()
-	local at = self.skull_at or self.hand_at
-	for i = 1, 70 do
-		local dir = V(rand(-1, 1), rand(-0.6, 1.2), rand(-1, 1)).Unit
-		local red = i % 3 ~= 0
-		local color = if red then RED else C(0.03, 0.03, 0.04)
-		Fx.bit({
-			pos = at + dir * 0.05, vel = dir * rand(1.2, 4.5), gravity = V(0, -5, 0),
-			size = Vector3.one * rand(0.025, 0.07), life = rand(0.5, 1.2), shrink = true,
-			colors = { color, color, if red then DARK else color },
-		})
+	local at=(self.skull_at or self.hand_at)-self.stage
+	local fx=self.vfx
+	fx:burst("glint",at,1,.75,.22,0,HOT,RED)
+	fx:burst("halo",at,2,1.05,.32,0,HOT,RED)
+	fx:burst("mist",at,5,.45,.82,.62,DARK,C(.06,.018,.025))
+	fx:burst("cinder",at,26,.1,.59,3.8,C(1,.84,.55),RED,nil,nil,V(0,-4,0))
+	fx:light(at,RED,2.1,1.6,.47)
+	-- The released energy travels down the champion's arm into the ground.
+	for i=1,3 do
+		local a=i*TAU/3
+		fx:trail(function(k)
+			local angle=a+4.6*k
+			local r=.48*sin(PI*k)+.21*k
+			return at:Lerp(V(0,.09,0),k)+V(r*cos(angle),0,r*sin(angle))
+		end,.042,HOT,RED,.48,.13)
 	end
-	Fx.flash(at, 0.22, C(1.0, 0.55, 0.45), 0.07)
-	self.shake = 0.55
-	self.white = 0.35
+	self.shake=.42
+	self.white=.17
 	self.sounds.crush:play()
 	self.sounds.riser:play()
 end
 
--- Аура --------------------------------------------------------------------
-
 function Finale:build_aura()
-	local flames, ring = {}, {}
-	for i = 1, 18 do
-		flames[i] = { part = part_in(self.folder, RED, true), angle = i * TAU / 18 + rand(-0.1, 0.1), r = rand(0.42, 0.68),
-			tall = rand(0.7, 1.5), speed = rand(5, 11), phase = rand(0, TAU) }
-	end
-	for i = 1, 36 do
-		ring[i] = part_in(self.folder, RED, true)
-	end
-	self.flames, self.ring = flames, ring
-	local holder = part_in(self.folder, RED, false)
-	holder.Size = Vector3.one * 0.2
-	local light = Instance.new("PointLight")
-	light.Color = RED
-	light.Range = 16 * S
-	light.Brightness = 0
-	light.Parent = holder
-	self.light_part, self.light = holder, light
-	local line = Instance.new("Highlight")
-	line.FillColor = RED
-	line.OutlineColor = RED
-	line.FillTransparency = 1
-	line.OutlineTransparency = 1
-	line.DepthMode = Enum.HighlightDepthMode.Occluded
-	-- обводка только на нём самом, не на летящем городе
-	line.Adornee = self.actor_folder
-	line.Parent = self.folder
-	self.outline = line
+	local line=Instance.new("Highlight")
+	line.FillColor=RED
+	line.OutlineColor=RED
+	line.FillTransparency=1
+	line.OutlineTransparency=1
+	line.DepthMode=Enum.HighlightDepthMode.Occluded
+	line.Adornee=self.actor_folder
+	line.Parent=self.folder
+	self.outline=line
 end
 
-function Finale:step_aura(delta: number, view_eye: Vector3)
-	local t = self.t
-	local power = smoothstep(T.crush, T.charged + 0.6, t) * (1 - smoothstep(T.stop - 0.8, T.stop, t))
-	local feet = self.stage
-	local body = feet + V(0, pose_at(t).lift, 0)
-	for _, f in self.flames do
-		local part = f.part
-		if power <= 0.01 then
-			part.Transparency = 1
-			continue
+function Finale:step_aura()
+	local t,fx=self.t,self.vfx
+	local power=smoothstep(T.crush,T.charged+.6,t)*(1-smoothstep(T.out-.4,T.stop,t))
+	self.outline.OutlineTransparency=1-power*.65
+	self.outline.FillTransparency=1-power*.12
+	if t>=T.squeeze and t<T.crush and t>=self.spark_left then
+		self.spark_left=t+.13
+		local p=self.skull_at-self.stage
+		fx:burst("spark",p,3,.055,.24,.28,HOT,RED)
+		fx:burst("whorl",p,1,.39,.33,0,HOT,RED)
+	elseif power>.1 and t>=self.spark_left then
+		self.spark_left=t+(if t<T.slam then .15 else .31)
+		local a=t*4.4
+		local point=V(cos(a)*.56,.09,sin(a)*.56)
+		fx:burst("cinder",point,5,.117,.76,3.2,HOT,RED,Vector3.yAxis,22)
+		fx:burst("fire",point,2,.52,.59,1.45,RED,DARK,Vector3.yAxis,20)
+		if t<T.windup then
+			fx:trail(function(k)
+				local r=.88-.42*k
+				return V(cos(a+k*2.7)*r,k*1.52+.08,sin(a+k*2.7)*r)
+			end,.044,HOT,RED,.52,.17)
 		end
-		local wave = 0.6 + 0.4 * sin(t * f.speed + f.phase)
-		local tall = f.tall * wave * power
-		local r = f.r * (1 + 0.12 * sin(t * 4 + f.phase))
-		local at = body + V(cos(f.angle + t * 0.8) * r, tall / 2 + 0.02 + 0.2 * (1 - wave), sin(f.angle + t * 0.8) * r)
-		part.Size = V(0.05 + 0.05 * wave, max(tall, 0.05), 0.02) * S
-		part.CFrame = CFrame.lookAt(at * S, V(view_eye.X, at.Y, view_eye.Z) * S)
-		part.Transparency = 0.58 + 0.32 * (1 - wave)
 	end
-	local radius = 1.15 + 0.06 * sin(t * 9)
-	for i, part in self.ring do
-		local a = i * TAU / #self.ring + t * 1.4
-		if power <= 0.01 or t >= T.slam then
-			part.Transparency = 1
-			continue
-		end
-		part.Size = V(radius * TAU / #self.ring * 0.7, 0.03, 0.09) * S
-		part.CFrame = CFrame.new((feet + V(cos(a) * radius, 0.03, sin(a) * radius)) * S) * rotY(-a + PI / 2)
-		part.Transparency = 1 - power * 0.85
+	if not self.winding and t>=T.windup and t<T.slam then
+		self.winding=true
+		local palm=fx:point(self.hand_at-self.stage)
+		local emitter=Instance.new("PointLight")
+		emitter.Range=2.4*S
+		emitter.Color=HOT
+		emitter.Shadows=false
+		emitter.Parent=palm
+		fx:animate(T.slam-t,function(k)
+			palm.Position=(self.hand_at-self.stage)*S
+			emitter.Brightness=1.45*k
+		end)
+		fx:expire(palm,T.slam-t+.01)
 	end
-	-- искры силы вверх
-	self.spark_left = (self.spark_left or 0) - delta
-	while power > 0.3 and self.spark_left <= 0 do
-		self.spark_left += 0.018
-		local a, r = rand(0, TAU), rand(0.25, 0.95)
-		Fx.bit({
-			pos = body + V(cos(a) * r, rand(0, 0.5), sin(a) * r), vel = V(0, rand(1.4, 3.6), 0), gravity = V(0, 1.5, 0),
-			size = V(0.028, rand(0.07, 0.2), 0.028), life = rand(0.4, 0.8), shrink = true,
-			colors = { HOT, RED, DARK },
-		})
-	end
-	if self.spark_left < -0.5 then
-		self.spark_left = 0
-	end
-	self.light.Brightness = power * (2.4 + 0.8 * sin(t * 17))
-	self.light_part.CFrame = CFrame.new((body + V(0, 1.1, 0.5)) * S)
-	self.outline.OutlineTransparency = 1 - power
-	self.outline.FillTransparency = 1 - power * (0.14 + 0.08 * sin(t * 13))
 end
 
 -- Город -------------------------------------------------------------------
@@ -413,15 +388,29 @@ function Finale:prepare_map()
 			spin = V(rand(-turn, turn), rand(-turn, turn), rand(-turn, turn)), chunk = chunk,
 		})
 	end
-	for _, part in self.ctx.map:GetDescendants() do
-		if not part:IsA("BasePart") or part.Transparency >= 0.99 then
-			continue
-		end
+	local candidates={}
+ for _,part in self.mapModel:GetDescendants() do
+  if part:IsA("BasePart") and part.Transparency<.99 then
+   local d=part.Position/S-stage
+   local priority=d.X*d.X+d.Z*d.Z
+   if self.bloom and priority>54*54 then continue end
+   table.insert(candidates,{part,priority})
+  end
+ end
+ if self.bloom then table.sort(candidates,function(a,b) return a[2]<b[2] end) end
+ for _,candidate in candidates do
+  local part=candidate[1]
+		if self.bloom and #pieces>=1350 then break end
 		local size = part.Size / S
 		local home = part.CFrame
 		local at = home.Position / S
 		local flat = V(at.X - stage.X, 0, at.Z - stage.Z).Magnitude
-		local slab = size.Y <= 2 and size.X * size.Z > 300
+		if self.bloom and (max(size.X,size.Z)>85
+   or (flat>25 and size.Magnitude<1.6)) then continue end
+  local slab = size.Y <= 2 and size.X * size.Z > 300
+  if self.bloom and flat<4.8 and math.abs(at.Y+size.Y*.5-stage.Y)<.85 then
+   if size.X>7 or size.Z>7 then slab=true else continue end
+  end
 		local tower = size.Y > 11 and (size.X > 3 or size.Z > 3)
 		if slab or tower then
 			local nx = ceil(size.X / (if slab then 7 else 16))
@@ -473,6 +462,11 @@ function Finale:step_map()
 	if since < 0 then
 		return
 	end
+	-- Hold the lifted slabs in the air as the skull forms, then catch up
+	-- with the original simulation. This clock never runs backwards.
+	if self.bloom then
+		since -= .88 * clamp(since-.81,0,.91) * (1-smoothstep(1.72,2.67,since))
+	end
 	table.clear(moving)
 	table.clear(frames)
 	for _, p in self.pieces do
@@ -481,7 +475,7 @@ function Finale:step_map()
 			continue
 		end
 		local at = p.at + p.velocity * age + V(0, -0.5 * GRAVITY * age * age, 0)
-		if at.Y < -22 then
+		if at.Y < self.stage.Y-22 then
 			p.gone = true
 			p.part.LocalTransparencyModifier = 1
 			continue
@@ -521,90 +515,118 @@ end
 
 -- Взрывы ------------------------------------------------------------------
 
-function Finale:fireball(at: Vector3, radius: number, life: number, color: Color3)
-	local part = part_in(self.folder, color, true, "Ball")
-	table.insert(self.balls, { part = part, at = at, radius = radius, life = life, age = 0 })
-end
-
 function Finale:slam()
-	local at = self.stage + V(-0.1, 0.05, 0.6)
- Fx.lightning(at,RED,12)
- self.echoAt=T.slam+.34
-	self.shake = 1.3
-	self.white = 0.95
+	local fx=self.vfx
+	local hit=self.hand_at-self.stage
+	local at=V(hit.X,.09,hit.Z)
+	self.shake=.95
+	self.white=.29
 	self.sounds.slam:play()
 	self.sounds.boom:play()
 	self:break_slabs()
-	self:fireball(at, 0.75, 0.22, C(1.0, 0.7, 0.55))
-	for i = 1, 110 do
-		local a = rand(0, TAU)
-		local out = V(cos(a), 0, sin(a))
-		Fx.bit({
-			pos = at + out * rand(0.2, 0.9), vel = out * rand(2, 9) + V(0, rand(1, 7), 0), gravity = V(0, -11, 0),
-			size = Vector3.one * rand(0.025, 0.08), life = rand(0.6, 1.5), shrink = true,
-			colors = { HOT, RED, DARK },
-		})
-	end
-	self.shock = {}
-	for i = 1, 72 do
-		self.shock[i] = part_in(self.folder, RED, true)
-	end
-end
-
-function Finale:step_blast(delta: number)
-	local since = self.t - T.slam
-	if since < 0 then
-		return
-	end
-	-- кольцо волны по земле
-	local radius = since * WAVE
-	local fade = clamp(since / 1.4, 0, 1)
-	for i, part in self.shock do
-		local a = i * TAU / #self.shock
-		if fade >= 1 then
-			part.Transparency = 1
-			continue
-		end
-		local tall = 0.07 + 0.9 * smoothstep(4, 14, radius) * (1 - fade)
-		part.Size = V(radius * TAU / #self.shock * 0.95, tall, 0.25 + fade) * S
-		part.CFrame = CFrame.new((self.stage + V(cos(a) * radius, tall / 2, sin(a) * radius)) * S) * rotY(-a + PI / 2)
-		part.Transparency = 0.25 + 0.75 * fade
-	end
-	-- по всему городу рвётся там, где прошла волна
-	self.boom_left = (self.boom_left or 0) - delta
-	while since > 0.18 and since < 2.6 and self.boom_left <= 0 do
-		self.boom_left += 0.05
-		local a = rand(0, TAU)
-		-- не ближе десяти метров: иначе шар закрывает камеру
-		local reach = 10 + max(min(radius, 78) - 10, 0) * sqrt(rand(0.02, 1))
-		local at = self.stage + V(cos(a) * reach, rand(0.5, 9), sin(a) * reach)
-		at = V(clamp(at.X, -76, 76), at.Y, clamp(at.Z, -76, 76))
-		self:fireball(at, rand(1.6, 5.2), rand(0.35, 0.8), if rand(0, 1) < 0.6 then HOT else RED)
-		for _ = 1, 4 do
-			local dir = V(rand(-1, 1), rand(0, 1.4), rand(-1, 1)).Unit
-			Fx.bit({
-				pos = at, vel = dir * rand(6, 16), gravity = V(0, -13, 0), size = Vector3.one * rand(0.15, 0.45),
-				life = rand(0.5, 1.1), shrink = true, colors = { HOT, RED, DARK },
-			})
+	fx:light(at,HOT,6,3,.48)
+	fx:burst("halo",at,3,7.2,.53,0,HOT,RED)
+	fx:burst("cinder",at,38,.22,.89,10,HOT,RED,Vector3.yAxis,87,V(0,-9,0))
+	fx:burst("haze",at,4,1.44,.36,.83,HOT,DARK)
+	for i=1,7 do
+		local a=i*TAU/7
+		local dir=V(cos(a),0,sin(a))
+		local tip=at+dir*(2.5+.6*sin(i*4.5))
+		fx:bolt(at,tip,.046,RED,i*1.2,.37)
+		fx:burst("mist",tip,4,1.3,1.08,1.8,C(.59,.35,.29),DARK,dir,40,V(0,.65,0))
+		if self.bloom then
+			fx:burst("petal",tip,6,.22,1.73,5.6,C(1,.88,.72),C(.88,.16,.28),dir+V(0,.75,0),39,V(0,-4.7,0))
 		end
 	end
-	for i = #self.balls, 1, -1 do
-		local b = self.balls[i]
-		b.age += delta
-		local k = b.age / b.life
-		if k >= 1 then
-			b.part:Destroy()
-			table.remove(self.balls, i)
-			continue
-		end
-		local grown = b.radius * (0.25 + 0.75 * (1 - (1 - k) ^ 2))
-		b.part.Size = Vector3.one * grown * 2 * S
-		b.part.CFrame = CFrame.new(b.at * S)
-		b.part.Transparency = 0.15 + 0.85 * k * k
+	-- Pick real impact sites in successive distance bands. The underlying map
+	-- and its hitboxes are untouched. A missed probe cannot explode in midair.
+	for i=1,15 do
+		local a=2.39996*i
+		local dir=V(cos(a),0,sin(a))
+		local radius=7+2.25*i
+		local p=self.stage+dir*radius
+		local surface=self.ctx.world:raycast(p+V(0,12,0),p-V(0,9,0))
+		if not surface then continue end
+		local base=surface.position-self.stage+V(0,.15,0)
+		fx:animate(radius/WAVE+(if radius<10 then .42 else 0)+.032*i,function(k)
+			if k<1 then return end
+			fx:burst("haze",base,3,4.2,.7,1.1,HOT,DARK)
+			fx:burst("mist",base,6,3.8,1.85,3.9,C(.5,.36,.34),C(.11,.08,.105),Vector3.yAxis,38)
+			fx:burst("cinder",base,12,.48,.95,10,HOT,RED,Vector3.yAxis,49,V(0,-7,0))
+			if i%3==1 then
+				fx:bolt(base+V(0,9+i%4,0)-dir*2,base,.17,RED,i,.51)
+				fx:light(base,RED,7,1.8,.4)
+			end
+		end)
 	end
 end
 
 -- Камера ------------------------------------------------------------------
+
+-- The skull crushed in the winner's hand reforms from the five petal
+-- streams over the plaza. Everything below lives only inside this scene.
+local crown=V(0,6.45,-9)
+local blossom=C(1,.49,.59)
+local ivory=C(1,.92,.72)
+function Finale:rupture(eye)
+	local age,fx=self.t-T.slam,self.vfx
+	if age<.51 then return end
+	if not self.echo then
+		self.echo=Skulls.build()
+		for i=1,5 do
+			local angle=i*TAU/5+.35
+			local dir=V(cos(angle),0,sin(angle))
+			local src=V(0,.1,-5)+dir*(9+i%3)
+			local dest=crown+dir*1.6
+			fx:trail(function(k)
+				local a=angle+k*3.35
+				return src:Lerp(dest,k)+V(cos(a)*4,3.8+.45*i,sin(a)*4)*sin(k*PI)
+			end,.24,ivory,if i%2==0 then RED else blossom,.78+i*.037,.32)
+			fx:burst("petal",src,9,.31,1.52,6,ivory,blossom,Vector3.yAxis,28)
+		end
+		fx:burst("whorl",crown-V(0,0,2.5),2,11,1.55,0,blossom,RED)
+	end
+	local open=smoothstep(.86,1.61,age)
+	local release=smoothstep(2.23,2.62,age)
+	local at=crown+V(0,-3*(1-open)+.35*sin(age*4),0)
+	local pos=self.stage+at
+	local face=CFrame.lookAt(pos,eye)*rotX(.35*(1-open))
+	local scale=2+13*open+6*release
+	if age>=.86 and age<2.62 then
+		self.echoAt=pos
+		self.echo.scale=Vector3.one*scale
+		self.echo.viewFade=1-smoothstep(.86,1.24,age)*(1-release)
+		self.echo:render(face,self.folder)
+	elseif self.echoAt then
+		self.echoAt=nil
+		self.echo:destroy()
+	end
+	if age>=1.48 and not self.ignited then
+		self.ignited=true
+		for _,side in {-1,1} do
+			local socket=at+face:VectorToWorldSpace(V(.082*side,.028,-.2)*scale)
+			fx:burst("star",socket,2,2.35,.48,0,ivory,RED)
+			fx:burst("glint",socket,1,3.8,.7,0,RED,RED)
+			local endAt=V(10*side,.4,-4)
+			fx:bolt(socket,endAt,.095,RED,3.7*side,.36)
+			fx:burst("petal",endAt,17,.42,1.7,9,blossom,RED,Vector3.yAxis,34,V(0,-5,0))
+		end
+		fx:light(at+V(0,0,4),RED,10,2.1,.68)
+	end
+	if age>=2.23 and not self.scattered then
+		self.scattered=true
+		self.shake=.44
+		fx:burst("halo",at,2,19,.61,0,ivory,blossom)
+		fx:burst("haze",at,3,7,.45,.5,HOT,RED)
+		fx:burst("petal",at,64,.55,1.88,14,ivory,blossom,Vector3.yAxis,147,V(0,-8,0))
+		fx:burst("cinder",at,28,.54,.88,21,HOT,RED)
+		for _,side in {-1,1} do
+			fx:trail(function(k)
+				return at:Lerp(V(0,1.8,0),k)+V(side*7*sin(k*PI),2*sin(k*TAU),2*sin(k*PI))
+			end,.2,ivory,RED,.77,.24)
+		end
+	end
+end
 
 function Finale:view(): (Vector3, Vector3, number)
 	local t, P = self.t, self.stage
@@ -630,26 +652,116 @@ function Finale:view(): (Vector3, Vector3, number)
 	end
 	-- отъезд: весь город разлетается вокруг него, а в конце наезд обратно на победителя
 	local k = smoothstep(T.slam + 0.42, T.rise, t)
-	local eye = P + V(1.4, 2.4, 6.0):Lerp(V(8, 21, 33), k)
-	local target = P + V(0, 0.9, 0):Lerp(V(0, 1.2, -4), k)
 	local back = smoothstep(T.rise + 0.1, T.out - 0.1, t)
+	if self.bloom then
+		local move=smoothstep(T.slam+.42,T.slam+1.87,t)
+		local arc=sin(PI*move)
+		local eye=P+V(-1.6,.4,2.25):Lerp(V(5.5,8,15.5),move)+V(-4,1.4,0)*arc
+		local target=P+V(0,.55,.45):Lerp(V(0,3.55,-5.7),move)
+		return eye:Lerp(P+V(-.9,.55,3.1),back),target:Lerp(P+V(0,1.3,0),back),lerp(62-9*move,49,back)
+	end
+	local eye=P+V(1.4,2.4,6):Lerp(V(8,21,33),k)
+	local target=P+V(0,.9,0):Lerp(V(0,1.2,-4),k)
 	return eye:Lerp(P + V(-0.9, 0.55, 3.1), back), target:Lerp(P + V(0, 1.3, 0), back), lerp(lerp(62, 72, k), 52, back)
 end
 
 -- Жизнь катсцены ----------------------------------------------------------
 
-function Finale:start(name: string, mine: boolean, skin: number, wear)
+-- The podium is an isolated local set, in game metres like the combat rig.
+local center=V(0,810,0)
+local lanes={0,-1,1}
+function Finale:standings(dt)
+ local size=workspace.CurrentCamera.ViewportSize
+ local aspect=size.X/max(1,size.Y)
+ local height=max(3.55,3.8/max(.1,aspect))
+ local spread=height*aspect*.28
+ if not self.winners then
+  self:restore_map()
+  self.folder.Parent=nil
+  Fx.clear()
+  self.winners={}
+  local set=Instance.new("Model")
+  set.Name="Match Podium" set.Parent=workspace self.set=set
+  local function panel(p,s,c,glow)
+   local part=part_in(set,c,glow)
+   part.CFrame=CFrame.new((center+p)*S) part.Size=s*S part.Transparency=0
+   return part
+  end
+  panel(V(0,1,-2),V(80,30,.1),C(.047,.054,.084))
+  panel(V(0,-.18,0),V(80,.3,12),C(.09,.095,.135))
+  for rank,row in self.podium do
+   local m=Stickman.new()
+   m.idle_stance=false m.carry=1
+   Skins.dress(m,{},row.skin,1,row.wear)
+   local hands={}
+   if rank>1 then
+    for i,side in {-1,1} do
+     local point=if rank==2 then V(-side*.10,.27+(i-1)*.09,-.25)
+      elseif i==2 then V(.19,.62,-.13) else V(-.30,-.12,-.1)
+     local hand=Node.box(m.upper,V(.11,.13,.11),point,m.handColor or Stickman.SKIN,"hand")
+     hands[i]=point
+    end
+   end
+   local col=if rank==1 then Theme.Accent elseif rank==2 then C(.66,.8,.93) else C(.9,.48,.29)
+   local base=panel(Vector3.zero,V(if rank==1 then .32 else .18,1.1,1.1),C(.13,.15,.19))
+   local rim=panel(Vector3.zero,V(.027,1.13,1.13),col,true)
+   base.Shape=Enum.PartType.Cylinder rim.Shape=Enum.PartType.Cylinder
+   self.winners[rank]={rig=m,hands=hands,base=base,rim=rim}
+  end
+ end
+ for rank,w in self.winners do
+  local m=w.rig
+  local x=spread*lanes[rank]
+  local foot=center+V(x,if rank==1 then .29 else .15,0)
+  w.base.CFrame=CFrame.new((foot-V(0,if rank==1 then .16 else .09,0))*S)*CFrame.Angles(0,0,PI/2)
+  w.rim.CFrame=CFrame.new((foot-V(0,.035,0))*S)*CFrame.Angles(0,0,PI/2)
+  m:animate(dt,Vector3.zero,0)
+  if rank==1 then m:hands_on_hips()
+  else
+   for i,hand in w.hands do m:reach_arm(i,hand,V(if i==1 then -1 else 1,-.38,.05),1) end
+  end
+  m.root:render(CFrame.new(foot+V(0,BODY,0))*rotY(PI-lanes[rank]*.32),self.set)
+ end
+ return CFrame.new(center+V(0,1.06,height/(2*math.tan(math.rad(18))))),36
+end
+
+-- F4 uses the same scene and HUD as a real match. These rows never enter
+-- scores, player state or networking, even when testing alone in Studio.
+function Finale:startDemo(kind,name,skin,wear,room,scene,restore)
+	local rows={
+		{name=name,skin=skin,wear=wear,k=Rules.FINALE_KILLS,d=6,a=9},
+		{name="Rook",skin=2,wear={},k=24,d=8,a=5},
+		{name="Echo",skin=3,wear={},k=19,d=11,a=7},
+	}
+	local demo={restore=restore}
+	local actor=rows[1]
+	if kind=="death" then
+		actor=rows[2]
+		demo.cam={name=actor.name,gun="rifle",recap={meters=18,dealt=163,hp=37,k=actor.k,d=actor.d,a=actor.a}}
+	end
+	self:start(actor.name,true,actor.skin,actor.wear,rows,kind=="victory",room,scene,true,demo)
+end
+
+function Finale:start(name: string, mine: boolean, skin: number, wear,podium,cinematic,room,scene,preview,demo)
 	if self.active then
 		self:stop()
 	end
 	self.active = true
+	self.demo=demo
+	if demo then demo.duration=if demo.cam then Rules.RESPAWN_TIME else Rules.FINALE_TIME end
+	self.preview=preview==true
 	self.t, self.white, self.shake, self.name, self.mine = 0, 0, 0, name, mine
-	self.spark_left, self.boom_left = 0, 0
-	self.balls, self.shock = {}, {}
+	self.spark_left,self.winding=0,false
 	self.crushed, self.slammed = false, false
-	local down = self.ctx.world:raycast(STAGE + V(0, 12, 0), STAGE - V(0, 3, 0))
-	self.stage = V(STAGE.X, if down then down.position.Y else 0, STAGE.Z)
-	local folder = Instance.new("Model")
+	self.bloom=room~=nil
+ self.mapModel=if room then room.model else self.ctx.map
+ self.podium=podium or {}
+ if #self.podium==0 then self.podium={{name=name,skin=skin,wear=wear,k=Rules.FINALE_KILLS,d=0,a=0}} end
+ self.resultsAt=if cinematic==false then 0 else T.stop
+ self.stage=if room then (room.stage or V(0,room.y+4,room.lobby.Z)) else STAGE
+ local down=self.ctx.world:raycast(self.stage+V(0,if room then .9 else 12,0),self.stage-V(0,3,0))
+ if down then self.stage=V(self.stage.X,down.position.Y,self.stage.Z) end
+ local folder = Instance.new("Model")
 	folder.Name = "Finale"
 	folder.Parent = workspace
 	self.folder = folder
@@ -664,12 +776,27 @@ function Finale:start(name: string, mine: boolean, skin: number, wear)
 		self.skulls_parent = skulls.Parent
 		skulls.Parent = nil
 	end
-	self:build_actor(skin, wear)
-	self:build_aura()
-	self:prepare_map()
+	if demo and demo.cam then
+		local model=Stickman.new()
+		self.model=model
+		model.idle_stance=false
+		local hands=Skins.dress(model,{},skin,1,wear)
+		demo.gun=Guns.rifle(model.upper,hands)
+		Guns.attach(demo.gun,"rifle",{})
+		Skins.paint(demo.gun.node,1)
+	else
+		self:build_actor(skin,wear)
+	end
+	if cinematic~=false then self.vfx=Stage.new(folder,self.stage) end
+	if cinematic~=false and scene==2 and room then
+  self.garden=Ascension.new()
+ elseif cinematic~=false then
+  self:build_aura()
+  self:prepare_map()
+ end
 	Config.locked = true
 	self.ctx.hud:set_visible(true)
-	self.sounds.sting:play()
+	if cinematic~=false then self.sounds.sting:play() end
 end
 
 function Finale:stop()
@@ -677,9 +804,19 @@ function Finale:stop()
 		return
 	end
 	self.active = false
-	self:restore_map()
+ self.garden,self.vfx,self.outline=nil,nil,nil
+ self.preview=false
+ for _,voice in self.sounds do voice:stop() end
+ if self.winners then
+  for _,w in self.winners do w.rig.root:destroy() end
+  self.set:Destroy()
+  self.winners,self.set=nil,nil
+ end
+ self:restore_map()
 	self.model.root:destroy()
-	self.skull:destroy()
+	if self.echo and self.echoAt then self.echo:destroy() end
+	self.echo,self.echoAt,self.ignited,self.scattered=nil,nil,nil,nil
+	if self.skull then self.skull:destroy() end
 	self.folder:Destroy()
  self.held=nil
 	self.folder, self.actor_folder, self.model, self.skull = nil, nil, nil, nil
@@ -689,6 +826,21 @@ function Finale:stop()
 		self.ctx.skulls.Parent = self.skulls_parent
 	end
 	Config.locked = false
+	local demo=self.demo
+	self.demo=nil
+	if demo then demo.restore() end
+end
+
+function Finale:demoCamera(delta)
+	local model,gun=self.model,self.demo.gun
+	model:animate(delta,Vector3.zero,0)
+	gun.node.cf=CFrame.new(Guns.REST.rifle)*rotX(-.09+sin(self.t*3)*.016)
+	model:hold(gun.node,gun.left_rest or Guns.LEFT_HAND,gun.right_rest or Guns.RIGHT_HAND)
+	local target=self.stage+V(0,BODY,0)
+	model.root:render(CFrame.new(target)*rotY(PI-.32),self.actor_folder)
+	local k=smoothstep(0,2,self.t)
+	local eye=target+V(1.05-.68*k,.48,3.8-.56*k)
+	return CFrame.lookAt(eye,target+V(0,.14,0)),44
 end
 
 -- Кадр катсцены: камера в метрах и угол обзора
@@ -696,50 +848,67 @@ function Finale:step(delta: number): (CFrame, number)
 	self.t += delta
 	local t = self.t
 	Config.locked = true
-	self.shake *= math.exp(-4.5 * delta)
+	if self.demo and self.demo.cam then return self:demoCamera(delta) end
+	if t>=self.resultsAt then
+  local cf,fov=self:standings(delta)
+  if t>self.resultsAt+7 then self:stop() end
+  return cf,fov
+ end
+ self.shake *= math.exp(-4.5 * delta)
 	self.white *= math.exp(-6 * delta)
+	self.vfx:step(t)
+	if self.garden then return Ascension.frame(self,delta) end
 	self:pose(delta)
 	self:pose_skull()
 	if not self.crushed and t >= T.crush then
 		self.crushed = true
 		self:crush()
 	end
-	if self.echoAt and t>=self.echoAt then
- self.echoAt=nil
- for i=1,5 do Fx.lightning(self.stage+V(cos(i*1.257)*9,.1,sin(i*1.257)*9),RED,3) end
- end
  if not self.slammed and t >= T.slam then
 		self.slammed = true
 		self:slam()
 	end
 	local eye, target, fov = self:view()
+	if self.bloom and self.slammed then self:rupture(eye) end
 	-- пока бушует сила и рвётся город, камеру потряхивает
 	local rumble = smoothstep(T.crush, T.windup, t) * 0.12 * (if t < T.slam then 1 else 0)
 		+ (if t > T.slam then 0.3 * (1 - smoothstep(T.slam, T.out, t)) else 0)
 	local amount = (self.shake + rumble) * 0.09 * min((eye - target).Magnitude / 3, 4)
 	local offset = V(sin(t * 61) + sin(t * 37), sin(t * 53) + sin(t * 43), sin(t * 47)) * amount * 0.5
 	local view = CFrame.lookAt(eye + offset, target + offset * 0.6)
-	self:step_aura(delta, view.Position)
+	self:step_aura()
 	self:step_map()
-	self:step_blast(delta)
-	if t >= T.stop then
-		-- сервер вот-вот пришлёт новый матч; если нет, всё равно возвращаемся
-		if t >= Rules.FINALE_TIME + 1.5 then
-			self:stop()
-		end
-	end
 	return view, fov
 end
 
 -- Надписи поверх: чёрные поля, имя победителя и вспышки
 function Finale:draw(g)
 	local t = self.t
-	local bar = g.h * 0.09 * smoothstep(0, 0.4, t)
+	if self.demo and self.demo.cam then
+		self.ctx.hud:death(g,self.demo.cam,Rules.RESPAWN_TIME-t)
+		return
+	end
+	local shortPreview=self.preview and not self.demo
+	if t>=self.resultsAt then
+  local fade=smoothstep(0,.28,t-self.resultsAt)
+  local white=C(1,1,1)
+  g:text(0,g.h*.115,"MATCH LEADERS",32,white,fade,"center",g.w,3,Theme.Display)
+  for rank,row in self.podium do
+   local w=g.w*.27
+   local x=(.5+.28*lanes[rank])*g.w-w*.5
+   local label=if rank==1 then "01   /   WINNER" else "0"..rank
+   g:text(x,g.h*.835,label,17,Theme.Accent,fade,"center",w,2,Theme.Display)
+   g:text(x,g.h*.88,row.name,math.min(26,math.floor(w/math.max(1,#row.name)*1.32)),white,fade,"center",w,2,Theme.Display)
+   g:text(x,g.h*.93,string.format("%d K    %d D    %d A",row.k,row.d,row.a),18,white,fade,"center",w,2)
+  end
+  return
+ end
+ local bar = g.h * 0.09 * smoothstep(0, 0.4, t)
 	local black = C(0, 0, 0)
-	if t > T.crush and t < T.slam then
+	if not self.garden and t > T.crush and t < T.slam then
 		local k = smoothstep(T.crush, T.charged + 0.4, t)
 		for _, side in { "left", "right", "bottom", "top" } do
-			g:edge(side, 120, C(0.75, 0.0, 0.02), 0.55 * k)
+			g:edge(side, 120, C(0.75, 0.0, 0.02), 0.29 * k)
 		end
 	end
 	if self.white > 0.01 then
@@ -748,19 +917,20 @@ function Finale:draw(g)
 	g:rect(0, 0, g.w, bar, black, 1)
 	g:rect(0, g.h - bar, g.w, bar, black, 1)
 	local head = smoothstep(0.2, 0.55, t) * (1 - smoothstep(T.slam - 0.25, T.slam, t))
-	if head > 0.01 then
+	if head > 0.01 and not shortPreview then
 		local pop = floor(26 * (1 - smoothstep(0.2, 0.5, t)))
 		g:text(0, bar + 62, `{Rules.FINALE_KILLS} KILLS`, 54 + pop, RED, head, "center", g.w, 7)
 		g:text(0, bar + 92, if self.mine then "YOU ENDED THE MATCH" else `{self.name} IS UNSTOPPABLE`, 22, C(1, 1, 1),
 			head, "center", g.w, 7)
 	end
-	local name = if self.mine then "YOU" else self.name
+	local name = if shortPreview then (if self.garden then "PETAL ASCENSION" else "BLOOM RUPTURE") elseif self.mine then "YOU" else self.name
 	g:text(0, g.h - bar * 0.5 + 9, name, 26, C(1, 1, 1), smoothstep(0.3, 0.7, t), "center", g.w, 5)
 	local out = smoothstep(T.out, T.stop - 0.25, t)
 	if out > 0.001 then
 		g:rect(0, 0, g.w, g.h, black, out)
+		if shortPreview then return end
 		for _,p in Theme.Skull do g:rect(g.w/2+3*p[1],g.h/2-88+3*p[2],3*p[3],3*p[4],p[5],out) end
- g:text(0,g.h/2+44,"NEXT  /  MAP VOTE",18,Theme.Accent,out,"center",g.w,0,Theme.Display)
+ g:text(0,g.h/2+44,"NEXT  /  MATCH LEADERS",18,Theme.Accent,out,"center",g.w,0,Theme.Display)
  g:text(0, g.h / 2 + 4, if self.mine then "VICTORY" else self.name.." WINS", 46, C(1, 1, 1), smoothstep(T.out + 0.3, T.stop - 0.15, t), "center", g.w, 7)
 		
 

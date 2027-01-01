@@ -59,6 +59,13 @@ word.TextSize = 18
 word.Text = "LOADING..."
 word.Parent = cover
 loading.Parent = gui
+
+-- Give HUD sheets first priority, then the four shared material tiles.
+local art = require(script.Parent.PerkArt)
+art.preparePickups()
+art.content()
+local gardenFinishes = require(script.Parent.GardenFinishes)
+gardenFinishes.prepare()
 local badge=require(script.Parent.Previews).logo(cover,0,0,84)
 badge.Position=UDim2.new(.5,-42,.5,-130)
 game:GetService("TweenService"):Create(badge,TweenInfo.new(.7,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{Rotation=8}):Play()
@@ -99,6 +106,7 @@ for _, room in world.rooms do
 	separateSurfaces(room.model)
 end
 local Arena = require(script.Parent.Arena)
+gardenFinishes.apply(world.rooms[Arena.BLOOM_V2].model)
 map.spawn = world.rooms[Arena.BLOOM].lobby
 local pads, spawn = map.pads, map.spawn
 local pad_queued: number? = nil
@@ -145,6 +153,8 @@ local weapon -- нужен бойцам только после создания
 weapon = Weapon.new(player, nil, Stickman.SKIN)
 player.weapon = weapon
 local others = Others.new(world, others_folder, player)
+local Casings=require(script.Parent.Casings)
+weapon.emitCase,others.emitCase=Casings.emit,Casings.emit
 weapon.bots = others
 -- ракеты, гранаты, стрелы и болты
 local projectiles = Projectiles.new(world, fx_folder, others)
@@ -156,6 +166,8 @@ projectiles.on_blast = function(at, radius, own)
 	weapon:blast_felt(at, radius, own)
 end
 local crates = Crates.new(map.crates)
+local Projection=require(script.Parent.Projection)
+Projection.init(gui)
 local hud = Hud.new(gui, weapon)
 local flash = Flash.new(world, fx_folder)
 local ghosts = Ghosts.new(fx_folder)
@@ -256,10 +268,6 @@ local function fixed()
 		Config.values.sens = math.min(Config.values.sens + 0.1, 5)
 		Config.settingsChanged=true
 		hud:say(("Sensitivity %.1f"):format(Config.values.sens))
-	end
-	-- только в Studio сервер ответит: посмотреть финал, не набивая тридцать
-	if tapped("finale_test") then
-		online:test_finale()
 	end
 	if Rules.BOTS and tapped("bots") then
 		Config.values.bots_fire = not Config.values.bots_fire
@@ -366,9 +374,11 @@ local function presentCamera(base, fov, scale)
 		local size = camera.ViewportSize
 		if not (p.Z > 0 and math.abs(p.X-size.X*.5) <= 2 and math.abs(p.Y-size.Y*.5) <= 2) then
 			camera.CFrame = base
+			scale=1
 			camera.FieldOfView = math.clamp(fov, 1, 120)
 		end
 	end
+	Projection.begin(base,camera.FieldOfView,scale,camera.ViewportSize)
 end
 
 local function frame(delta: number)
@@ -376,7 +386,7 @@ local function frame(delta: number)
 	menu:resize(camera.ViewportSize)
 	weapon.frameScale = framing(camera.ViewportSize, Config.values.aspect)
 	local captured = Input.captured()
-	local cinema = finale.active
+	local cinema = finale.active and not finale.preview
 	UIS.MouseBehavior = if (captured or cinema) and not touch.on then Enum.MouseBehavior.LockCenter
 		else Enum.MouseBehavior.Default
 	UIS.MouseIconEnabled = not (captured or cinema)
@@ -385,6 +395,11 @@ local function frame(delta: number)
 	touch:update()
 
 	-- матч общий: меню на M ничего не останавливает
+	local gardenRoom=world.rooms[Arena.BLOOM_V2]
+	if gardenRoom and gardenRoom.mill and gardenRoom.model.Parent and not finale.active then
+		gardenRoom.mill(delta,camera.CFrame.Position)
+	end
+	if player.rangeHud and captured then Arena.practice(world.rooms[Arena.RANGE],delta,player,camera) end
 	accum += delta
 	local steps = 0
 	while accum >= STEP and steps < 6 do
@@ -410,7 +425,11 @@ local function frame(delta: number)
 	local yaw = player.yaw-recoilYaw*(1-alpha)
 	local pivot = CFrame.new(pos) * CFrame.new(0, Mathx.lerp(prev_pivot, player.pivot_y, alpha), 0) * Mathx.euler(pitch,yaw,0)
 	local gameView, gameFov = weapon:render_camera(pivot,alpha)
-	local view, fov = menu:camera(delta, gameView, gameFov)
+	if finale.demo and finale.t+delta>=finale.demo.duration then finale:stop() end
+	if menu.victoryPreview and (not finale.active or finale.t+delta>=finale.resultsAt) then
+  menu:endVictoryPreview()
+ end
+ local view, fov = menu:camera(delta, gameView, gameFov)
 	if finale.active then
 		view, fov = finale:step(delta)
 	end
@@ -431,8 +450,10 @@ local function frame(delta: number)
 
 	weapon:render_lamp()
 	skulls:render(delta, view.Position)
+	Projection.draw()
 	crates:step(delta)
 	fade_bushes(view.Position, pos)
+	Casings.step(delta)
 	Fx.update(delta)
 	hud.covered = menu.state == "pause"
 	hud:draw(delta, camera)

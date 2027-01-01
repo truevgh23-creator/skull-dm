@@ -25,7 +25,7 @@ local Progress = require(script.Parent.Progress)
 -- владелец игры (The_KillerU): у него открыты все скины и аньюжки
 local OWNER = 1225507393
 local ADMINS = { [OWNER] = true, [923609791] = true }
-local DEFAULT_TOOLS = { stamina = false, abilities = false, slide = false, speed = false }
+local DEFAULT_TOOLS = { dummy=false, stamina = false, abilities = false, slide = false, speed = false }
 
 local function freeUtility(actor)
 	return actor.player and ADMINS[actor.player.UserId] and actor.tools and actor.tools.abilities
@@ -71,7 +71,7 @@ function Match.new(world, data, send)
 		self.crates[id] = { at = crate.at, box = crate.box, reach = crate.reach, hp = Rules.CRATE_HP, back = 0 }
 	end
 	self.citySpawns = self.spawns
-	self.arena = Arena.BLOOM
+	self.arena = if game:GetService("RunService"):IsStudio() then Arena.BLOOM_V2 else Arena.BLOOM
 	self.spawns = world.rooms[self.arena].spawns
  return self
 end
@@ -186,9 +186,30 @@ function Match:join(player)
 	end)
 end
 
+function Match:dummy(actor,on)
+	local id=-20000000000-actor.id
+	local old=self.actors[id]
+	if old then
+		self.actors[id]=nil
+		self.send.all("quit",id)
+	end
+	actor.tools.dummy=false
+	if not on or self.finale or not actor.alive or not actor.deployed then return end
+	local at=actor.pos
+	local floorHit=self.world:raycast(at,at-V(0,3,0))
+	if not floorHit then return end
+	local bot=self:add_actor(id,"bot","Practice NPC")
+	bot.anchor=V(at.X,floorHit.position.Y+1,at.Z)
+	bot.pos,bot.alive,bot.deployed=bot.anchor,true,true
+	bot.model_yaw,bot.yaw=actor.yaw,actor.yaw
+	actor.tools.dummy=true
+	self.send.all("join",info(bot))
+end
+
 function Match:quit(player)
 	local actor = self.actors[player.UserId]
 	if actor then
+		if actor.tools and actor.tools.dummy then self:dummy(actor,false) end
 		self.progress:publish(actor, true)
 		self.actors[player.UserId] = nil
 		self.profiles:save(player.UserId, actor.profile,true)
@@ -275,6 +296,7 @@ function Match:vitals(actor, reason: string?)
 end
 
 function Match:spawn(actor)
+	actor.damageLog={}
 	actor.kickContact=nil
 	local spot, yaw = self:pick_spawn(actor)
 	actor.debt,actor.deferUntil,actor.buffUntil=0,0,0
@@ -319,10 +341,48 @@ end
 
 -- how: чем убили ({ gun, head }), для киллфида
 function Match:kill(victim, attacker, from: Vector3?, how)
+	local practice=victim.anchor~=nil
+	local opponent=attacker and attacker~=victim and attacker
+	local distance=if opponent then (victim.pos-opponent.pos).Magnitude else 0
+	-- Snapshot HP before on-kill healing. Send K/D/A after the kill is scored.
+	local recap
+	if victim.player and opponent then
+		local hit=opponent.damageLog and opponent.damageLog[victim.id]
+		recap={math.round(distance),math.round(if hit then hit.amount else 0),math.ceil(opponent.hp)}
+	end
+	if not practice then
+		for id,record in victim.damageLog or {} do
+			local helper=self.actors[id]
+			if helper and helper~=attacker and helper.player and self.time-record.at<=10 then
+				helper.assists=(helper.assists or 0)+1
+			end
+		end
+	end
+	if opponent and opponent.player then
+		local f=opponent.flags or 0
+		local tags={}
+		local function add(name) table.insert(tags,name) end
+		if bit32.band(f,Net.WALL)>0 then add("WALLRIDER")
+		elseif bit32.band(f,Net.SLIDE)>0 then add("SLIDE SHOT")
+		elseif bit32.band(f,Net.AIR)>0 then add("AIRBORNE") end
+		if how and how.head then add("HEADSHOT") end
+		if how and how.gun=="kick" then add("KICK")
+		elseif distance>=40 then add("LONGSHOT")
+		elseif distance<2.5 then add("POINT BLANK") end
+		if opponent.hp>0 and opponent.hp<=10 then add("LAST BREATH") end
+		if opponent.lastKiller==victim.id then add("REVENGE") opponent.lastKiller=nil end
+		if #tags>0 then self.send.to(opponent.player,"style",tags) end
+		if not practice then victim.lastKiller=opponent.id end
+	end
 	victim.kickContact=nil
 	victim.alive = false
 	victim.deaths = (victim.deaths or 0) + 1
 	victim.dead_left = if victim.kind == "bot" then Rules.BOT_RESPAWN else Rules.RESPAWN_TIME
+	if practice then
+		self.send.all("death", victim.id, if attacker then attacker.id else 0, victim.pos, from or victim.pos,
+		if how then how.gun else "", how ~= nil and how.head == true, how and how.gun=="revolver" and attacker and attacker.volt==true,if attacker and how and Arsenal.valid(how.gun) then Skins.selected(how.gun,attacker.gun_skin) else 1,attacker and attacker.fx or 0,practice)
+		return
+	end
 	-- падает его череп: подобравший берёт усиление. Невыбранные усиления убитого сгорают
 	-- за того, кто шёл серией, череп дороже: 3 убийства подряд дают +1, и так до +3
 	self:drop_skull(victim.pos + V(0, 0.35, 0), 1 + min((victim.run or 0) // 3, 3))
@@ -351,6 +411,11 @@ function Match:kill(victim, attacker, from: Vector3?, how)
 			local track = Mods.track(id)
 			xp = min(Mods.threshold(#track),xp + (if how.head then 125 else 100))
 			p.weaponXP[id] = xp
+			for _,rewardSkin in Skins.signature.byGun[id] do
+				if rewardSkin.rank and rank<rewardSkin.rank and Mods.rank(id,xp)>=rewardSkin.rank then
+					self.send.to(attacker.player,"toast",Arsenal.GUNS[id].title.."  /  "..rewardSkin.name.." unlocked","weapon")
+				end
+			end
 			for i = rank+1, Mods.rank(id,xp) do
 				local reward = track[i]
 				if Mods.valid(reward) then p.mods_owned[Mods.key(id,reward)] = true end
@@ -368,8 +433,12 @@ function Match:kill(victim, attacker, from: Vector3?, how)
 			self:vitals(attacker, if part == 1 then "kill" else "kill_part")
 		end
 	end
+	if recap then
+		self.send.to(victim.player,"recap",recap[1],recap[2],recap[3],
+			opponent.kills or 0,opponent.deaths or 0,opponent.assists or 0)
+	end
 	self.send.all("death", victim.id, if attacker then attacker.id else 0, victim.pos, from or victim.pos,
-		if how then how.gun else "", how ~= nil and how.head == true, how and how.gun=="revolver" and attacker and attacker.volt==true,if attacker and how and Arsenal.valid(how.gun) then Skins.selected(how.gun,attacker.gun_skin) else 1)
+		if how then how.gun else "", how ~= nil and how.head == true, how and how.gun=="revolver" and attacker and attacker.volt==true,if attacker and how and Arsenal.valid(how.gun) then Skins.selected(how.gun,attacker.gun_skin) else 1,attacker and attacker.fx or 0,practice)
 	-- Send the kill confirmation before serializing inventory and mastery updates.
 	if attacker and attacker ~= victim and attacker.kind == "player" then self:send_profile(attacker) end
 	self.progress:on_kill(attacker, victim, how)
@@ -383,8 +452,14 @@ function Match:start_finale(winner)
 	if self.finale then
 		return
 	end
-	self.finale = { left = Rules.FINALE_TIME }
-	self.send.all("finale", winner.id, winner.name, winner.skin, winner.wear)
+	self.finale = { left = if winner.cinematic==false then 5.2 else Rules.FINALE_TIME }
+	local podium={}
+	for i,row in self:score_list() do
+		if i>3 then break end
+		local a=self.actors[row[1]]
+		table.insert(podium,{name=a.name,skin=a.skin,wear=a.wear,k=a.kills,d=a.deaths,a=a.assists or 0})
+	end
+	self.send.all("finale", winner.id, winner.name, winner.skin, winner.wear,podium,winner.cinematic~=false,self.arena,if winner.victoryScene==2 and Arena.garden(self.arena) then 2 else 1)
 	table.clear(self.darts)
 end
 
@@ -395,7 +470,7 @@ function Match:new_match()
  if self.arena~=1 then
  for x=-24,24,6 do
  for z=-24,24,6 do
- local p=V(x,(self.arena-1)*100+1,z)
+ local p=V(x,self.world.rooms[self.arena].y+1,z)
  if self.world:fits(p,1.96,.6) then table.insert(seats,p) end
  end end end
  for _,bot in self.bots.list do
@@ -419,6 +494,11 @@ function Match:new_match()
 	self.send.all("new_match")
 	for _, actor in self.actors do
 		actor.kills, actor.deaths, actor.run = 0, 0, 0
+		actor.assists,actor.lastKiller,actor.damageLog=0,nil,{}
+		if actor.tools and actor.tools.dummy then
+			self:dummy(actor,false)
+			self.send.to(actor.player,"admin",actor.tools)
+		end
 		if actor.kind == "player" then
 			actor.perks:reset()
 			self:perk_state(actor)
@@ -484,6 +564,13 @@ function Match:damage(victim, amount: number, attacker, from: Vector3?, how)
 	victim.shield -= soaked
 	if had_shield and victim.shield == 0 and attacker and attacker.kind == "player" and attacker ~= victim then
 		self.send.to(attacker.player, "crack")
+	end
+	if attacker and attacker~=victim and soaked+hp_damage>0 then
+		victim.damageLog=victim.damageLog or {}
+		local record=victim.damageLog[attacker.id] or {amount=0}
+		record.amount+=soaked+hp_damage
+		record.at=self.time
+		victim.damageLog[attacker.id]=record
 	end
 	victim.hp -= hp_damage
 	victim.calm = 0
@@ -919,7 +1006,11 @@ function Match:message(player, what, ...)
 		local key, enabled = ...
 		if not ADMINS[player.UserId] or not actor.tools or type(key) ~= "string"
 			or DEFAULT_TOOLS[key] == nil or type(enabled) ~= "boolean" then return end
-		actor.tools[key] = enabled
+		if key=="dummy" then
+			if self.time<(actor.nextDummy or 0) then return end
+			actor.nextDummy=self.time+.5
+			self:dummy(actor,enabled)
+		else actor.tools[key] = enabled end
 		self.send.to(player, "admin", actor.tools)
 		return
 	end
@@ -968,12 +1059,17 @@ function Match:message(player, what, ...)
    self.send.all("orb",origin,vel,actor.id)
   end
  elseif what == "look" or what == "deploy" then
-		local skin, gun_skin, wear,volt,gadget,talent = ...
+		local skin, gun_skin, wear,volt,gadget,talent,fx,cinematic,scene = ...
 		if what=="deploy" and not actor.deployed then
 			if not actor.profile.loaded then return end
 			actor.gadget,actor.talent=Gadgets.normalize(gadget,talent,Meta.level(actor.profile.xp))
 		end
-  if what=="deploy" then actor.volt=volt==true end
+		if what=="deploy" then
+			actor.volt=volt==true
+			actor.fx=if type(fx)=="number" and fx%1==0 and fx>=0 and fx<=8 then fx else 0
+			actor.cinematic=cinematic~=false
+			actor.victoryScene=if scene==2 then 2 else 1
+		end
 		skin = index(skin, #Skins.CHARACTERS)
 		-- чужой скин без покупки не надеть
 		actor.skin = if Profiles.has_skin(actor.profile, "character", skin) then skin else 1
@@ -996,7 +1092,8 @@ function Match:message(player, what, ...)
 		local profile = actor.profile
 		if (kind == "character" or kind == "weapon") and type(i) == "number" and i == floor(i) and profile.loaded then
 			local price = Skins.price(kind, i)
-			if price > 0 and price <= profile.skulls and not profile.skins[Skins.key(kind, i)] then
+			local entry=kind=="weapon" and Skins.signature.byId[i]
+   if price>0 and price<math.huge and price<=profile.skulls and (not entry or profile.owned[entry.gun]) and not profile.skins[Skins.key(kind,i)] then
 				profile.skulls -= price
 				profile.skins[Skins.key(kind, i)] = true
 				profile.dirty = true
@@ -1041,14 +1138,6 @@ function Match:message(player, what, ...)
 		self:impact(actor, ...)
 	elseif what == "melee" then
 		self:melee(actor, ...)
-	elseif what == "finale_test" then
-		-- посмотреть финал без тридцати убийств: только в тесте из Studio
-		local ok, studio = pcall(function()
-			return game:GetService("RunService"):IsStudio()
-		end)
-		if ok and studio and actor.deployed then
-			self:start_finale(actor)
-		end
 	elseif what == "perk" then
 		local pick = ...
 		if actor.alive and type(pick) == "number" then
@@ -1216,6 +1305,13 @@ end
 
 function Match:step_players(delta: number)
 	for _, actor in self.actors do
+		if actor.anchor and not actor.alive and not self.finale then
+			actor.dead_left-=delta
+			if actor.dead_left<=0 then
+				actor.alive,actor.pos,actor.hp,actor.shield=true,actor.anchor,Rules.MAX_HP,Rules.MAX_SHIELD
+				actor.history,actor.damageLog={},{}
+			end
+		end
 		if actor.kind ~= "player" or not actor.deployed then
 			continue
 		end

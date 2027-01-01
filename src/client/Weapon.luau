@@ -221,6 +221,7 @@ function Weapon.new(player, bots, skin: Color3)
 	for _, id in Arsenal.ORDER do
 		local spec = Arsenal.GUNS[id]
 		local parts = Guns[id](model.upper, skin)
+		parts.node.weaponKind,parts.node.decorBodies=id,parts.guns
 		-- в дереве модели висит только то, что в руках: остальное не стоит ни кадра, ни деталей
 		parts.node:remove()
 		self.items[id] = newItem(id, spec.title, spec.color, spec.mag, spec.equip, parts)
@@ -293,7 +294,11 @@ end
 function Weapon:set_mods(id: string, equipped)
 	local clean = Mods.clean(id, equipped)
 	if Mods.same(clean, self.mods[id]) then
- if id=="revolver" and self.items[id] and self.voltShown~=Config.values.volt then Guns.attach(self.items[id].parts,id,clean) self.voltShown=Config.values.volt end
+		if id=="revolver" and self.items[id] and self.voltShown~=Config.values.volt then
+			Guns.attach(self.items[id].parts,id,clean)
+			self.voltShown=Config.values.volt
+			return true
+		end
 		return false
 	end
 	self.mods[id] = clean
@@ -525,7 +530,11 @@ function Weapon:view_model(view: CFrame, root: CFrame, alpha: number?)
 	if away > 0 then
 		held = held:Lerp(CFrame.new(0.1, -0.2, -0.45) * euler(0.3, 0.35, -0.35), min(away, 1))
 	end
-	-- Let the camera approach the shoulder before bringing the optic to the eye.
+	if self.reload_left>0 then
+  local a,b=Guns.flourish(item.kind,self.reload_t)
+  held=held*euler(a.X*.52,a.Y*.52,a.Z*.52)+b*.42
+ end
+ -- Let the camera approach the shoulder before bringing the optic to the eye.
 	local raise = smoothstep(.26,.98,k)
 	node.cf = self.third_cf:Lerp(model.upper:world(root):ToObjectSpace(view * held),raise)
 	self.placed, self.placed_item = true, item
@@ -2297,8 +2306,9 @@ function Weapon:shoot()
 			player.target_yaw = player.yaw
 		end
 		item.ammo -= 1
-	end
-	self.rest = 0
+  if self.emitCase then self.emitCase(item.kind,self:gun():world(player:model_world()),if self.side==1 then 2 else 1) end
+ end
+ self.rest = 0
 	self.equip_left = 0
 	if fire == "pellets" then
 		self:shoot_pellets()
@@ -2811,8 +2821,9 @@ function Weapon:hit(target, damage: number, head: boolean, point: Vector3, heavy
      self.player.utility.request("chain",self.item.kind)
     end
     local paint=Skins.gun(self.item.kind)
-    if paint and paint.effect then require(script.Parent.EliminationFx)(paint.effect,target.pos,true)
-    elseif self.item.kind=="revolver" and Config.values.volt then Fx.lightning(target.pos,Color3.fromRGB(90,185,255),5) end
+    if (Config.values.killFx or 0)>0 then require(script.Parent.Finishers).world(target.pos,Config.values.killFx)
+    elseif paint and paint.effect then require(script.Parent.EliminationFx)(paint.effect,target.pos,true)
+    elseif self.item.kind=="revolver" and Config.values.volt then require(script.Parent.Finishers).world(target.pos,"volt") end
    end
   end
  else target:take_damage(damage) end

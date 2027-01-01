@@ -58,6 +58,7 @@ for _,x in {-1,1} do
 		both(point(28*x,0,19*z),point(28*x,h/2,33*z))
 		both(point(26*x,h/2,34*z),point(16*x,h,34*z))
 		both(point(15.1*x,h,32*z),point(15.1*x,9,21*z))
+		both(point(15.7*x,9,21.5*z),point(15.7*x,9,15.65*z))
 		both(point(43*x,0,29*z),point(43*x,5,12*z))
 		both(point((43-2.65*z)*x,5,-5.4*z),point((43-2.65*z)*x,10,9.6*z))
 	end

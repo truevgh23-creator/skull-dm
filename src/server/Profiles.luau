@@ -78,7 +78,7 @@ end
 
 -- есть ли у игрока такой скин (бесплатные есть у всех)
 function Profiles.has_skin(profile, kind: string, index: number): boolean
-	return Skins.price(kind, index) == 0 or profile.skins[Skins.key(kind, index)] == true
+	return Skins.owns(profile,kind,index)
 end
 
 -- всё, что есть из скинов: наборы, раскраски оружия и все аньюжные шапки

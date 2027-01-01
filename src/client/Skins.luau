@@ -48,6 +48,9 @@ for _, outfit in require(script.Parent.Sweat) do
 		{case=outfit.case,level=outfit.level,collection=outfit.collection},full(outfit.id)))
 end
 
+local Signature=require(script.Parent.Signature)
+local Mods=require(script.Parent.Mods)
+Skins.signature=Signature
 Skins.GUNS = {
 	{ name = "Standard" },
 	{ name = "Gold", price = 20, metal = C(0.9, 0.66, 0.16), accent = C(1.0, 0.88, 0.45), wood = C(0.11, 0.085, 0.07), shine = true },
@@ -65,8 +68,8 @@ Skins.GUNS = {
 -- Наградные за черепа не купить: у них цена бесконечная
 function Skins.price(kind: string, index: number): number
 	local list = if kind == "character" then Skins.CHARACTERS else Skins.GUNS
-	local look = list[index]
-	if not look or look.level or look.streak or look.case then
+	local look = list[index] or (if kind=="weapon" then Signature.byId[index] else nil)
+	if not look or look.rank or look.level or look.streak or look.case then
 		return math.huge
 	end
 	return look.price or 0
@@ -74,10 +77,21 @@ end
 
 function Skins.exists(kind: string, index: number): boolean
 	local list = if kind == "character" then Skins.CHARACTERS else Skins.GUNS
-	return list[index] ~= nil
+	return list[index] ~= nil or (kind=="weapon" and Signature.byId[index]~=nil)
 end
 
 -- наградные скины, положенные на этом уровне (ключи как в сохранении)
+function Skins.owns(profile,kind,index)
+ local entry=kind=="weapon" and Signature.byId[index]
+ if entry then
+  if not profile.owned[entry.gun] then return false end
+  if entry.rank then
+   return Mods.rank(entry.gun,profile.weaponXP[entry.gun] or 0)>=entry.rank
+  end
+ end
+ return Skins.price(kind,index)==0 or profile.skins[Skins.key(kind,index)]==true
+end
+
 function Skins.earned(level: number): { string }
 	local out = {}
 	for _, kind in { "character", "weapon" } do
@@ -248,6 +262,7 @@ function Skins.selected(id,source)
 	else
 		index=source
 	end
+	if Signature.byId[index] and Signature.byId[index].gun==id then return index end
 	return if type(index)=="number" and Skins.GUNS[index] then index else 1
 end
 
@@ -261,41 +276,37 @@ function Skins.equipped()
 end
 
 function Skins.gun(id)
-	return Skins.GUNS[Skins.selected(id)]
+	local i=Skins.selected(id)
+	return Signature.byId[i] or Skins.GUNS[i]
 end
 
+local Surfaces=require(script.Parent.WeaponSurfaces)
 local mastery = {
-	kintsugi = { metal=C(.055,.058,.067), wood=C(.22,.045,.06), mod=C(.11,.11,.14), accent=C(1,.68,.19), shine=true },
-	prism = { metal=C(.68,.84,.93), wood=C(.11,.17,.35), mod=C(.25,.37,.57), accent=C(.39,.95,1), shine=true },
-	eclipse = { metal=C(.052,.026,.097), wood=C(.14,.02,.08), mod=C(.095,.03,.13), accent=C(1,.045,.15), glow=true },
+	kintsugi = { name="Gold Fault", metal=C(.055,.058,.067), wood=C(.22,.045,.06), mod=C(.76,.49,.18), accent=C(1,.81,.39), shine=true },
+	prism = { name="Prism", metal=C(.68,.84,.93), wood=C(.11,.17,.35), mod=C(.25,.37,.57), accent=C(.39,.95,1), shine=true },
+	eclipse = { name="Eclipse", metal=C(.052,.026,.097), wood=C(.14,.02,.08), mod=C(.095,.03,.13), accent=C(1,.045,.15), glow=true },
 }
-local function paint(node, look, hands: Color3)
-	if look==Skins.GUNS[1] then look=mastery[node.finish] or look end
-	for _, child in node.children do
-		if not child.size then
-			paint(child, look, hands) -- затвор, крышка и другие подвижные группы
-			continue
+local function paint(node,look,hands)
+	for _,child in node.children do
+		local role=child.role
+		if child.size and role and role~="inlay" and role~="glass" and role~="liquid" and role~="cap" and role~="shell" then
+			if role=="hand" then
+				child.color=hands
+			elseif look.metal then
+				child.color,child.material,child.reflect=Signature.finish(look,child)
+			else
+				child.color,child.material,child.reflect=child.base,Enum.Material.SmoothPlastic,0
+			end
 		end
-		local role = child.role
-		if not role or role == "glass" or role == "liquid" or role == "cap" then
-			continue -- зелье скинами не красится
-		end
-		local color = if role == "hand" then hands else (look[role] or child.base)
-		if look.effect and role=="metal" and child.size then
-			local s=child.size
-			local span=math.max(s.X,s.Y,s.Z)
-			if span<.095 then color=look.accent
-			elseif span>.25 then color=look.metal:Lerp(look.accent,.24) end
-		end
-		local shine = look.shine and (role == "metal" or role == "accent")
-		local glow = look.glow and (role == "accent" or role == "wood")
-		child.color = if glow then color:Lerp(C(0, 0, 0), 0.12) else color
-		child.material = if glow then Enum.Material.Neon elseif shine then Enum.Material.Metal else Enum.Material.SmoothPlastic
-		child.reflect = if shine then 0.2 else 0
-		if #child.children > 0 then
-			paint(child, look, hands)
-		end
+		if #child.children>0 then paint(child,look,hands) end
 	end
+end
+
+local function coat(node,look,hands)
+	if look==Skins.GUNS[1] then look=mastery[node.finish] or look end
+	if node.weaponKind then Surfaces.fit(node) end
+	paint(node,look,hands)
+	if node.weaponKind then Signature.inlay(node,look) end
 end
 
 local function at(list, i: number)
@@ -304,7 +315,8 @@ end
 
 -- Покрасить один ствол отдельно от персонажа
 function Skins.paint(node, gun_skin: number)
-	paint(node, at(Skins.GUNS, gun_skin), Stickman.SKIN)
+	local look=Signature.byId[gun_skin] or at(Skins.GUNS, gun_skin)
+	coat(node,look,Stickman.SKIN)
 end
 
 -- Одевает модель и красит список оружия. Возвращает цвет кистей
@@ -313,7 +325,9 @@ function Skins.dress(model, nodes, skin: number, gun_skin, wear): Color3
 	model:wear(look)
 	local hands = look.gloves or look.skin or Stickman.SKIN
 	for id, node in nodes do
-		paint(node, Skins.GUNS[Skins.selected(id,gun_skin)], hands)
+		local i=Skins.selected(id,gun_skin)
+		local finish=Signature.byId[i] or Skins.GUNS[i]
+		coat(node,finish,hands)
 	end
 	return hands
 end

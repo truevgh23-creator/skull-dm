@@ -1,0 +1,17 @@
+local r=require("@lune/roblox")
+local load=require("./test-runtime")
+local particles=0
+r.implementMethod("ParticleEmitter","Emit",function(self,n)
+ assert(self.Rate==0 and not self.Enabled and n>0 and n<=60)
+ assert(self.Texture:find("rbxasset://textures/",1,true)==1)
+ particles+=n
+end)
+local fx=load("StageFX").new(r.Instance.new("Folder"),r.Vector3.zero)
+local c=r.Color3.new(1,1,1)
+fx:bolt(r.Vector3.zero,r.Vector3.yAxis,.08,c,1,.25)
+fx:trail(function(t)return r.Vector3.new(t,t,t)end,.1,c,c,1,.2)
+fx:step(.04)
+assert(particles==5 and #fx.root:GetDescendants()>10)
+fx:step(2)
+assert(#fx.root:GetDescendants()==0)
+print("OK lightning, trails, burst and release")
