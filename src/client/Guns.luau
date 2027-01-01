@@ -955,11 +955,27 @@ for _,id in {"awp","badger","mp5","mp7","fal","val"} do
 	WRAPS[id] = {-.103,.133,.064,.076,if id=="mp7" then -.09 else -.28}
 end
 
+local SIGHT_SIZE = { fiveseven = .8, revolver = .82, lmg = 1.08, autoshotgun = 1.08, minigun = 1.1, launcher = 1.08 }
+local FLIP_AWAY = 2.2
+-- где у магазина донышко, если модель сама этого не говорит
+local HEEL = { fiveseven = CFrame.new(0,-.081,0), smg = CFrame.new(0,-.132,0) }
+
+-- Комбо-прицел: какой из двух сейчас у глаза
+function Guns.use_sight(parts, alt: boolean)
+	if not parts.opticAlt then return end
+	parts.optic = if alt then parts.opticAlt else parts.opticMain
+	if parts.flip then
+		parts.flip.node.cf = CFrame.new(parts.flip.pivot) * Mathx.rotZ(if alt then 0 else FLIP_AWAY)
+	end
+end
+
 -- Куда встать руке с обвесом и где дуло. Снимает прошлые обвесы
 local function strip(parts)
 	for _, node in parts.added or {} do
 		node:remove()
 	end
+	if parts.flip then parts.flip.node:remove() end
+	parts.flip, parts.opticMain, parts.opticAlt = nil, nil, nil
 	for _, node in parts.hidden or {} do
 		node.visible = true
 	end
@@ -1060,52 +1076,140 @@ function Guns.attach(parts, gun: string, equipped)
 				end
 			end
 		elseif gun == "minigun" then
-			add(parent,V(.042,.149,.044),V(0,.149,.11),BLACKOUT,"mod")
+			-- оптика садится на ручку для переноски, складная мушка убирается целиком
 			for _, child in node.children do
 				local p = child.cf.Position
-				if p.Y > .23 and math.abs(p.Z - .11) < .001 then
+				if p.Y > .14 and math.abs(p.Z - .11) < .001 then
 					child.visible = false
 					table.insert(parts.hidden,child)
 				end
 			end
 		end
-		local dot = sight == "reddot" or sight == "holo"
-		local mid = top + V(0, if dot then .065 else .076, -.01)
-		parts.optic = mid + offset
-		add(parent,V(.068,.021,.096),top+V(0,.008,0),BLACKOUT,"mod")
-		for _, x in {-.036,.036} do
-			add(parent,V(.006,.013,.046),top+V(x,.009,.006),RUBBER,"accent")
+		-- на пистолетах оптика меньше, на тяжёлых стволах чуть крупнее
+		local s = SIGHT_SIZE[gun] or 1
+		local function put(holder, size, center, x, y, z, color, role)
+			return add(holder, size*s, center + V(x,y,z)*s, color, role or "mod")
 		end
-		if sight == "holo" then
-			add(parent,V(.085,.021,.081),top+V(0,.026,0),RUBBER,"mod")
+		local function tube(holder, center, x, y, z, radius, depth, width, tint)
+			sleeve(holder, center + V(x,y,z)*s, radius*s, depth*s, width*s, tint)
+		end
+		local function axis(height, shift)
+			return top + V(0, height, -.01 + (shift or 0))*s
+		end
+		local function foot(shift, length)
+			add(parent,V(.068,.021,length or .096)*s,top+V(0,.008,shift)*s,BLACKOUT,"mod")
+			for _, x in {-.036,.036} do
+				put(parent,V(.006,.013,.046),top,x,.009,shift+.006,RUBBER,"accent")
+			end
+		end
+
+		local function reflex()
+			local mid = axis(.065)
+			foot(0)
+			put(parent,V(.078,.014,.078),mid,0,-.0395,.01,RUBBER)
+			for _, side in {-1,1} do
+				put(parent,V(.009,.05,.052),mid,side*.038,-.008,.004,BLACKOUT)
+				local brow = put(parent,V(.009,.028,.034),mid,side*.034,.025,0,BLACKOUT)
+				brow.cf *= Mathx.rotZ(side*.35)
+				put(parent,V(.004,.012,.016),mid,side*.044,-.018,.01,TAPE,"accent")
+			end
+			put(parent,V(.058,.009,.036),mid,0,.036,0,BLACKOUT)
+			put(parent,V(.028,.012,.018),mid,0,-.029,.03,RUBBER)
+			put(parent,V(.067,.06,.004),mid,0,0,0,C(.35,.76,.89),"glass").alpha = .93
+			return mid
+		end
+
+		local function holo(shift)
+			local mid = axis(.065, shift)
+			foot(shift)
+			put(parent,V(.085,.021,.081),mid,0,-.039,.01,RUBBER)
 			for _,side in {-1,1} do
-				add(parent,V(.012,.078,.049),mid+V(side*.045,.004,0),BLACKOUT,"mod")
-				neon(parent,V(.005,.013,.012),mid+V(side*.05,-.015,.014),RED)
+				put(parent,V(.012,.078,.049),mid,side*.045,.004,0,BLACKOUT)
+				local light = put(parent,V(.005,.013,.012),mid,side*.05,-.015,.014,RED,"glass")
+				light.material = Enum.Material.Neon
 			end
-			add(parent,V(.099,.011,.05),mid+V(0,.041,0),BLACKOUT,"mod")
-			add(parent,V(.08,.063,.005),mid,C(.18,.62,.84),"glass").alpha=.91
-		elseif dot then
-			add(parent,V(.078,.014,.078),top+V(0,.0255,0),RUBBER,"mod")
-			for _, side in {-1,1} do
-				add(parent,V(.009,.066,.023),mid+V(side*.038,.0005,0),BLACKOUT,"mod")
-				local brow = add(parent,V(.043,.008,.023),mid+V(side*.019,.032,0),BLACKOUT,"mod")
-				brow.cf *= Mathx.rotZ(side*.14)
-				add(parent,V(.006,.012,.014),mid+V(side*.045,-.019,0),RUBBER,"accent")
-			end
-			add(parent,V(.067,.06,.004),mid,C(.35,.76,.89),"glass").alpha = .93
-		else
-			add(parent,V(.047,.021,.099),top+V(0,.029,0),BLACKOUT,"mod")
-			sleeve(parent,mid,.038,.142,.009,BLACKOUT)
-			if sight == "prism3" then
-				sleeve(parent,mid+V(0,0,-.126),.047,.07,.012,RUBBER)
-				add(parent,V(.051,.031,.069),mid+V(0,-.044,-.1),BLACKOUT,"mod")
-			end
-			for _, side in {-1,1} do
-				sleeve(parent,mid+V(0,0,side*.084),.041,.026,.015,RUBBER)
-			end
-			add(parent,V(.026,.017,.024),mid+V(0,.051,0),BLACKOUT,"accent")
-			neon(parent,V(.005,.004,.052),mid+V(0,.044,-.041),RED)
+			put(parent,V(.099,.011,.05),mid,0,.041,0,BLACKOUT)
+			put(parent,V(.08,.063,.005),mid,0,0,0,C(.18,.62,.84),"glass").alpha=.91
+			return mid
 		end
+
+		-- 2x: короткая призма с толстым объективом и световодом сверху
+		local function prism2()
+			local mid = axis(.074)
+			foot(0)
+			put(parent,V(.036,.028,.062),mid,0,-.044,.01,BLACKOUT)
+			tube(parent,mid,0,0,0,.033,.08,.009,BLACKOUT)
+			tube(parent,mid,0,0,-.052,.039,.034,.012,RUBBER)
+			tube(parent,mid,0,0,.05,.036,.026,.012,RUBBER)
+			for _, side in {-1,1} do
+				put(parent,V(.012,.03,.05),mid,side*.041,-.006,0,BLACKOUT,"accent")
+				put(parent,V(.004,.012,.022),mid,side*.049,-.006,0,TAPE,"accent")
+			end
+			put(parent,V(.012,.009,.052),mid,0,.04,0,BLACKOUT)
+			neon(parent,V(.005,.004,.046)*s,mid+V(0,.046,0)*s,RED)
+			return mid
+		end
+
+		-- 3x: длинная труба на двух кольцах, с барабанчиками и широким объективом
+		local function prism3(turret)
+			local mid = axis(.08)
+			foot(0,.11)
+			for _,z in {-.032,.036} do
+				put(parent,V(.026,.044,.016),mid,0,-.046,z,BLACKOUT)
+				tube(parent,mid,0,0,z,.036,.016,.012,RUBBER)
+			end
+			tube(parent,mid,0,0,0,.031,.17,.008,BLACKOUT)
+			tube(parent,mid,0,0,-.108,.046,.056,.01,BLACKOUT)
+			tube(parent,mid,0,0,-.139,.048,.008,.012,finishArt.bronze)
+			tube(parent,mid,0,0,.094,.039,.042,.011,RUBBER)
+			if turret then
+				put(parent,V(.024,.022,.024),mid,0,.044,0,BLACKOUT,"accent")
+				put(parent,V(.028,.006,.028),mid,0,.057,0,TAPE,"accent")
+			end
+			put(parent,V(.022,.022,.022),mid,.044,0,0,BLACKOUT,"accent")
+			put(parent,V(.006,.027,.027),mid,.057,0,0,RUBBER)
+			return mid
+		end
+
+		local main, alt
+		if sight == "reddot" then
+			main = reflex()
+		elseif sight == "holo" then
+			main = holo(0)
+		elseif sight == "scope" then
+			main = prism2()
+		elseif sight == "prism3" then
+			main = prism3(true)
+		elseif sight == "hybrid" then
+			-- 3x и маленький коллиматор верхом на трубе
+			main = prism3(false)
+			local base = main + V(0,.036,0)*s
+			put(parent,V(.046,.01,.04),base,0,.002,0,BLACKOUT)
+			for _,side in {-1,1} do
+				put(parent,V(.007,.038,.028),base,side*.022,.023,0,BLACKOUT)
+			end
+			put(parent,V(.051,.008,.03),base,0,.044,0,BLACKOUT)
+			put(parent,V(.02,.004,.012),base,0,.05,0,TAPE,"accent")
+			put(parent,V(.038,.034,.003),base,0,.023,0,C(.35,.76,.89),"glass").alpha = .93
+			alt = base + V(0,.023,0)*s
+		elseif sight == "magnifier" then
+			-- голограмма спереди, за ней увеличитель на шарнире: в сторону или в линию
+			main = holo(-.04)
+			add(parent,V(.06,.012,.17)*s,top+V(0,.006,.012)*s,BLACKOUT,"mod")
+			alt = axis(.065, .072)
+			local pivot = alt + V(-.036,-.018,0)*s
+			put(parent,V(.018,.046,.026),pivot,0,-.018,0,RUBBER)
+			local hinge = Node.new(parent)
+			put(hinge,V(.022,.02,.026),Vector3.zero,.004,.004,0,BLACKOUT)
+			local center = alt - pivot
+			tube(hinge,center,0,0,0,.033,.052,.01,BLACKOUT)
+			tube(hinge,center,0,0,.028,.037,.014,.012,RUBBER)
+			tube(hinge,center,0,0,-.026,.036,.012,.01,RUBBER)
+			hinge.cf = CFrame.new(pivot) * Mathx.rotZ(FLIP_AWAY)
+			parts.flip = { node = hinge, pivot = pivot }
+		end
+		parts.optic = main + offset
+		parts.opticMain, parts.opticAlt = parts.optic, if alt then alt + offset else nil
 	end
 
 	local muzzle = equipped.muzzle
@@ -1140,10 +1244,12 @@ function Guns.attach(parts, gun: string, equipped)
 				end
 			end
 		elseif muzzle == "silencer" then
-			length = .27
-			sleeve(node,tip+V(0,0,-.153),.026,.234,.012,BLACKOUT)
-			sleeve(node,tip+V(0,0,-.018),.028,.036,.018,RUBBER)
-			add(node,V(.012,.01,.024),tip+V(0,.041,-.02),TAPE,"accent")
+			local slim = gun == "fiveseven" or gun == "revolver"
+			length = if gun == "fiveseven" then .17 elseif gun == "revolver" then .19 else .27
+			local body = length - .036
+			sleeve(node,tip+V(0,0,-.036-body/2),if slim then .021 else .026,body,.012,BLACKOUT)
+			sleeve(node,tip+V(0,0,-.018),if slim then .023 else .028,.036,if slim then .014 else .018,RUBBER)
+			add(node,V(.012,.01,.024),tip+V(0,if slim then .034 else .041,-.02),TAPE,"accent")
 		elseif muzzle == "longbarrel" then
 			-- тот же ствол, только длиннее: мушка и дульный срез уезжают на новый конец
 			length = 0.2
@@ -1183,7 +1289,7 @@ function Guns.attach(parts, gun: string, equipped)
 	local magStart = #parts.added
 	local function onBase(holder,size,offset,color,role)
 		local part = add(holder,size,Vector3.zero,color,role)
-		local base = parts.floorplate or CFrame.new(0,-parts.base.mag.Y/2,0)
+		local base = parts.floorplate or HEEL[gun] or CFrame.new(0,-parts.base.mag.Y/2,0)
 		part.cf = base * CFrame.new(0,offset,0)
 	end
 	if mag == "extmag" and parts.drum then
@@ -1203,24 +1309,30 @@ function Guns.attach(parts, gun: string, equipped)
 			local size = parts.base.mag
 			local width = math.clamp(size.X*.85,.042,.078)
 			local foot = add(holder,V(size.X+.012,.023,size.Z+.012),Vector3.zero,TAPE,"accent")
-			foot.cf = parts.floorplate or CFrame.new(0,if gun=="sniper" then -.048 else -size.Y/2,0)
+			foot.cf = parts.floorplate or HEEL[gun] or CFrame.new(0,if gun=="sniper" then -.048 else -size.Y/2,0)
 			for _,s in {-1,1} do add(foot,V(.013,.039,.028),V(s*width*.42,-.021,0),RUBBER,"mod") end
 			add(foot,V(width+.006,.012,.028),V(0,-.041,0),RUBBER,"mod")
 		end
 	elseif mag == "extmag" then
 		if gun == "rifle" then
-			local ext=add(parts.mag,V(.061,.115,.095),V(0,-.17,-.041),BLACKOUT)
-			ext.cf *= Mathx.rotX(.23)
-			local tape=add(parts.mag,V(.069,.019,.106),V(0,-.137,-.033),TAPE,"accent")
-			tape.cf *= Mathx.rotX(.23)
+			-- удлинитель идёт по оси изогнутого магазина, старое донышко прячется
+			for _, child in parts.mag.children do
+				if child.size and (child.cf.Position - parts.floorplate.Position).Magnitude < .002 then
+					child.visible = false
+					table.insert(parts.hidden, child)
+				end
+			end
+			onBase(parts.mag,V(.061,.1,.095),-.046,BLACKOUT,"metal")
+			onBase(parts.mag,V(.069,.018,.106),-.004,TAPE,"accent")
+			onBase(parts.mag,V(.068,.018,.104),-.098,RUBBER,"mod")
 			parts.mag_size_block = V(0.07, 0.35, 0.11)
 		elseif gun == "smg" then
 			add(parts.mag, V(0.05, 0.11, 0.075), V(0, -0.19, 0), C(0.1, 0.11, 0.12))
 			add(parts.mag, V(0.058, 0.02, 0.083), V(0, -0.14, 0), TAPE, "accent")
 			parts.mag_size_block = V(0.05, 0.38, 0.075)
 		elseif gun == "fiveseven" then
-			add(parts.mag, V(0.044, 0.08, 0.06), V(0, -0.135, 0.004), C(0.09, 0.09, 0.1))
-			add(parts.mag, V(0.074, 0.02, 0.108), V(0, -0.18, 0.004), TAPE, "accent")
+			onBase(parts.mag,V(.044,.062,.06),-.034,C(.09,.09,.1),"metal")
+			onBase(parts.mag,V(.056,.018,.08),-.072,TAPE,"accent")
 			parts.mag_size_block = V(0.046, 0.25, 0.062)
 		elseif gun == "lmg" then
 			add(parts.mag, V(0.17, 0.09, 0.17), V(0, -0.14, 0), C(0.22, 0.26, 0.13))
@@ -1247,10 +1359,11 @@ function Guns.attach(parts, gun: string, equipped)
 		if gun == "rifle" or gun == "smg" then
 			local size = parts.base.mag
 			-- второй магазин, примотанный сбоку
-			add(parts.mag, size, V(size.X + 0.008, 0.03, 0), C(0.1, 0.1, 0.11))
-			add(parts.mag, V(size.X * 2 + 0.02, 0.04, size.Z + 0.012), V(size.X / 2 + 0.004, 0.02, 0), TAPE, "accent")
+			local tall = size.Y * (if gun == "rifle" then .66 else .7)
+			add(parts.mag, V(size.X, tall, size.Z), V(size.X + 0.008, -0.03, 0), C(0.1, 0.1, 0.11))
+			add(parts.mag, V(size.X * 2 + 0.02, 0.04, size.Z + 0.012), V(size.X / 2 + 0.004, -0.02, 0), TAPE, "accent")
 		elseif gun == "fiveseven" then
-			add(parts.mag, V(0.078, 0.024, 0.11), V(0, -0.108, 0.004), TAPE, "accent")
+			onBase(parts.mag,V(.074,.022,.096),-.017,TAPE,"accent")
 		elseif gun == "lmg" then
 			add(parts.mag, V(0.02, 0.035, 0.11), V(-0.096, 0.03, 0), TAPE, "accent")
 			add(parts.mag, V(0.05, 0.02, 0.03), V(0, 0.105, 0), TAPE, "accent")
@@ -1346,9 +1459,17 @@ function Guns.attach(parts, gun: string, equipped)
 			local depth = if heavy then .045 else .017
 			pad = add(node,V(width+.008,height+.008,depth),V(0,y,rear+depth/2-.002),RUBBER,"mod")
 			if heavy then
+				-- тяжёлый: усиленный гребень и груз под пяткой приклада
 				add(node,V(width*.91,.035,math.min(.15,rear-front)),V(0,y+height/2-.009,rear-.068),BLACKOUT,"accent")
+				add(node,V(width+.018,.036,.07),V(0,y-height/2+.01,rear-.033),BLACKOUT,"mod")
+				add(node,V(width+.022,.008,.024),V(0,y-height/2+.01,rear-.04),TAPE,"accent")
 			else
+				-- полевой: мягкая подщёчина и ремешок
 				add(pad,V(width+.015,.026,.031),V(0,-.016,-.009),TAPE,"accent")
+				add(node,V(width*.74,.024,.11),V(0,y+height/2+.008,rear-.05),C(.25,.27,.22),"mod")
+				for i=0,2 do
+					add(node,V(width*.8,.006,.012),V(0,y+height/2+.021,rear-.088+i*.034),RUBBER,"mod")
+				end
 			end
 		end
 		for i=-2,2 do
