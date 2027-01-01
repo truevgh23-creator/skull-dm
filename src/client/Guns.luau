@@ -1,5 +1,7 @@
 -- Модели оружия из блоков
 local Node = require(script.Parent.Node)
+local Kits = require(script.Parent.Kits)
+local Mods = require(script.Parent.Mods)
 local Mathx = require(script.Parent.Mathx)
 
 local V = Vector3.new
@@ -1031,6 +1033,30 @@ function Guns.attach(parts, gun: string, equipped)
 		end
 	end
 
+	-- встроенное в конверсию поверх не вешается, даже если осталось в сохранённом наборе
+	if equipped.kit then
+		equipped = table.clone(equipped)
+		for slot, mod in table.clone(equipped) do
+			if slot ~= "finish" and Mods.blocked(equipped, slot, mod) then equipped[slot] = nil end
+		end
+	end
+	-- конверсия идёт первой: остальные обвесы садятся уже на новый перед
+	local kit = {}
+	if equipped.kit then
+		kit = Kits.build(equipped.kit, { parts = parts, gun = gun, add = add, hide = function(block)
+			if block.visible then
+				block.visible = false
+				table.insert(parts.hidden, block)
+			end
+		end })
+		if kit.muzzle then parts.muzzle = kit.muzzle end
+		if kit.left then parts.left_rest = kit.left end
+		if kit.grip or kit.laser then
+			at = table.clone(at)
+			at.grip, at.laser = kit.grip or at.grip, kit.laser or at.laser
+		end
+	end
+
 	-- Wrap around the handle itself. The right-hand pivot can sit behind the grip.
 	if equipped.grip == "wrap" then
 		-- резиновый чехол, канты и крест-накрест лента по бокам
@@ -1408,7 +1434,7 @@ function Guns.attach(parts, gun: string, equipped)
 		end
 	end
 
-	local crown = CROWN[gun]
+	local crown = kit.crown or CROWN[gun]
 	if muzzle and crown and gun == "duals" then
 		parts.originalTips = parts.originalTips or parts.muzzles
 		parts.muzzles = {}
@@ -1635,7 +1661,7 @@ function Guns.attach(parts, gun: string, equipped)
 		if grip == "vgrip" or grip == "angled" then
 			Guns.reshape(parts.left_hand, "grip", 0.021, -0.024)
 		else
-			Guns.reshape(parts.left_hand, table.unpack(parts.left_style))
+			Guns.reshape(parts.left_hand, table.unpack(kit.left_style or parts.left_style))
 		end
 	end
 	-- at.grip это низ цевья этого ствола, а не ось кисти
