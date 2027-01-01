@@ -199,7 +199,7 @@ function Weapon.new(player, bots, skin: Color3)
 		slots = {}, slot = 1, item = nil, specs = {}, mods = {}, equip_left = 0, number_was = { false, false, false, false, false },
 		left_pos = Guns.LEFT_HAND, right_pos = Guns.RIGHT_HAND, drink_left = 0, drink_gulps = 0,
 		potion_timer = 0, full_hint = 0, side_now = Config.values.cam_side * Config.values.cam_shoulder,
-		shoulder_was = false, sight_was = false, swap_at = 0, reload_left = 0, shots = 0, rest = 10,
+		shoulder_was = false, sight_was = false, reload_left = 0, shots = 0, rest = 10,
 		lobby = "", lobby_blend = 0, draw_k = 0,
 		recoilState = Recoil.new(), slide_kick = 0,
 		fov = FOV_NORMAL, shake = 0, punch = 0, roll = 0, gun_kick = 0, sg_kick = 0, flash = 0,
@@ -322,7 +322,6 @@ function Weapon:toggle_sight()
 	local spec = item and self.specs[item.kind]
 	if not spec or not spec.swap or self.reload_left > 0 then return end
 	self.specs[item.kind] = spec.swap
-	self.swap_at = os.clock()
 	Guns.use_sight(item.parts, spec.swap.alt == true)
 end
 
@@ -489,10 +488,8 @@ function Weapon:view_model(view: CFrame, root: CFrame, alpha: number?)
 			fade = max(fade,crossing*(1-smoothstep(.22,.41,math.sqrt(eye.X*eye.X+eye.Y*eye.Y))))
 		end
 	end
-	-- A magnified optic (2x, 3x, the AWP 5x) replaces the physical tube only for the local shooter.
-	local lens=if spec and spec.zoom and (self.reload_left or 0)<=0 and not self.launcher.visible then smoothstep(.58,.85,k) else 0
-	-- комбо: линза въезжает коротко, а не щёлкает
-	if lens>0 then lens*=clamp((os.clock()-(self.swap_at or 0))/.14,0,1) end
+	-- The 5x lens replaces the physical tube only for the local shooter.
+	local lens=if item.kind=="awp" and (self.reload_left or 0)<=0 and not self.launcher.visible then smoothstep(.58,.85,k) else 0
 	self.scopeBlend=lens
 	local node=item.parts.node
 	if self.lensNode and (self.lensNode~=node or lens<=0) then

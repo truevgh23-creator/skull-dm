@@ -289,49 +289,6 @@ local function precision(c,blend)
 	c:circle(0,0,1.75,C(1,.30,.15),blend)
 end
 
--- У кратной оптики меньше увеличение и шире окно, чем у AWP
-local LENS_SIZE = { [2] = .926, [3] = .893, [5] = .852 }
-local HAIR, AMBER = C(.025,.027,.035), C(1,.30,.15)
-
--- 2x: толстые стойки и красный шеврон
-local function prismTwo(c,blend)
-	local r=math.min(c.w,c.h)*.5*LENS_SIZE[2]
-	for _,s in {-1,1} do
-		c:line(r*.34*s,0,r*s,0,HAIR,blend,1.4)
-		c:line(r*.66*s,0,r*s,0,HAIR,blend,5)
-		c:line(0,0,9*s,10,AMBER,blend,2.4)
-	end
-	c:line(0,16,0,r,HAIR,blend,1.4)
-	c:line(0,r*.62,0,r,HAIR,blend,5)
-	for j=1,3 do
-		local y=16+j*r*.085
-		c:line(-6+j,y,6-j,y,HAIR,blend,1.5)
-	end
-end
-
--- 3x: красная точка в подкове и лесенка поправок вниз
-local function prismThree(c,blend)
-	local r=math.min(c.w,c.h)*.5*LENS_SIZE[3]
-	for _,s in {-1,1} do
-		c:line(24*s,0,r*s,0,HAIR,blend,1.3)
-		c:line(r*.58*s,0,r*s,0,HAIR,blend,4)
-		for j=1,4 do
-			local x=(24+j*r*.075)*s
-			c:line(x,-3,x,3,HAIR,blend,1.3)
-		end
-	end
-	c:line(0,-r,0,-r*.58,HAIR,blend,4)
-	c:line(0,20,0,r*.6,HAIR,blend,1.3)
-	c:line(0,r*.6,0,r,HAIR,blend,4)
-	for j=1,4 do
-		local y=20+j*r*.095
-		local w=13-j*1.6
-		c:line(-w,y,w,y,HAIR,blend,1.5)
-	end
-	c:arc(0,0,15,math.pi*.72,math.pi*2.28,26,AMBER,blend,2)
-	c:circle(0,0,2.2,AMBER,blend)
-end
-
 function Hud:crosshair(g, camera: Camera, delta: number)
 	local weapon = self.weapon
 	local player = weapon.player
@@ -416,19 +373,21 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 	if weapon.reload_left > 0 then
 		c:actionRing(weapon.reload_t, Color3.fromRGB(255, 242, 207))
 		c:circle(0, 0, 1.65, color)
-	elseif spec and spec.zoom and (weapon.scopeBlend or 0)>0 then
-		local reticleOf = if spec.zoom>=5 then precision elseif spec.zoom>=3 then prismThree else prismTwo
-		reticleOf(c,weapon.scopeBlend)
+	elseif weapon.item.kind=="awp" and (weapon.scopeBlend or 0)>0 then
+		precision(c,weapon.scopeBlend)
 	elseif not player.sprinting then
 		if optic then
-			-- кратная оптика рисует сетку в своей линзе, здесь только коллиматоры
-			if optic ~= "scope" then
+			if optic == "scope" then
+				for _, side in {-1,1} do
+					c:line(7*side,0,30*side,0,BLACK,.94,2)
+					c:line(0,7*side,0,30*side,BLACK,.94,2)
+					c:line(0,0,5*side,5,red,1,2)
+				end
+			else
 				if optic == "holo" then
-					-- голографическая марка: кольцо, четыре риски и точка
-					c:arc(0,0,16,0,math.pi*2,40,red,.9,1.6)
 					for _,s in {-1,1} do
-						c:line(13*s,0,21*s,0,red,.93,2)
-						c:line(0,13*s,0,21*s,red,.93,2)
+						c:line(8*s,-3,8*s,3,red,.93,2)
+						c:line(-3,8*s,3,8*s,red,.93,2)
 					end
 				end
 				c:circle(0,0,3.8,red,.2)
@@ -1447,8 +1406,8 @@ function Hud:draw(delta: number, camera: Camera)
 	table.clear(self.zones)
 	local player = self.weapon.player
 	local scoped = not player.dead and not (self.finale and self.finale.active)
-	local lensSpec = self.weapon.item and self.weapon:spec()
-	drawLens(self,camera.ViewportSize,if scoped then self.weapon.scopeBlend or 0 else 0,LENS_SIZE[lensSpec and lensSpec.zoom or 5] or .887)
+	-- .852: окно на 4% меньше прежнего, чтобы прицел не нависал над экраном
+	drawLens(self,camera.ViewportSize,if scoped then self.weapon.scopeBlend or 0 else 0,.852)
 	-- идёт финал: на экране только кино
 	if self.finale and self.finale.active then
 		self.finale:draw(g)
