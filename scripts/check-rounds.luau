@@ -1,0 +1,84 @@
+local r=require("@lune/roblox")
+local load=require("./test-runtime")
+local V=r.Vector3.new
+local R,M=load("Rounds"),load("Match")
+local function noop() end
+local world=load("World").new()
+world:add(r.CFrame.new(0,-1,0),V(100,2,100))
+local m=setmetatable({world=world,actors={},darts={},arena=1,citySpawns={V(18,1,0)},maps={"CITY"},time=0,
+	send={all=noop,to=noop,others=noop},progress={on_kill=noop},drop_skull=noop,send_profile=noop},M)
+for id=1,4 do
+	m.actors[id]={id=id,kind="player",player={UserId=id},name="Test"..id,pos=V(id*3,1,0),deployed=true,
+		alive=true,hp=100,shield=100,max_hp=100,max_shield=100,kills=0,deaths=0,safe=0,
+		profile={loaded=true,skulls=0},perks={pending=0},skin=1,wear={}}
+end
+local a,b,c,d=table.unpack(m.actors)
+local function start(mode)
+	m.finale={}
+	R.ballot(m)
+	m:message(a.player,"vote",1)
+	m:message(a.player,"modeVote",mode)
+	m:message(a.player,"modeVote",1)
+	m:message(b.player,"modeVote",0/0)
+	assert(m.finale.count[1]==1 and m.finale.modes[mode]==1)
+	R.resolve(m)
+	assert(m.mode==mode)
+	m.finale=nil
+	R.reset(m)
+end
+start(2)
+assert(a.team==d.team and b.team==c.team and a.team~=b.team)
+assert(not R.reserve(m,{}))
+m:damage(a,70,d)
+assert(a.hp+a.shield==200)
+R.leave(m,d)
+assert(m.short and R.reserve(m,d) and d.team==a.team and not m.short)
+d.deployed=true
+m.teamScore[a.team]=19
+m:kill(b,a)
+assert(m.finale and m.teamScore[a.team]==20 and m:score_list()[1][5]==a.team)
+b.alive=true
+start(3)
+a.pos=m.crown
+R.step(m,.05)
+assert(m.holder==a)
+R.step(m,.2)
+a.pos=V(12,1,5)
+m:kill(a,b)
+assert(not m.holder and m.crown.X==12 and a.hold==.2)
+m.time+=15
+R.step(m,.01)
+assert(m.crown==m.home)
+b.pos=m.crown
+R.step(m,.01)
+assert(m.holder==b)
+b.hold=59.94
+R.step(m,.1)
+assert(m.finale and b.hold==60 and m:score_list()[1][1]==b.id)
+start(1)
+b.kills=29
+m:kill(c,b)
+assert(m.finale and not b.team and not m.holder)
+print("DM, teams, friendly fire, replacement, Crown, voting and wins passed")
+local Cases,Skins=load("Cases"),load("Skins")
+local rig=load("Stickman").new()
+local total=0
+for _,tier in Cases.ODDS do
+	local pool=Cases.pool(tier.id,"arcade")
+	assert(#pool>0)
+	for _,i in pool do
+		local item=Skins.CHARACTERS[i]
+		rig:wear(Skins.look(i))
+		rig:animate_fx(.1)
+		assert(rig.pack and #rig.pack.children>0)
+		for slot,id in item.items do
+			if slot=="effect" then continue end
+			local wear=Skins.valid_wear({[Skins.key("character",i)]=true},1,{[slot]=id})
+			assert(wear[slot]==id)
+			rig:wear(Skins.look(1,wear))
+			total+=1
+		end
+	end
+end
+assert(total==42)
+print("Arcade standalone slots",total)
