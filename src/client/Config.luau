@@ -69,7 +69,6 @@ C.ACTIONS = {
 	{ "reload", "Reload", Enum.KeyCode.R },
 	{ "shoulder", "Swap shoulder", Enum.KeyCode.V },
 	{ "aim_view", "Aim view 1st/3rd", Enum.KeyCode.B },
-	{ "sight_mode", "Switch combo sight", Enum.KeyCode.Y },
 	{ "perk1", "Left perk", Enum.KeyCode.Z },
 	{ "perk2", "Middle perk", Enum.KeyCode.X },
 	{ "perk3", "Right perk", Enum.KeyCode.F },

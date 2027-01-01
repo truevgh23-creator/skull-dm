@@ -199,7 +199,7 @@ function Weapon.new(player, bots, skin: Color3)
 		slots = {}, slot = 1, item = nil, specs = {}, mods = {}, equip_left = 0, number_was = { false, false, false, false, false },
 		left_pos = Guns.LEFT_HAND, right_pos = Guns.RIGHT_HAND, drink_left = 0, drink_gulps = 0,
 		potion_timer = 0, full_hint = 0, side_now = Config.values.cam_side * Config.values.cam_shoulder,
-		shoulder_was = false, sight_was = false, reload_left = 0, shots = 0, rest = 10,
+		shoulder_was = false, reload_left = 0, shots = 0, rest = 10,
 		lobby = "", lobby_blend = 0, draw_k = 0,
 		recoilState = Recoil.new(), slide_kick = 0,
 		fov = FOV_NORMAL, shake = 0, punch = 0, roll = 0, gun_kick = 0, sg_kick = 0, flash = 0,
@@ -314,15 +314,6 @@ function Weapon:set_mods(id: string, equipped)
 	item.mag_size = if spec.total then math.min(size, spec.total) else size
 	stock(item, left)
 	return true
-end
-
--- Комбо-прицел: второй режим лежит в spec.swap, весь остальной код читает только текущий
-function Weapon:toggle_sight()
-	local item = self.item
-	local spec = item and self.specs[item.kind]
-	if not spec or not spec.swap or self.reload_left > 0 then return end
-	self.specs[item.kind] = spec.swap
-	Guns.use_sight(item.parts, spec.swap.alt == true)
 end
 
 -- полный боезапас
@@ -491,15 +482,7 @@ function Weapon:view_model(view: CFrame, root: CFrame, alpha: number?)
 	-- The 5x lens replaces the physical tube only for the local shooter.
 	local lens=if item.kind=="awp" and (self.reload_left or 0)<=0 and not self.launcher.visible then smoothstep(.58,.85,k) else 0
 	self.scopeBlend=lens
-	local node=item.parts.node
-	if self.lensNode and (self.lensNode~=node or lens<=0) then
-		self.lensNode.viewFade=nil
-		self.lensNode=nil
-	end
-	if lens>0 then
-		node.viewFade=lens
-		self.lensNode=node
-	end
+	if item.kind=="awp" then item.parts.node.viewFade=if lens>0 then lens else nil end
 	if lens>0 or self.lensArms then
 		for _,chain in model.arms do
 			for _,joint in chain do joint.viewFade=if lens>0 then lens else nil end
@@ -776,12 +759,6 @@ function Weapon:step(delta: number)
 		Config.settingsChanged=true
 	end
 	self.shoulder_was = swap
-
-	local flip = Input.held("sight_mode")
-	if flip and not self.sight_was and active then
-		self:toggle_sight()
-	end
-	self.sight_was = flip
 
 	self:update_pump(delta)
 	self:update_reload(delta, firing)
@@ -1290,7 +1267,7 @@ function Weapon:shake_camera(delta: number)
 	local extra = values.fov - FOV_NORMAL
 	local spec = self.specs[self.item.kind]
 	local aim_fov = (if spec then spec.fov else FOV_AIM) + extra * 0.5
-	local first = spec ~= nil and (values.aim_view == 1 or spec.sight == "scope" or spec.zoom ~= nil or spec.swap ~= nil) and self.item.kind ~= "potion"
+	local first = spec ~= nil and (values.aim_view == 1 or spec.sight == "scope" or spec.zoom ~= nil) and self.item.kind ~= "potion"
 	local mode = if first then 1 else 0
 	if not self.viewMode or zoom == 0 then
 		self.viewMode,self.modeSpeed = mode,0

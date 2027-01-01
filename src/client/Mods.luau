@@ -80,7 +80,7 @@ for gun, options in compatibility do
 end
 
 -- Keep existing finish thresholds when adding new options.
-local extra = {"holo","prism3","brake","ported","angled","stop","coupler","fieldstock","magnifier","hybrid"}
+local extra = {"holo","prism3","brake","ported","angled","stop","coupler","fieldstock"}
 local function option(id, base, title, pro, con)
 	local source = Mods.LIST[base]
 	Mods.LIST[id] = {slot=source.slot, guns=source.guns, title=title, pro=pro, con=con}
@@ -94,9 +94,6 @@ option("angled","vgrip","Angled Grip","faster aim, less climb and shake","more s
 option("stop","vgrip","Hand Stop","tighter hip fire, less shake","slower to aim")
 option("coupler","quickmag","Pull Tab","15% faster reload","slower equip")
 option("fieldstock","lightstock","Field Stock","faster aim strafe, less shake","slower sprint")
--- комбо: два прицела сразу, переключаются клавишей
-option("magnifier","scope","Holo + 2x","holo that flips to 2x","slower aim and draw")
-option("hybrid","scope","3x + Dot","3x with a top red dot","much slower aim")
 
 -- насколько оружие управляемо без обвесов (полоска Control)
 local CONTROL = { awp=.18, mp7=.67, fiveseven=.72, badger=.4, val=.63, fal=.39, mp5=.75, rifle = 0.55, shotgun = 0.32, smg = 0.62, revolver = 0.24, lmg = 0.38, sniper = 0.2,
@@ -214,18 +211,7 @@ function Mods.spec(gun: string, equipped)
 	spec.mods = on
 
 	-- ads: сколько секунд вскидывать ствол к прицелу
-	if has(on,"magnifier") then
-		spec.sight = "holo"
-		spec.ads *= 1.3
-		spec.aim_move *= .82
-		spec.equip *= 1.15
-	elseif has(on,"hybrid") then
-		spec.sight = "prism3"
-		spec.zoom, spec.fov = 3, 28
-		spec.ads *= 1.8
-		spec.aim_move *= .7
-		spec.equip *= 1.15
-	elseif has(on,"holo") then
+	if has(on,"holo") then
 		spec.ads *= .92
 		spec.recoil_y *= 1.08
 	elseif has(on,"prism3") then
@@ -333,17 +319,6 @@ function Mods.spec(gun: string, equipped)
 	spec.control = math.clamp(spec.control / (spec.recoil_y * 0.65 + spec.recoil_x * 0.35), 0.05, 1)
 	-- перезарядку обвесы меняют только у магазинных: у дробовика патроны вставляются по одному
 	spec.has_mag_mod = mag_bonus == 1
-	-- второй режим комбо-прицела: те же числа, другое приближение. swap ведёт обратно
-	if on.sight == "magnifier" or on.sight == "hybrid" then
-		local other = table.clone(spec)
-		if on.sight == "magnifier" then
-			other.sight, other.zoom, other.fov = "scope", 2, spec.fov - 18
-		else
-			other.sight, other.zoom, other.fov = "reddot", nil, base.fov - 6
-		end
-		other.alt = true
-		spec.swap, other.swap = other, spec
-	end
 	return spec
 end
 

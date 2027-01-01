@@ -366,10 +366,6 @@ function Hud:crosshair(g, camera: Camera, delta: number)
 	local first = weapon.fp > 0.6
 	-- метка прицела появляется, когда ствол уже вскинут
 	local optic = if first and spec then (if spec.zoom then "scope" else spec.sight) else nil
-	if first and spec and spec.swap and weapon.reload_left <= 0 and not player.sprinting and not self:fingers() then
-		local key = Config.keys.sight_mode
-		c:text(-90, c.h*.34, `{if key then key.Name else "Y"}  SWITCH SIGHT`, 13, WHITE, .8, "center", 180, 3)
-	end
 	if weapon.reload_left > 0 then
 		c:actionRing(weapon.reload_t, Color3.fromRGB(255, 242, 207))
 		c:circle(0, 0, 1.65, color)
