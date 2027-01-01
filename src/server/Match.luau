@@ -6,6 +6,7 @@ local client = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("
 local Meta=require(client:WaitForChild("Meta"))
 local Gadgets=require(client:WaitForChild("GadgetRules"))
 local Impulse=require(client:WaitForChild("Impulse"))
+local PackFlight=require(client:WaitForChild("PackFlight"))
 local Arena=require(client:WaitForChild("Arena"))
 local Mathx = require(client:WaitForChild("Mathx"))
 local Rules = require(client:WaitForChild("Rules"))
@@ -54,7 +55,7 @@ Match.__index = Match
 -- send: { to(player, ...), all(...), others(player, ...), fast(buffer) }
 function Match.new(world, data, send)
 	local self = setmetatable({
-		world = world, send = send, actors = {}, darts = {}, skulls = {}, skull_id = 0, time = 0, snapshot_left = 0,
+		world = world, send = send, actors = {}, packs = {}, darts = {}, skulls = {}, skull_id = 0, time = 0, snapshot_left = 0,
 		spawns = {}, crates = {}, scores = "", scores_left = 0,
 		profiles = Profiles.new(),
 	}, Match)
@@ -464,6 +465,7 @@ function Match:start_finale(winner)
 end
 
 function Match:new_match()
+	table.clear(self.packs)
 	self.finale = nil
  table.clear(self.bots.bullets)
  local seats={}
@@ -722,6 +724,11 @@ function Match:launch(actor, kind, pid, origin, velocity)
 		return
 	end
 	local speed = velocity.Magnitude
+	if gun.fuse then
+		if speed < gun.speed*.95 or speed > gun.speed*1.05 or not actor.deployed then return end
+		if (origin-actor.pos).Magnitude > 3 or self.world:raycast(actor.pos,origin) then return end
+		velocity = velocity.Unit*gun.speed
+	end
 	-- на полном разгоне игрок успевает уехать от своей последней присланной точки
 	if (origin - actor.pos).Magnitude > 6 or speed > gun.speed * 1.05 or not spend(actor, kind) or not within(actor, kind, gun) then
 		return
@@ -733,6 +740,15 @@ function Match:launch(actor, kind, pid, origin, velocity)
 		end
 	end
 	recordShot(actor,kind)
+	if gun.fuse then
+		local plan = PackFlight.plan(self.world,origin,velocity,gun)
+		if plan then
+			table.insert(self.packs,{owner=actor,kind=kind,pid=pid,origin=origin,point=plan.point,
+				due=self.time+plan.time+gun.fuse,gun=gun,boost=actor.perks:more("damage",Perks.STEP.damage)})
+		end
+		self.send.all("pack",actor.id,kind,pid,origin,velocity,plan,workspace:GetServerTimeNow())
+		return
+	end
 	actor.shells[pid] = { kind = kind, origin = origin, velocity=velocity, speed = speed, at = self.time }
 	self.send.others(actor.player, "launch", actor.id, kind, pid, origin, velocity)
 end
@@ -749,6 +765,64 @@ local function closest(target, point: Vector3): (number, Vector3)
 		end
 	end
 	return best, center
+end
+
+function Match:blast(actor,kind,gun,point,origin,target,boost)
+	for _, other in self.actors do
+		if not other.alive or (other.kind == "player" and not other.deployed) then
+			continue
+		end
+		local distance, center
+		if gun.fuse then
+			-- A player who dodged during the countdown must stay clear.
+			center = other.pos + V(0,.1,0)
+			distance = (center-point).Magnitude
+		else
+			distance, center = closest(other,point)
+		end
+		if other == target and near_history(other, point) then
+			distance = 0
+		end
+		if distance > gun.radius or (distance > 0 and self.world:raycast(point, center)) then
+			continue
+		end
+		-- прямое попадание ракетой сильнее взрыва рядом
+		local amount = if other == target and distance == 0 and other ~= actor and gun.direct then gun.direct * boost
+			else Rules.blast(gun.damage, distance, gun.radius) * boost
+		if other == actor then
+			-- себя задевает слабее и без чужой заслуги; свой толчок клиент даёт сам
+			self:damage(actor, floor(amount * Rules.SELF_BLAST + 0.5), nil, point, { gun = kind })
+			continue
+		end
+		local safe = other.safe > 0
+		amount *= Gadgets.damage(actor.talent,gun)
+		self:damage(other, floor(amount + 0.5), actor, origin, { gun = kind, head = false })
+		if other.kind == "player" and other.alive and not safe then
+			self.send.to(other.player, "push", Rules.push(point, center, gun.radius))
+		end
+	end
+	for id, box in self.crates do
+		if box.hp > 0 and (box.at - point).Magnitude <= gun.radius then
+			if gun.fuse then
+				local cover = self.world:raycast(point,box.at)
+				if cover and cover.box ~= box.box then continue end
+			end
+			self:break_crate(actor, id, box)
+		end
+	end
+end
+
+function Match:stepPacks()
+	for i=#self.packs,1,-1 do
+		local pack = self.packs[i]
+		if self.finale or self.actors[pack.owner.id] ~= pack.owner then
+			table.remove(self.packs,i)
+		elseif self.time >= pack.due then
+			table.remove(self.packs,i)
+			self.send.all("boom",pack.owner.id,pack.pid,pack.kind,pack.point,false)
+			self:blast(pack.owner,pack.kind,pack.gun,pack.point,pack.origin,nil,pack.boost)
+		end
+	end
 end
 
 function Match:impact(actor, pid, point, target_id, zone, crate)
@@ -771,37 +845,7 @@ function Match:impact(actor, pid, point, target_id, zone, crate)
 	local target = self.actors[target_id]
 	if gun.radius then
 		self.send.others(actor.player, "boom", actor.id, pid, kind, point, false)
-		for _, other in self.actors do
-			if not other.alive or (other.kind == "player" and not other.deployed) then
-				continue
-			end
-			local distance, center = closest(other, point)
-			if other == target and near_history(other, point) then
-				distance = 0
-			end
-			if distance > gun.radius or (distance > 0 and self.world:raycast(point, center)) then
-				continue
-			end
-			-- прямое попадание ракетой сильнее взрыва рядом
-			local amount = if other == target and distance == 0 and other ~= actor and gun.direct then gun.direct * boost
-				else Rules.blast(gun.damage, distance, gun.radius) * boost
-			if other == actor then
-				-- себя задевает слабее и без чужой заслуги; свой толчок клиент даёт сам
-				self:damage(actor, floor(amount * Rules.SELF_BLAST + 0.5), nil, point, { gun = kind })
-				continue
-			end
-			local safe = other.safe > 0
-			amount *= Gadgets.damage(actor.talent,gun)
-			self:damage(other, floor(amount + 0.5), actor, shell.origin, { gun = kind, head = false })
-			if other.kind == "player" and other.alive and not safe then
-				self.send.to(other.player, "push", Rules.push(point, center, gun.radius))
-			end
-		end
-		for id, box in self.crates do
-			if box.hp > 0 and (box.at - point).Magnitude <= gun.radius then
-				self:break_crate(actor, id, box)
-			end
-		end
+		self:blast(actor,kind,gun,point,shell.origin,target,boost)
 		return
 	end
 	if type(crate) == "number" and crate ~= 0 then
@@ -1545,6 +1589,7 @@ end
 function Match:step(delta: number)
  self:worldStep(delta)
 	self.time += delta
+	self:stepPacks()
 	if self.finale then
 		self.finale.left -= delta
 		if self.finale.left <= 0 then

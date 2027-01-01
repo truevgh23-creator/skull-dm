@@ -23,7 +23,7 @@ local function load(name)
 		UDim2 = roblox.UDim2, UDim = roblox.UDim,
 		ColorSequence = roblox.ColorSequence, NumberSequence = roblox.NumberSequence,
 		ColorSequenceKeypoint = roblox.ColorSequenceKeypoint, NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
-		Font=roblox.Font or {new=function() return {} end}, Instance=roblox.Instance, game=services, workspace={GetAttribute=function() return true end},
+		Font=roblox.Font or {new=function() return {} end}, Instance=roblox.Instance, game=services, workspace={GetServerTimeNow=os.clock,GetAttribute=function() return true end},
 		task={spawn=function(fn) fn() end},
 		script = { Parent = setmetatable({}, { __index = function(_, k) return k end }) },
 		require = load,

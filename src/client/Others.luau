@@ -586,6 +586,7 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 	state.t, state.ammo = actor.reload_t, if actor.empty then 0 else 1
 	state.sprint, state.phase, state.breath = sprinting, model.phase, model.breath
 	state.ready, state.ads = actor.draw_k, 0
+	state.sinceThrow = actor.fired
 	state.walk = math.min(model.stride / model.RUN_STRIDE, 1)
 	state.kick, state.charge, state.spin, state.drum = actor.kicks, 0, actor.spin_angle or 0, actor.drum
 	-- чужой лук натянут, пока он целится
@@ -1058,7 +1059,7 @@ function Others:launch(id: number, kind: string)
 	local held = actor.guns[table.find(actor.loadout, kind) or 1]
 	if self.emitCase then self.emitCase(kind,held.node:world(actor.root)) end
  local muzzle = held.node:world(actor.root):PointToWorldSpace(held.muzzle)
-	if kind == "rpg" or kind == "launcher" then
+	if kind == "launcher" then
 		Fx.flash(muzzle, 0.25, C(1, 0.65, 0.2), 0.07)
 		Fx.smoke(muzzle, V(0, 1, 0))
 		actor.drum_goal += math.pi / 3

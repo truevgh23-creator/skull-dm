@@ -529,52 +529,14 @@ return function(Guns, kit)
 			node, skin, { left = { "grip", 0.018, -0.02 }, right = { "trigger", 0.028, -0.045 } })
 	end
 
+	local packModel = require(script.Parent.PackModel)
 	function Guns.rpg(parent, skin: Color3)
 		local node = Node.new(parent)
-		box(node, V(0.085, 0.085, 0.7), V(0, 0, 0.0), art.sage)
-		box(node, V(0.102, 0.102, 0.22), V(0, 0, 0.02), WOOD, "wood")
-		turn(box(node, V(0.087, 0.087, 0.18), V(0, 0, 0.02), WOOD, "wood"), rotZ(0.785))
-		turn(box(node, V(0.074, 0.074, 0.24), V(0, 0, -0.216), art.sage), rotZ(0.785))
-		for _, z in { -0.075, 0.115 } do
-			box(node, V(0.108, 0.108, 0.02), V(0, 0, z), DARK, "accent")
-		end
-		box(node, V(0.112, 0.112, 0.1), V(0, 0, 0.38), art.sage)
-		box(node, V(0.145, 0.145, 0.06), V(0, 0, 0.455), DARK)
-		box(node, V(0.1, 0.1, 0.004), V(0, 0, 0.488), BLACK)
-		box(node, V(0.096, 0.096, 0.03), V(0, 0, -0.35), DARK, "accent")
-		turn(box(node, V(0.045, 0.1, 0.05), V(0, -0.09, 0.05), BLACK, "wood"), rotX(-0.2))
-		box(node, V(0.042, 0.1, 0.045), V(0, -0.09, -0.17), BLACK, "wood")
-		box(node, V(0.018, 0.012, 0.09), V(0, -0.07, -0.0), DARK)
-		box(node, V(0.012, 0.07, 0.012), V(0, 0.075, -0.22), DARK)
-		box(node, V(0.04, 0.02, 0.06), V(-0.064, 0.045, -0.06), DARK, "mod")
-		for _, x in { -0.022, 0.022 } do
-			box(node, V(0.006, 0.058, 0.01), V(-0.064 + x, 0.084, -0.06), DARK, "mod")
-		end
-		box(node, V(0.05, 0.006, 0.01), V(-0.064, 0.116, -0.06), DARK, "mod")
-		neon(node, V(0.004, 0.004, 0.004), V(-0.064, 0.085, -0.056), RED)
-		-- граната в стволе: после выстрела пропадает, на перезарядке вставляют новую
-		local mag = group(node, V(0, 0, -0.36))
-		box(mag, V(0.052, 0.052, 0.12), V(0, 0, -0.05), DARK)
-		box(mag, V(0.11, 0.11, 0.14), V(0, 0, -0.17), art.sage, "mod")
-		turn(box(mag, V(0.1, 0.1, 0.13), V(0, 0, -0.17), art.sage, "mod"), rotZ(0.785))
-		box(mag, V(0.122, 0.122, 0.022), V(0, 0, -0.205), art.copper, "accent")
-		box(mag, V(0.075, 0.075, 0.07), V(0, 0, -0.27), art.sage, "mod")
-		box(mag, V(0.04, 0.04, 0.05), V(0, 0, -0.325), SILVER)
-		panel(node,.098,.098,.071,0,.307,art.carbon)
-		panel(node,.113,.113,.018,0,.375,art.iron)
-		panel(node,.118,.118,.016,0,.428,BLACK)
-		panel(node,.091,.022,.149,.007,.205,art.iron)
-		panel(node,.105,.01,.159,.024,.021,art.bronze)
-		for j=0,3 do panel(node,.106,.017,.007,-.009,-.038+j*.038,art.walnut,.18) end
-		panel(node,.062,.025,.132,-.047,-.173,art.carbon)
-		panel(node,.051,.016,.055,-.138,-.17,DARK)
-		panel(mag,.074,.074,.019,0,-.089,art.iron)
-		panel(mag,.085,.085,.023,0,-.246,art.carbon)
-		panel(mag,.048,.048,.012,0,-.319,BLACK)
-		return done({ mag = mag, mag_size_block = V(0.1, 0.1, 0.32), muzzle = V(0, 0, -0.72), back = V(0, 0, 0.52),
-			ext = { at = V(0, 0, -0.03), size = V(0.058, 0.058, 0.03) },
-			left_rest = V(0, -0.1, -0.17), right_rest = V(0, -0.1, 0.055) },
-			node, skin, { left = { "grip", 0.023, -0.025 }, right = { "trigger", 0.025, -0.038 } })
+		local pack = group(node,Vector3.zero)
+		packModel(pack)
+		return done({ mag = pack, muzzle = V(0,0,-.14),
+			left_rest = V(-.169,-.035,-.035), right_rest = V(.169,-.035,.035) },
+			node, skin, { left = { "grip", .026, -.024 }, right = { "grip", .026, -.024 } })
 	end
 
 	function Guns.launcher(parent, skin: Color3)
@@ -913,14 +875,14 @@ return function(Guns, kit)
 	places(Guns.REST, {
 		ak = V(0.26, 0.31, -0.24), burst = V(0.26, 0.31, -0.25), vector = V(0.24, 0.34, -0.26), duals = V(0.0, 0.46, -0.55),
 		uzis = V(0.0, 0.43, -0.53), doublebarrel = V(0.24, 0.31, -0.2), autoshotgun = V(0.25, 0.3, -0.22),
-		minigun = V(0.27, 0.16, -0.3), rpg = V(0.315, 0.535, -0.09), launcher = V(0.26, 0.29, -0.23),
+		minigun = V(0.27, 0.16, -0.3), rpg = V(.065,.265,-.395), launcher = V(0.26, 0.29, -0.23),
 		flamethrower = V(0.26, 0.24, -0.24), railgun = V(0.26, 0.3, -0.25), bow = V(0.2, 0.5, -0.56),
 		crossbow = V(0.25, 0.32, -0.25), katana = V(0.2, 0.2, -0.3),
 	})
 	places(Guns.AIMED, {
 		ak = V(0.2, 0.46, -0.3), burst = V(0.2, 0.44, -0.3), vector = V(0.19, 0.47, -0.32), duals = V(0.0, 0.57, -0.55),
 		uzis = V(0.0, 0.54, -0.53), doublebarrel = V(0.19, 0.46, -0.26), autoshotgun = V(0.2, 0.44, -0.27),
-		minigun = V(0.24, 0.27, -0.33), rpg = V(0.29, 0.57, -0.11), launcher = V(0.2, 0.44, -0.28),
+		minigun = V(0.24, 0.27, -0.33), rpg = V(.075,.35,-.48), launcher = V(0.2, 0.44, -0.28),
 		flamethrower = V(0.22, 0.34, -0.28), railgun = V(0.2, 0.45, -0.3), bow = V(0.2, 0.55, -0.56),
 		crossbow = V(0.19, 0.47, -0.3), katana = V(0.2, 0.3, -0.3),
 	})
@@ -943,7 +905,7 @@ return function(Guns, kit)
 	})
 	places(Guns.BODY_KICK, {
 		ak = 1.5, burst = 0.9, vector = 0.45, duals = 0.9, uzis = 0.5, doublebarrel = 3.4, autoshotgun = 1.9, minigun = 0.55,
-		rpg = 3.6, launcher = 2.4, flamethrower = 0.15, railgun = 3.2, bow = 0.6, crossbow = 1.2, katana = 0.0,
+		rpg = .38, launcher = 2.4, flamethrower = 0.15, railgun = 3.2, bow = 0.6, crossbow = 1.2, katana = 0.0,
 	})
 	places(ANCHORS, {
 		ak = { top = V(0, 0.083, 0.03), tip = V(0, 0.022, -0.782), grip = V(0, -.040, -.3),
@@ -958,7 +920,7 @@ return function(Guns, kit)
 		railgun = { top = V(0, 0.092, 0.02) },
 		launcher = { top = V(0, 0.129, -0.02) },
 		crossbow = { top = V(0, 0.0865, 0.09) },
-		rpg = { laser = V(-0.07, -0.02, -0.26) },
+		rpg = { laser = V(0,.056,-.084) },
 	})
 	-- перезарядка у новых стволов крутится теми же приёмами, что у старых
 	FLOURISH.ak, FLOURISH.burst, FLOURISH.autoshotgun = FLOURISH.rifle, FLOURISH.rifle, FLOURISH.rifle

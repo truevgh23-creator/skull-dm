@@ -18,6 +18,7 @@ local ORPHAN = 0.6 -- чужой взрывной снаряд ждёт слов
 local Projectiles = {}
 Projectiles.__index = Projectiles
 
+local PackFlight = require(script.Parent.PackFlight)
 local MODELS = {}
 
 local function neon(node, size, at, color)
@@ -27,18 +28,7 @@ local function neon(node, size, at, color)
 end
 
 -- модель смотрит по -Z: туда и летит
-function MODELS.rpg(node)
-	box(node, V(0.055, 0.055, 0.2), V(0, 0, 0.06), C(0.15, 0.16, 0.17))
-	box(node, V(0.11, 0.11, 0.15), V(0, 0, -0.1), C(0.38, 0.46, 0.22))
-	box(node, V(0.1, 0.1, 0.148), V(0, 0, -0.1), C(0.38, 0.46, 0.22)).cf *= rotZ(0.785)
-	box(node, V(0.122, 0.122, 0.022), V(0, 0, -0.13), C(0.85, 0.12, 0.1))
-	box(node, V(0.07, 0.07, 0.08), V(0, 0, -0.21), C(0.38, 0.46, 0.22))
-	for _, a in { 0, math.pi / 2 } do
-		box(node, V(0.008, 0.13, 0.07), V(0, 0, 0.15), C(0.2, 0.22, 0.2)).cf *= rotZ(a)
-	end
-	neon(node, V(0.07, 0.07, 0.09), V(0, 0, 0.21), C(1.0, 0.75, 0.2))
-	neon(node, V(0.035, 0.035, 0.22), V(0, 0, 0.33), C(1.0, 0.45, 0.05))
-end
+MODELS.rpg = require(script.Parent.PackModel)
 
 function MODELS.launcher(node)
 	box(node, V(0.1, 0.1, 0.14), Vector3.zero, C(0.24, 0.3, 0.2))
@@ -87,13 +77,6 @@ local function ribbon(projectile)
  trail.Color=ColorSequence.new(C(1,.98,.85),if bow then C(1,.33,.06) else C(.1,.77,1))
  trail.WidthScale=NumberSequence.new(1,0)
  trail.Transparency=NumberSequence.new(.13,1)
- if projectile.kind=="rpg" then
-  trail.Lifetime=.32 trail.MaxLength=40
-  trail.Color=ColorSequence.new(C(1,.62,.18),C(.65,.68,.73))
-  trail.WidthScale=NumberSequence.new(1.2,3.8)
-  trail.Transparency=NumberSequence.new(.08,1)
-  trail.LightEmission=.25
- end
  trail.Parent=shaftPart
  projectile.ribbon=trail
 end
@@ -106,6 +89,7 @@ function Projectiles.new(world, folder: Instance, others)
 	self.boom_sounds = { Sounds.explosion(), Sounds.explosion() }
 	self.boom_audio = Audio.player(self.boom_sounds[1], 2, "Weapon", 4)
 	self.bounce_audio = Audio.player(Sounds.bounce(), -10, "Weapon", 4)
+	self.pack_beep = Audio.player(Sounds.clicks(.09,{{0,.8,1300,90}},0),-3,"Weapon",5)
 	self.stick_audio = Audio.player(Sounds.arrow_hit(), -8, "Weapon", 4)
 	return self
 end
@@ -135,7 +119,7 @@ function Projectiles:fire(kind: string, origin: Vector3, velocity: Vector3, owne
 		pid = self.next_id
 	end
 	local node = Node.new()
-	MODELS[kind](node)
+	local lamp = MODELS[kind](node)
 	local holder = Instance.new("Model")
 	holder.Name = "Projectile"
 	holder.Parent = self.folder
@@ -143,16 +127,29 @@ function Projectiles:fire(kind: string, origin: Vector3, velocity: Vector3, owne
 		kind = kind, spec = spec, pos = origin, vel = velocity, age = 0, own = own, owner = owner, pid = pid,
 		node = node, holder = holder, speed = velocity.Magnitude, spin = 0, smoke = 0,
 	}
+	if spec.fuse then
+		projectile.lamp, projectile.origin = lamp, origin
+		projectile.network = not own or (self.isLive and self.isLive())
+		if own then projectile.plan = PackFlight.plan(self.world,origin,velocity,spec) end
+	end
 	table.insert(self.list, projectile)
 	self:draw(projectile)
- if spec.drag or projectile.kind=="rpg" then ribbon(projectile) end
- return pid
+ if spec.drag then ribbon(projectile) end
+ return pid, projectile
 end
 
 function Projectiles:draw(projectile)
 	local way = projectile.vel
 	local at = CFrame.new(projectile.pos)
-	if projectile.kind == "launcher" then
+	if projectile.spec.fuse then
+		if projectile.landed then
+			local up = projectile.plan.normal
+			local right = if math.abs(up.X)<.95 then up:Cross(Vector3.xAxis).Unit else up:Cross(Vector3.zAxis).Unit
+			at = CFrame.fromMatrix(projectile.pos,right,up)
+		else
+			at *= CFrame.Angles(projectile.age*5,projectile.age*2,.24)
+		end
+	elseif projectile.kind == "launcher" then
 		at *= CFrame.Angles(projectile.spin, projectile.spin * 0.6, 0)
 	elseif way.Magnitude > 0.01 then
 		local up = if math.abs(way.Unit.Y) > 0.99 then Vector3.xAxis else Vector3.yAxis
@@ -250,11 +247,61 @@ local function advance(self, projectile, delta: number): boolean
 	return false
 end
 
+-- Reconcile the predicted throw with the server, including its impact time.
+function Projectiles:confirmPack(owner,kind,pid,origin,velocity,plan,age,own)
+	local pack
+	if own then
+		for _,p in self.list do
+			if p.own and p.pid==pid and p.kind==kind then pack=p break end
+		end
+	else
+		local _,spawned = self:fire(kind,origin,velocity,owner,pid)
+		pack = spawned
+	end
+	if not pack then return end
+	pack.plan,pack.vel,pack.origin = plan,velocity,origin
+	pack.age = math.max(0,age)
+end
+
+local function stepPack(self,p,dt)
+	p.age += dt
+	local plan = p.plan
+	if not plan or p.age < plan.time then
+		p.pos = PackFlight.position(p.origin,p.vel,p.spec.gravity,p.age)
+		p.landed = false
+		self:draw(p)
+		return p.age >= p.spec.life
+	end
+	p.pos = plan.point
+	local left = plan.time + p.spec.fuse - p.age
+	if not p.landed then
+		p.landed = true
+		self.bounce_audio:play(p.pos,7,-4,40)
+		self:draw(p)
+	end
+	if left <= 0 then
+		if p.network then return left < -1 end
+		impact(self,p,p.pos,nil,plan.normal)
+		return true
+	end
+	if not p.beep or p.age >= p.beep then
+		self.pack_beep.pitch_scale = 1.4 - .42*left/p.spec.fuse
+		self.pack_beep:play(p.pos,7,-2,24)
+		p.beep = p.age + .085 + .21*left
+		p.litUntil = p.age + .058
+	end
+	p.lamp.color = if p.age < p.litUntil then C(1,.12,.02) else C(.3,.045,.02)
+	if p.lamp.part then p.lamp.part.Color = p.lamp.color end
+	return false
+end
+
 function Projectiles:step(delta: number)
 	for i = #self.list, 1, -1 do
 		local projectile = self.list[i]
 		local gone = false
-		if projectile.stuck then
+		if projectile.spec.fuse then
+			gone = stepPack(self,projectile,delta)
+		elseif projectile.stuck then
 			projectile.stuck -= delta
 			gone = projectile.stuck <= 0
 		elseif projectile.orphan then
@@ -285,13 +332,6 @@ function Projectiles:step(delta: number)
 					gone = projectile.orphan == nil
 				else
 					projectile.spin += delta * 9
-					if projectile.kind == "rpg" then
-						projectile.smoke -= delta
-						if projectile.smoke <= 0 then
-							projectile.smoke = 0.03
-							Fx.smoke(projectile.pos - projectile.vel.Unit * 0.5, -projectile.vel.Unit * 0.3)
-						end
-					end
 					self:draw(projectile)
 				end
 			end
@@ -304,14 +344,14 @@ function Projectiles:step(delta: number)
 end
 
 -- Сервер: чужой снаряд долетел. Взрыв ровно там, где он его посчитал
-function Projectiles:boom(owner: number, pid: number, kind: string, point: Vector3, hit_actor: boolean)
+function Projectiles:boom(owner: number, pid: number, kind: string, point: Vector3, hit_actor: boolean, ownPack: boolean?)
 	local spec = Arsenal.GUNS[kind]
 	if not spec or spec.fire ~= "projectile" then
 		return
 	end
 	for i = #self.list, 1, -1 do
 		local projectile = self.list[i]
-		if not projectile.own and projectile.owner == owner and projectile.pid == pid then
+		if projectile.kind==kind and projectile.pid==pid and ((ownPack and projectile.own) or projectile.owner==owner) then
 			if spec.radius or hit_actor then
 				remove(projectile)
 				table.remove(self.list, i)
@@ -320,7 +360,7 @@ function Projectiles:boom(owner: number, pid: number, kind: string, point: Vecto
 		end
 	end
 	if spec.radius then
-		self:explode(point, spec.radius)
+		self:explode(point, spec.radius, ownPack)
 	end
 end
 

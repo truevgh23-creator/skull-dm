@@ -83,6 +83,7 @@ function Online.new(ctx)
 			event:FireServer("shot", kind, points, hits, crates)
 		end
 	end
+	ctx.projectiles.isLive = function() return self.deployed end
 	ctx.weapon.on_launch = function(kind, pid, origin, velocity)
 		if self.deployed then
 			event:FireServer("launch", kind, pid, origin, velocity)
@@ -762,8 +763,16 @@ function Online:on_launch(id: number, kind: string, pid: number, origin: Vector3
 	self.ctx.others:launch(id, kind)
 end
 
+function Online:on_pack(id,kind,pid,origin,velocity,plan,started)
+	if not self.deployed then return end
+	local age = workspace:GetServerTimeNow()-started
+	self.ctx.projectiles:confirmPack(id,kind,pid,origin,velocity,plan,age,id==self.me)
+	if id~=self.me then self.ctx.others:launch(id,kind) end
+end
+
 function Online:on_boom(id: number, pid: number, kind: string, point: Vector3, hit: boolean)
-	self.ctx.projectiles:boom(id, pid, kind, point, hit)
+	if Arsenal.GUNS[kind].fuse and not self.deployed then return end
+	self.ctx.projectiles:boom(id, pid, kind, point, hit, id==self.me and Arsenal.GUNS[kind].fuse~=nil)
 end
 
 function Online:on_melee(id: number, kind: string)

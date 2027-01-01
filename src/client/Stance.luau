@@ -231,30 +231,19 @@ local function minigun(parts, s)
 	return left, parts.right_rest
 end
 
-local function rpg(parts, s)
+local function pack(parts, s)
 	local t = s.t
-	local left = parts.left_rest
-	local home = parts.mag_pos
-	local at, shown = home, s.ammo > 0
-	if t > 0 then
-		local front = V(0, -0.02, -0.82)
-		local ready = V(0, 0.0, -0.56)
-		-- левая берёт гранату с пояса, подносит к дулу и досылает
-		left = keys(t, {
-			{ 0.0, parts.left_rest }, { 0.16, V(-0.24, -0.26, 0.1) }, { 0.36, V(-0.24, -0.3, 0.14) }, { 0.54, V(-0.22, -0.04, -0.72) },
-			{ 0.66, front }, { 0.78, ready }, { 0.9, ready + V(0, -0.02, 0) }, { 1.0, parts.left_rest } })
-		shown = t > 0.3
-		if t <= 0.78 then
-			local join = smoothstep(0.54, 0.66, t)
-			at = (left + V(0, 0.07, 0.17)):Lerp(home + V(0, 0, -0.26), join)
-			if t > 0.66 then
-				at = (home + V(0, 0, -0.26)):Lerp(home, smoothstep(0.66, 0.78, t))
-			end
-		end
+	parts.mag.visible = if t > 0 then t > .41 else s.ammo > 0
+	local reach = if t > 0 then keys(t, {
+		{0, V(0,.06,-.18)}, {.12,V(0,.1,-.235)}, {.39,V(.06,-.16,.135)},
+		{.56,V(.04,-.11,.08)}, {1, Vector3.zero}
+	}) else Vector3.zero
+	if t == 0 and s.ammo == 0 then
+		local elapsed = s.sinceThrow or 1
+		reach = V(0,.08,-.21)*(smoothstep(0,.085,elapsed)-smoothstep(.085,.31,elapsed))
 	end
-	parts.mag.cf = CFrame.new(at)
-	parts.mag.visible = shown
-	return left, parts.right_rest
+	parts.mag.cf = CFrame.new(reach)
+	return parts.left_rest + reach, parts.right_rest + reach
 end
 
 local function drum(parts, s)
@@ -330,7 +319,7 @@ local function bow(parts, s)
 end
 
 local POSES = {
-	revolver = magnum, duals = sawedOffs, uzis = akimbo, doublebarrel = break_open, minigun = minigun, rpg = rpg, launcher = drum,
+	revolver = magnum, duals = sawedOffs, uzis = akimbo, doublebarrel = break_open, minigun = minigun, rpg = pack, launcher = drum,
 	crossbow = crossbow, bow = bow,
 }
 

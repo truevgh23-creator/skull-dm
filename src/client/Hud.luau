@@ -538,6 +538,51 @@ local opacity=a*math.max(0,1-4*s)
  return y+h,left
 end
 
+-- Keep the marker off the reticle, even when the charge is at our feet.
+function Hud:packWarnings(g,camera)
+	local weapon = self.weapon
+	if not weapon.projectiles or weapon.player.dead then return end
+	local center = weapon.player.body.pos + Vector3.new(0,.1,0)
+	local cx,cy = g.w*.5,g.h*.5
+	local danger
+	for _,p in weapon.projectiles.list do
+		if not p.spec.fuse or not p.plan then continue end
+		local at = p.plan.point
+		local distance = (at-center).Magnitude
+		if distance > (if p.own then 28 else 12) then continue end
+		local left = math.max(0,p.plan.time+p.spec.fuse-p.age)
+		local impact = distance <= p.spec.radius and not weapon.player.world:raycast(at,center)
+		local tint = if impact then C(1,.27,.15) elseif p.own then C(.31,.86,1) else C(1,.73,.24)
+		local x,y,front = project(g,camera,at)
+		y -= 36
+		local dx,dy = x-cx,y-cy
+		local outside = not front or x < 56 or x > g.w-56 or y < 62 or y > g.h-96
+		if outside then
+			local way = camera.CFrame:VectorToObjectSpace(at-center)
+			local angle = math.atan2(way.X,-way.Z)-PI*.5
+			dx,dy = math.cos(angle),sin(angle)
+			local radius = math.min(cx*.69,cy*.58)
+			x,y = cx+dx*radius,cy+dy*radius
+			for _,side in {-1,1} do
+				g:line(x+dx*59,y+dy*35,x+dx*50+dy*side*6,y+dy*26-dx*side*6,tint,1,3)
+			end
+		elseif dx*dx+dy*dy<78*78 then
+			y=cy-82
+		end
+		local ratio=math.min(1,left/p.spec.fuse)
+		g:rect(x-43,y-17,86,35,BLACK,.89,"round")
+		g:rect(x-37,y+12,74*math.max(.01,ratio),2,tint,1)
+		g:text(x-43,y-1,("C4  %dm"):format(math.floor(distance+.5)),12,tint,1,"center",86)
+		g:text(x-43,y+10,if p.landed then ("%.1fs"):format(left) else "INCOMING",10,WHITE,1,"center",86)
+		if impact and (not danger or left < danger) then danger=left end
+	end
+	if danger then
+		local y = cy*.48
+		g:rect(cx-86,y-16,172,32,C(.67,.095,.04),.91,"round")
+		centered(g,("C4   /   MOVE   %.1fs"):format(danger),y+5,15,WHITE)
+	end
+end
+
 function Hud:hurt(g, camera: Camera)
 	local player = self.weapon.player
 	if player.hurt > 0 then
@@ -1342,6 +1387,7 @@ function Hud:draw(delta: number, camera: Camera)
 	end
 
 	self:hurt(g, camera)
+	if not board and not self.covered then self:packWarnings(g,camera) end
 	self:drawDamage(g, camera)
 	if player.dead then
 		self:death(g)
