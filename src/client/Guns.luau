@@ -943,6 +943,28 @@ local ANCHORS = {
 	sniper = { tip = V(0, 0.038, -1.1), laser = V(-0.055, 0.0, -0.44), stock = {.26,.536,-.057,-.122,.076,.145} },
 }
 
+-- Дульный срез ствола. seat: откуда начинается надульник, y: ось ствола, bore: толщина.
+-- Всё родное у оси дальше cut это старый кончик: с надульником он прячется
+local CROWN = {
+	rifle = { seat=-.636, y=.03, bore=.036, cut=-.6 },
+	ak = { seat=-.72, y=.021, bore=.034, cut=-.73 },
+	burst = { seat=-.68, y=.02, bore=.03, cut=-.69 },
+	smg = { seat=-.395, y=.02, bore=.034, cut=-.39 },
+	vector = { seat=-.407, y=.042, bore=.043, cut=-.36 },
+	mp7 = { seat=-.307, y=.033, bore=.046, cut=-.28 },
+	mp5 = { seat=-.459, y=.033, bore=.046, cut=-.43 },
+	fal = { seat=-.89, y=.033, bore=.046, cut=-.86 },
+	awp = { seat=-1.04, y=.033, bore=.046, cut=-.96 },
+	sniper = { seat=-1.098, y=.038, bore=.031, cut=-1.08 },
+	lmg = { seat=-.83, y=.02, bore=.042, cut=-.8 },
+	revolver = { seat=-.401, y=.069, bore=.044, cut=-.402 },
+	fiveseven = { seat=-.222, y=.059, bore=.031, cut=-.221 },
+	shotgun = { seat=-.74, y=.04, bore=.07, cut=-.7 },
+	autoshotgun = { seat=-.537, y=.028, bore=.067, cut=-.51 },
+	doublebarrel = { seat=-.54, y=.058, bore=.044, cut=-.52 },
+	duals = { seat=-.336, y=.042, bore=.048, cut=-.337 },
+}
+
 -- Grip center Y/Z, wrap width/depth and pitch for non-standard handles.
 local WRAPS = {
 	revolver={-.106,.084,.076,.085,-.28}, fiveseven={-.106,.082,.075,.101,-.26},
@@ -1272,76 +1294,170 @@ function Guns.attach(parts, gun: string, equipped)
 	end
 
 	local muzzle = equipped.muzzle
-	if gun == "duals" and muzzle then
-		parts.originalTips = parts.originalTips or parts.muzzles
-		parts.muzzles = {}
-		local length = if muzzle == "ported" then .045 else .079
-		for i,body in parts.barrels do
-			for _,side in {-1,1} do
-				sleeve(body,V(.03*side,.042,-.337-length/2),.024,length,.009,BLACKOUT)
+
+	-- Надульники. place(w,h,d, x,y,f): f это расстояние вперёд от среза ствола
+	local function device(holder, crown, x: number, twin: number?)
+		local base = V(x, crown.y, crown.seat)
+		local bore = crown.bore
+		local function place(w, h, d, dx, dy, f, color, role)
+			return add(holder, V(w,h,d), base + V(dx, dy, -f), color, role or "mod")
+		end
+		local function ring(radius, f, depth, width, color)
+			sleeve(holder, base + V(0,0,-f), radius, depth, width, color)
+		end
+		local length = 0
+		if muzzle == "comp" then
+			-- компенсатор: высокий брусок с зубьями портов сверху
+			local w = bore + .018
+			length = .09
+			place(w,w,.022, 0,0,.007, RUBBER)
+			place(w*1.15,w,.062, 0,0,.048, BLACKOUT)
+			for i=0,2 do place(w*.95,w*.36,.011, 0,w*.6,.028+i*.022, finishArt.iron) end
+			for _, side in {-1,1} do
+				local vent = place(.004,w*.62,.012, side*w*.58,w*.06,.05, finishArt.iron, "accent")
+				vent.cf *= Mathx.rotX(-.5)
 			end
-			if muzzle == "ported" then add(body,V(.13,.009,.038),V(0,.071,-.36),TAPE,"accent") end
-			parts.muzzles[i] = parts.originalTips[i]-V(0,0,length)
-		end
-		parts.muzzle = parts.muzzles[1]
-	elseif muzzle then
-		local tip = at.tip
-		local length = 0.0
-		if muzzle == "comp" or muzzle == "brake" or muzzle == "silencer" then
-			add(node,V(.043,.043,.012),tip+V(0,0,-.002),RUBBER,"mod")
-		end
-		if muzzle == "brake" then
-			length = .082
-			add(node,V(.05,.05,.077),tip+V(0,0,-.037),BLACKOUT,"mod")
-			for i=0,2 do add(node,V(.085,.059,.011),tip+V(0,0,-.013-i*.031),RUBBER,"mod") end
-		elseif muzzle == "comp" then
-			length = 0.1
-			sleeve(node,tip+V(0,0,-.05),.023,.1,.012,BLACKOUT)
-			for _, z in {-.03,-.065} do
-				for _,side in {-1,1} do
-					add(node,V(.005,.021,.014),tip+V(.031*side,0,z),RUBBER,"mod")
+			place(w*1.15,w*.8,.012, 0,-w*.1,.083, finishArt.iron)
+			place(bore*.6,bore*.6,.003, 0,0,.0895, C(.01,.01,.01), "accent")
+		elseif muzzle == "brake" then
+			-- боковой тормоз: три широких крыла, стрелой назад, с просветами между ними
+			length = .1
+			place(bore+.016,bore+.016,.022, 0,0,.007, RUBBER)
+			place(bore*.9,bore*.9,.082, 0,0,.056, BLACKOUT)
+			for i=0,2 do
+				local f = .034+i*.027
+				for _, side in {-1,1} do
+					local wing = place(bore*1.25,bore*1.35,.01, side*bore*.9,0,f, finishArt.iron)
+					wing.cf *= Mathx.rotY(-side*.3)
 				end
 			end
+			place(bore+.008,bore+.008,.012, 0,0,.094, RUBBER)
+			place(bore*.6,bore*.6,.003, 0,0,.1005, C(.01,.01,.01), "accent")
 		elseif muzzle == "silencer" then
+			-- глушитель: переходник, длинный корпус с насечкой и торцевая крышка
 			local slim = gun == "fiveseven" or gun == "revolver"
-			length = if gun == "fiveseven" then .17 elseif gun == "revolver" then .19 else .27
-			local body = length - .036
-			sleeve(node,tip+V(0,0,-.036-body/2),if slim then .021 else .026,body,.012,BLACKOUT)
-			sleeve(node,tip+V(0,0,-.018),if slim then .023 else .028,.036,if slim then .014 else .018,RUBBER)
-			add(node,V(.012,.01,.024),tip+V(0,if slim then .034 else .041,-.02),TAPE,"accent")
+			local heavy = gun == "awp" or gun == "sniper" or gun == "fal"
+			local radius = if slim then .025 elseif heavy then .036 elseif gun == "smg" or gun == "mp5" or gun == "mp7" or gun == "vector" then .03 else .032
+			local body = if slim then .13 elseif heavy then .22 elseif gun == "smg" or gun == "mp5" or gun == "mp7" then .15 else .19
+			if gun == "vector" then body = .16 end
+			ring(bore*.5+.002, .009, .026, .012, RUBBER)
+			ring(radius-.007, .02+body/2, body, .013, BLACKOUT)
+			for i=0,2 do ring(radius-.005, .032+i*.014, .007, .012, RUBBER) end
+			ring(radius-.006, .02+body-.028, .006, .012, TAPE)
+			ring(radius-.009, .02+body+.007, .016, .013, RUBBER)
+			length = body+.035
+		elseif muzzle == "choke" then
+			-- чок: короткий стакан с зубчатой коронкой
+			local radius = bore*.5
+			length = .074
+			ring(radius, .014, .032, .01, BLACKOUT)
+			ring(radius+.002, .043, .028, .01, finishArt.nickel)
+			for i=0,5 do
+				local turn = Mathx.rotZ(i*math.pi/3)
+				local tooth = place(.014,.01,.022, 0,0,.063, RUBBER)
+				tooth.cf = CFrame.new(base+V(0,0,-.063)) * turn * CFrame.new(0,radius+.002,0)
+			end
+		elseif muzzle == "ported" then
+			-- разброс: плоский раструб "утиный нос", шире к концу
+			local wide = (twin or 0) + bore + .018
+			length = .095
+			place(wide,bore+.016,.028, 0,0,.01, BLACKOUT)
+			for _, side in {-1,1} do
+				local near = place(wide*1.18,.011,.038, 0,side*(bore*.5+.002),.04, BLACKOUT)
+				near.cf *= Mathx.rotX(-side*.12)
+				local far = place(wide*1.48,.011,.04, 0,side*bore*.37,.074, BLACKOUT)
+				far.cf *= Mathx.rotX(-side*.22)
+				place(.01,bore*.9,.016, side*wide*.66,0,.072, TAPE, "accent")
+			end
+			place(wide*.9,bore*.5,.003, 0,0,.025, C(.01,.01,.01), "accent")
 		elseif muzzle == "longbarrel" then
-			-- тот же ствол, только длиннее: мушка и дульный срез уезжают на новый конец
-			length = 0.2
-			local barrel = parts.barrel
-			local thick = barrel.size.X
-			local from = barrel.cf.Position.Z - barrel.size.Z / 2
-			local to = tip.Z - length
-			add(node, V(thick, thick, from - to), V(0, tip.Y, (from + to) / 2), barrel.color, barrel.role)
-			for _, piece in parts.nose do
+			-- щелевой пламегаситель на конце удлинённого ствола
+			length = .046
+			local w = bore + .012
+			place(w,w,.012, 0,0,.006, RUBBER)
+			for _, side in {-1,1} do
+				place(w*.28,w*.28,.036, side*w*.36,w*.36,.028, BLACKOUT)
+				place(w*.28,w*.28,.036, side*w*.36,-w*.36,.028, BLACKOUT)
+			end
+			place(bore*.6,bore*.6,.036, 0,0,.028, C(.03,.03,.035), "accent")
+		end
+		return length
+	end
+
+	-- старый кончик: всё родное на оси ствола дальше среза
+	local function crowned(block, crown, x: number): boolean
+		local p = block.cf.Position
+		return p.Z <= crown.cut and math.abs(p.Y-crown.y) < .02 and math.abs(p.X-x) < .045
+	end
+	local function crop(holder, crown, x: number)
+		for _, block in holder.children do
+			if block.size and block.visible and not table.find(parts.added, block) and crowned(block, crown, x) then
+				block.visible = false
+				table.insert(parts.hidden, block)
+			end
+		end
+	end
+
+	local crown = CROWN[gun]
+	if muzzle and crown and gun == "duals" then
+		parts.originalTips = parts.originalTips or parts.muzzles
+		parts.muzzles = {}
+		for i, body in parts.barrels do
+			crop(body, crown, .03)
+			crop(body, crown, -.03)
+			local length = 0
+			if muzzle == "ported" then
+				length = device(body, crown, 0, .06)
+			else
+				for _, x in {-.03,.03} do length = device(body, crown, x) end
+			end
+			local old = parts.originalTips[i]
+			parts.muzzles[i] = V(old.X, old.Y, crown.seat-length-.003)
+		end
+		parts.muzzle = parts.muzzles[1]
+	elseif muzzle and crown and gun == "doublebarrel" then
+		crop(parts.barrels, crown, .025)
+		crop(parts.barrels, crown, -.025)
+		local length = 0
+		if muzzle == "ported" then
+			length = device(parts.barrels, crown, 0, .05)
+		else
+			for _, x in {-.025,.025} do length = device(parts.barrels, crown, x) end
+		end
+		parts.muzzle = at.tip + V(0, 0, -length - .003)
+	elseif muzzle == "longbarrel" and crown then
+		-- тот же ствол, только длиннее: мушка уезжает на новый конец, а там пламегаситель
+		local length = .2
+		local tip = at.tip
+		local barrel = parts.barrel
+		local thick = barrel.size.X
+		local from = barrel.cf.Position.Z - barrel.size.Z / 2
+		local to = tip.Z - length + .04
+		add(node, V(thick, thick, from - to), V(0, crown.y, (from + to) / 2), barrel.color, barrel.role)
+		crop(node, crown, 0)
+		for _, piece in parts.nose do
+			if not crowned(piece, crown, 0) then
 				piece.visible = false
 				table.insert(parts.hidden, piece)
 				local moved = add(node,piece.size,Vector3.zero,piece.color,piece.role)
 				moved.cf = piece.cf - V(0,0,length)
 			end
-			add(node, V(thick * 1.36, thick * 1.36, 0.034), V(0, tip.Y, from - 0.03), BLACKOUT, "accent")
-		elseif muzzle == "choke" or muzzle == "ported" then
-			length = 0.085
-			if gun == "doublebarrel" then
-				for _, x in {-.025,.025} do
-					sleeve(parts.barrels,V(x,.058,-.5875),.019,.085,.009,BLACKOUT)
-				end
-			else
-				sleeve(node,tip+V(0,0,-.0425),.032,.085,.012,BLACKOUT)
-			end
 		end
-		if muzzle == "ported" then
-			local twin = gun == "doublebarrel"
-			for _,side in {-1,1} do
-				add(if twin then parts.barrels else node,V(.024,.043,.058),
-					if twin then V(.052*side,.058,-.598) else tip+V(.041*side,0,-.053),RUBBER,"mod")
-			end
-		end
+		add(node, V(thick * 1.36, thick * 1.36, 0.034), V(0, crown.y, from - 0.03), BLACKOUT, "accent")
+		device(node, { seat = to + .004, y = crown.y, bore = thick }, 0)
 		parts.muzzle = tip + V(0, 0, -length - .003)
+	elseif muzzle and crown then
+		crop(node, crown, 0)
+		local length = device(node, crown, 0)
+		parts.muzzle = V(0, crown.y, crown.seat - length - .003)
+		-- мушка дробовика сидела на снятом кольце: опускаем её на сам надульник
+		if gun == "shotgun" then
+			local bead = parts.nose[2]
+			bead.visible = false
+			table.insert(parts.hidden, bead)
+			local moved = add(node,bead.size,Vector3.zero,bead.color,bead.role)
+			moved.cf = bead.cf - V(0,.01,0)
+		end
 	end
 
 	local mag = equipped.mag
