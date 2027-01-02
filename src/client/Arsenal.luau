@@ -113,11 +113,11 @@ Arsenal.GUNS = {
 		color = Color3.new(0.3, 0.95, 1.0),
 	},
 	smg = {
-		title = "SMG", unlockLevel = 2, about = "Light and fast. Shakes side to side.",
+		title = "SMG", unlockLevel = 2, about = "Drum-fed .45. Hits hard and reaches further.",
 		shot_shake = 1.15, ads_shake = 2.9,
-		damage = 15, delay = 0.055, mag = 35, mag_bonus = 15, reload = 1.25, auto = true,
-		kick = 1.3, full = 18, half = 62, floor = 0.8, burst = 8, equip = 0.24, ads = 0.15,
-		move = 1.1, aim_move = 0.92, hip = 3.4, fov = 58, weight = 0.6,
+		damage = 21, delay = 0.085, mag = 30, mag_bonus = 10, reload = 1.8, auto = true,
+		kick = 1.15, full = 24, half = 66, floor = 0.8, burst = 8, equip = 0.32, ads = 0.2,
+		move = 1.0, aim_move = 0.85, hip = 3.0, fov = 56, weight = 0.9, voice_of = "mp5",
 		color = Color3.new(0.3, 0.9, 0.35),
 	},
 	vector = {

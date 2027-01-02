@@ -1724,7 +1724,15 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		end
 	end
 	Stance.glow(item.parts, self:stance())
+	local offhand = item.parts.offhand
+	if offhand then
+		local whole = player.guard > 0
+		self.left_pos = Stance.offhand(item.parts, if whole then self.ads_k else 0, model.oneHand or 0,
+			model.phase, whole, self.reload_blend)
+	end
 	self:pose_arms()
+	-- левая занята (бросок, шприц, трос, стена): щит убран вместе с ней
+	if offhand then offhand.visible = item.parts.left_hand.visible end
 	self:pose_laser()
 	self:pose_trail()
 	self.twirl = twirl
@@ -1826,7 +1834,7 @@ function Weapon:pose_arms()
 			and model:brace(parts, self.wall_hand, self.left_pos, self.right_pos) then return end
 		-- бежишь или просто идёшь с пистолетом: он в правой, левая работает при ходьбе
 		local joined = 1 - model.carry
-		if model.carry > 0.03 then
+		if model.carry > 0.03 and not parts.offhand then
 			local _, _, free = Guns.pistol_carry(model.phase, if self.player.sprinting then 1 else self.walk,
 				self.player.sprinting)
 			local hand = free:Lerp(gun.cf:PointToWorldSpace(self.left_pos), joined)
@@ -1837,7 +1845,7 @@ function Weapon:pose_arms()
 			model:reach_arm(2, gun.cf:PointToWorldSpace(self.right_pos))
 			return
 		end
-		local support = if Stance.longGun[self.item.kind] and self.reload_left <= 0 and self.lobby == ""
+		local support = if Stance.longGun[self.item.kind] and not parts.offhand and self.reload_left <= 0 and self.lobby == ""
 			then Stance.support(self.player.sprinting, self.walk, self.draw_k, self.ads_k) else 0
 		model:hold(gun, self.left_pos, self.right_pos, support)
 		return
@@ -1915,7 +1923,13 @@ function Weapon:pose_smg()
 	local left, mag_at, handle_at = parts.left_rest, parts.mag_pos, parts.handle_pos
 	local mag_shown = true
 	local mag_turn = CFrame.identity
-	if self.reload_left > 0 then
+	if self.reload_left > 0 and parts.offhand then
+		-- левая держит щит: пустой магазин выпадает сам, новый заезжает снизу
+		local t = self.reload_t
+		local away = if t < .42 then smoothstep(.12,.34,t) else 1 - smoothstep(.48,.68,t)
+		mag_at = parts.mag_pos + V(0,-.3,.02) * away
+		mag_shown = t < .34 or t > .48
+	elseif self.reload_left > 0 then
 		local t = self.reload_t
 		local notch = parts.handle_pos + V(-0.035, 0.03, 0)
 		local pulled = notch + V(0, 0, 0.1)
@@ -2521,9 +2535,6 @@ local patterns = {
 		P(0,-.85), P(-.845,.38), P(.845,.38) },
 	[10] = { Vector2.zero, P(-.225,.305), P(.225,.305), P(-.338,-.33), P(.338,-.33),
 		P(0,-.81), P(-.546,.68), P(.546,.68), P(-.90,-.25), P(.90,-.25) },
-	-- четыре ствола: два кольца по кругу
-	[12] = { Vector2.zero, P(0,.36), P(-.31,-.18), P(.31,-.18), P(-.62,.36), P(.62,.36), P(0,-.72),
-		P(0,.86), P(-.86,-.08), P(.86,-.08), P(-.5,-.72), P(.5,-.72) },
 }
 
 function Weapon:shoot_pellets()
@@ -2776,8 +2787,6 @@ function Weapon:projectile_hit(projectile, point: Vector3, actor, zone: string?,
 	boost *= Arsenal.falloff(projectile.kind, (point - projectile.origin).Magnitude, spec)
 	if spec.radius then
 		boost *= Gadgets.damage(Gadgets.perk(Config),spec)
-		-- взрывная стрела бьёт слабее, если тетиву не дотянули
-		if spec.min_damage then boost *= Rules.arrow(projectile.speed, spec) / spec.damage end
 		-- кого накрыло взрывом
 		for _, target in self.bots:targets() do
 			local center = target.pos + V(0, 0.1, 0)

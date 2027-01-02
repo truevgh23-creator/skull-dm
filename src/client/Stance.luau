@@ -4,6 +4,7 @@
 local Mathx = require(script.Parent.Mathx)
 local Guns = require(script.Parent.Guns)
 local Fx = require(script.Parent.Fx)
+local Kits = require(script.Parent.Kits)
 
 local V = Vector3.new
 local C = Color3.new
@@ -358,6 +359,36 @@ end
 function Stance.lowReady(rest, stride, ready)
 	local idle = V(.178,rest.Y,-.333)
 	return idle:Lerp(V(.172,.35,-.347),stride):Lerp(rest,ready)
+end
+
+-- Щит во второй руке. Место задано от тела, а не от ствола, поэтому отдача и перезарядка его не мотают.
+-- raise: поднят перед стволом (0..1), run: бег (0..1), reload: перезарядка (0..1).
+-- Отдаёт место левой кисти в координатах ствола
+local SHIELD_LOW = CFrame.new(-.5,.14,-.4) * rotY(.6)
+local SHIELD_RUN = CFrame.new(-.52,.1,-.22) * rotY(.95)
+local SHIELD_UP = V(-.04,-.06,-.46) -- от ствола: так он стоит в прицеле
+function Stance.offhand(parts, raise: number, run: number, phase: number, whole: boolean, reload: number): Vector3
+	local gun, hold = parts.node.cf, parts.offhand
+	local low = SHIELD_LOW:Lerp(SHIELD_RUN, run) + V(0, sin(phase*2)*.018*run, 0)
+	-- перед глушителем или тормозом щит встаёт дальше, а рукоять остаётся под рукой
+	local depth = math.min(SHIELD_UP.Z, parts.muzzle.Z - .045)
+	local at = low
+	if raise > 0 then
+		-- на перезарядке ствол заваливается набок, а щит остаётся стоять прямо
+		local up = (gun * CFrame.new(SHIELD_UP.X, SHIELD_UP.Y, depth))
+			:Lerp(CFrame.new(Guns.AIMED.smg + V(SHIELD_UP.X, SHIELD_UP.Y, depth)), reload)
+		at = low:Lerp(up, raise)
+	end
+	local grip = Kits.OFFHAND
+	local reach = grip.Z + (SHIELD_UP.Z - depth) * raise
+	hold.arm.scale = V(1, 1, reach / grip.Z)
+	hold.cf = gun:Inverse() * at
+	hold.visible = true
+	-- разбитый щит остаётся без стекла
+	hold.pane.visible = whole
+	local hand = hold.cf * CFrame.new(grip.X, grip.Y, reach)
+	parts.left_hand.cf = hand
+	return hand.Position
 end
 
 function Stance.mp7Carry(model,sprint,delta)
