@@ -33,7 +33,10 @@ for _,gun in arsenal.ORDER do
 			local depth = math.abs(cf.RightVector.Z)*s.X + math.abs(cf.UpVector.Z)*s.Y + math.abs(cf.LookVector.Z)*s.Z
 			tip = math.min(tip, cf.Position.Z - depth/2)
 		end
-		assert(math.abs(tip - parts.muzzle.Z) < .012, `{gun}/{id}: flash at {parts.muzzle.Z}, tip at {tip}`)
+		-- у клинка и лука вспышки нет
+		if gun ~= "katana" and gun ~= "bow" then
+			assert(math.abs(tip - parts.muzzle.Z) < .012, `{gun}/{id}: flash at {parts.muzzle.Z}, tip at {tip}`)
+		end
 
 		-- сохранённый в занятом месте обвес не виден и не считается
 		local full = { kit = id }
@@ -58,12 +61,24 @@ for _,gun in arsenal.ORDER do
 
 		local plain, spec = mods.spec(gun,nil), mods.spec(gun,{kit=id})
 		assert(spec.title == kit.title and arsenal.GUNS[gun].title ~= kit.title)
-		assert(spec.damage ~= plain.damage or spec.mag ~= plain.mag)
+		assert(spec.damage ~= plain.damage or spec.mag ~= plain.mag or spec.range ~= plain.range)
 		assert(spec.mag == kit.set.mag or kit.set.mag == nil)
 		if id == "slug" then assert(spec.pellets == nil and spec.fire == nil and spec.shells) end
 		if id == "marksman" then assert(not spec.auto and spec.trigger == nil) end
 		if id == "badger" then assert(spec.silenced and spec.auto and spec.trigger == nil) end
 		assert(arsenal.VOICES[spec.voice_of] or spec.voice_of == "boom", `{id}: no voice`)
+		assert(#kit.guns == 1, `{id}: every kit belongs to one gun`)
+		if id == "riot" then
+			assert(spec.shield and parts.guard, "riot: shield missing")
+			guns.deploy(parts.guard, 1)
+			assert(parts.guard.visible, "riot: shield does not open")
+		end
+		if id == "quad" then assert(spec.pellets == 12 and spec.mag == 1) end
+		if id == "frag" then assert(spec.fire == "projectile" and spec.radius and not spec.pellets) end
+		if id == "fifty" then assert(spec.semi and not spec.auto) end
+		if id == "boom" then assert(spec.radius and spec.trigger == "draw") end
+		if id == "repeater" then assert(spec.auto and spec.mag == 6) end
+		if id == "pulse" then assert(spec.auto and spec.trigger == nil and spec.fire == "beam") end
 		assert(table.find(mods.free_keys(), mods.key(gun,id)))
 		assert(not table.find(mods.track(gun), id), `{gun}/{id}: kits must not move XP ranks`)
 
@@ -72,6 +87,7 @@ for _,gun in arsenal.ORDER do
 		for block in stock do assert(back[block], `{gun}/{id}: a block did not come back`) end
 		for block in back do assert(stock[block], `{gun}/{id}: a block was left behind`) end
 		assert(parts.muzzle == muzzle and parts.left_rest == left, `{gun}/{id}: anchors not restored`)
+		assert((parts.guard ~= nil) == (gun == "minigun"), `{gun}/{id}: shield left behind`)
 		checked += 1
 	end
 end

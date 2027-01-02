@@ -518,7 +518,7 @@ function Hud:rewards(g)
 	local player = self.weapon.player
 		-- щит минигана: сколько выдержит
 	local held = self.weapon.item
-	if held and held.kind == "minigun" then
+	if held and (self.weapon.specs[held.kind] or {}).shield then
 		local k = math.clamp(player.guard / Rules.GUARD_HP, 0, 1)
 		local gy, w = self.feedbackY + (if player.utility.deny > 0 or player.utility:busy() then 9 else -13), 120
 		g:rect((g.w - w) / 2, gy, w, 6, C(0.05, 0.06, 0.08), 0.7)

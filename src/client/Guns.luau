@@ -989,13 +989,19 @@ local function strip(parts)
 	for _, node in parts.added or {} do
 		node:remove()
 	end
+	if parts.rig then
+		parts.rig:remove()
+		parts.rig = nil
+	end
 	for _, node in parts.hidden or {} do
 		node.visible = true
 	end
 	parts.optic = parts.scopeAxis
 	parts.added, parts.hidden, parts.beam, parts.emitter = {}, {}, nil, nil
-	parts.base = parts.base or { muzzle = parts.muzzle, left = parts.left_rest, mag = parts.mag_size_block }
+	parts.base = parts.base or { muzzle = parts.muzzle, left = parts.left_rest, mag = parts.mag_size_block,
+		guard = parts.guard, tip = parts.tip, pilot = parts.pilot }
 	parts.muzzle, parts.left_rest, parts.mag_size_block = parts.base.muzzle, parts.base.left, parts.base.mag
+	parts.guard, parts.tip, parts.pilot = parts.base.guard, parts.base.tip, parts.base.pilot
 	if parts.originalTips then parts.muzzles = parts.originalTips end
 end
 
@@ -1051,6 +1057,8 @@ function Guns.attach(parts, gun: string, equipped)
 		end })
 		if kit.muzzle then parts.muzzle = kit.muzzle end
 		if kit.left then parts.left_rest = kit.left end
+		-- щит, конец клинка и запальник конверсии
+		parts.guard, parts.tip, parts.pilot = kit.guard or parts.guard, kit.tip or parts.tip, kit.pilot or parts.pilot
 		if kit.grip or kit.laser then
 			at = table.clone(at)
 			at.grip, at.laser = kit.grip or at.grip, kit.laser or at.laser

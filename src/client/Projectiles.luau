@@ -27,6 +27,13 @@ local function neon(node, size, at, color)
 	return block
 end
 
+function MODELS.autoshotgun(node)
+	box(node, V(0.066, 0.066, 0.11), Vector3.zero, C(0.27, 0.31, 0.2))
+	box(node, V(0.074, 0.074, 0.022), V(0, 0, -0.03), C(0.94, 0.73, 0.12))
+	box(node, V(0.046, 0.046, 0.04), V(0, 0, -0.07), C(0.12, 0.13, 0.15))
+	neon(node, V(0.03, 0.03, 0.02), V(0, 0, 0.065), C(1.0, 0.4, 0.1))
+end
+
 -- модель смотрит по -Z: туда и летит
 MODELS.rpg = require(script.Parent.PackModel)
 
@@ -56,8 +63,14 @@ local function shaft(node,length,tint)
  end
  neon(node,V(.039,.039,.058),V(0,0,length+.055),tint)
 end
-function MODELS.bow(node)
+function MODELS.bow(node, spec)
  shaft(node,.665,C(1,.36,.065))
+ if spec.radius then
+  -- заряд за наконечником
+  box(node,V(.066,.066,.08),V(0,0,.1),C(.78,.12,.09))
+  box(node,V(.066,.066,.08),V(0,0,.1),C(.78,.12,.09)).cf*=rotZ(.785)
+  neon(node,V(.074,.074,.016),V(0,0,.076),C(1,.75,.12))
+ end
 end
 function MODELS.crossbow(node)
  shaft(node,.444,C(.13,.85,1))
@@ -107,9 +120,14 @@ function Projectiles:clear()
 	table.clear(self.done)
 end
 
+-- Числа снаряда вместе с конверсией стрелка. spec_of задаётся снаружи (owner nil это мы сами)
+function Projectiles:spec(owner: number?, kind: string)
+	return (self.spec_of and self.spec_of(owner, kind)) or Arsenal.GUNS[kind]
+end
+
 -- Выпустить снаряд. own: свой. Отдаёт его номер
 function Projectiles:fire(kind: string, origin: Vector3, velocity: Vector3, owner: number?, pid: number?)
-	local spec = Arsenal.GUNS[kind]
+	local spec = self:spec(owner, kind)
 	if not spec or spec.fire ~= "projectile" or not MODELS[kind] then
 		return nil
 	end
@@ -119,7 +137,7 @@ function Projectiles:fire(kind: string, origin: Vector3, velocity: Vector3, owne
 		pid = self.next_id
 	end
 	local node = Node.new()
-	local lamp = MODELS[kind](node)
+	local lamp = MODELS[kind](node, spec)
 	local holder = Instance.new("Model")
 	holder.Name = "Projectile"
 	holder.Parent = self.folder
@@ -345,7 +363,7 @@ end
 
 -- Сервер: чужой снаряд долетел. Взрыв ровно там, где он его посчитал
 function Projectiles:boom(owner: number, pid: number, kind: string, point: Vector3, hit_actor: boolean, ownPack: boolean?)
-	local spec = Arsenal.GUNS[kind]
+	local spec = self:spec(owner, kind)
 	if not spec or spec.fire ~= "projectile" then
 		return
 	end

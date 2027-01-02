@@ -9,7 +9,8 @@ for _,id in arsenal.ORDER do
 	local function check(item,equipped)
 		guns.attach(parts,id,equipped)
 		count += 1
-		if id=="autoshotgun" then
+		-- у FRAG-12 вместо барабана короб
+		if id=="autoshotgun" and not equipped.kit then
 			assert(parts.drum.parent == parts.mag and math.abs(parts.drum.cf.RightVector.Z) > .999)
 			assert(parts.mag_size_block.X > .17 and parts.mag_size_block.Z > (if equipped.mag then .20 else .12))
 		end
