@@ -532,17 +532,17 @@ local function fifty(ctx)
 	return { muzzle = V(0, y, tip - .003) }
 end
 
--- Long Hunter: большая стальная пушка одинарного действия: длинный круглый ствол с шомполом,
--- гладкий барабан, открытый курок и белая рукоять «птичья голова». Родной револьвер убирается целиком.
--- Рисуется в крупном масштабе и в конце ужимается к ладони, чтобы не смотрелся бревном
+-- Long Hunter: большой стальной револьвер одинарного действия с белой рукоятью «птичья голова».
+-- В стиле остальных пушек: крупные грани, никель с тёмным железом, мало мелочи. Родной револьвер убирается
+-- целиком. Рисуется в крупном масштабе и в конце ужимается так, чтобы середина рукояти легла в ладонь
 local function hunter(ctx)
 	local t, parts = tools(ctx), ctx.parts
 	local y = .069
-	local STAIN, SHADE, ROUND = C(.67, .69, .71), C(.43, .455, .48), C(.58, .6, .625)
-	local IVORY = C(.91, .885, .8)
-	local K = .78
+	local NICKEL, DRUM, BONE = C(.55, .59, .62), C(.46, .495, .53), C(.8, .745, .625)
+	local K = .7
+	local hold = V(0, -.12, .178)
 	local pivot = V(0, parts.right_rest.Y, parts.right_rest.Z)
-	local function fit(at) return pivot + (at - pivot) * K end
+	local function fit(at) return pivot + (at - hold) * K end
 	for _, holder in { parts.node, parts.cylinder } do
 		for _, child in holder.children do
 			if child.size and child.role ~= "hand" and not table.find(parts.added, child) then ctx.hide(child) end
@@ -554,105 +554,82 @@ local function hunter(ctx)
 		return block
 	end
 
-	-- ствол: восьмигранник и брусок под углом читаются круглыми
-	local tip, back = -.63, -.115
-	local mid, length = (tip + back) / 2, back - tip
-	t.round(.052, .052, length, y, mid, ROUND, "metal")
-	t.put(.037, .037, length - .0006, 0, y, mid, ROUND, "metal").cf *= rotZ(math.pi / 4)
-	t.put(.012, .002, length - .02, 0, y + .0265, mid, STAIN, "metal")
-	t.round(.047, .047, .005, y, tip + .002, SHADE, "accent")
-	t.put(.026, .026, .004, 0, y, tip + .001, HOLE, "accent")
-	-- строчка гравировки короткими штрихами, без названий
+	-- ствол: толстый восьмигранник, тёмное кольцо у дула и у рамки
+	local tip, back = -.6, -.115
+	t.round(.08, .08, back - tip, y, (tip + back) / 2, NICKEL, "metal")
+	t.round(.09, .09, .034, y, tip + .017, IRON, "mod")
+	t.round(.094, .094, .03, y, -.135, IRON, "mod")
+	t.put(.036, .036, .004, 0, y, tip + .001, HOLE, "accent")
 	for _, side in { -1, 1 } do
-		for i, dash in { .03, .012, .022, .016, .028 } do
-			t.put(.002, .005, dash, side * .0262, y + .005, -.46 + i * .032, SHADE, "accent")
-		end
+		t.put(.004, .018, .27, side * .0395, y, -.33, IRON, "accent")
 	end
-	-- мушка: ступенчатый скат, высокий край у дула
-	t.put(.024, .01, .095, 0, .098, tip + .053, BLACK, "mod")
-	t.put(.014, .014, .064, 0, .109, tip + .043, BLACK, "mod")
-	t.put(.011, .012, .036, 0, .121, tip + .032, BLACK, "mod")
-	t.put(.008, .014, .016, 0, .132, tip + .023, BLACK, "mod")
-	tilted(.007, .006, .056, .121, tip + .057, .45, BLACK, "mod")
-	-- шомпол под стволом с головкой на конце
-	t.round(.019, .019, .27, .022, -.245, STAIN, "metal")
-	t.round(.029, .029, .028, .022, -.376, STAIN, "metal")
-	t.put(.011, .034, .016, 0, .037, -.345, ROUND, "mod")
-	t.round(.03, .03, .024, .025, -.136, SHADE, "mod")
-	t.put(.013, .006, .2, 0, .011, -.25, SHADE, "accent")
+	-- мушка
+	t.put(.032, .018, .1, 0, .112, tip + .07, IRON, "mod")
+	t.put(.022, .018, .062, 0, .128, tip + .058, IRON, "mod")
+	t.put(.014, .022, .03, 0, .145, tip + .044, BLACK, "mod")
+	-- шомпол: тёмная трубка с крупной головкой
+	t.round(.034, .034, .24, .012, -.235, IRON, "mod")
+	t.round(.048, .048, .04, .012, -.37, NICKEL, "metal")
+	t.put(.016, .03, .026, 0, .029, -.33, NICKEL, "metal")
 
-	-- рамка: передняя стенка, перемычки над и под барабаном, щиток за ним
-	t.put(.062, .128, .03, 0, .056, -.108, STAIN, "metal")
-	t.put(.05, .022, .205, 0, .112, -.0125, STAIN, "metal")
-	t.put(.056, .042, .175, 0, -.04, -.032, STAIN, "metal")
-	t.put(.074, .09, .034, 0, .042, .061, STAIN, "metal")
-	t.put(.056, .116, .033, 0, .046, .062, STAIN, "metal")
+	-- рамка крупными блоками
+	t.put(.08, .156, .038, 0, .057, -.107, NICKEL, "metal")
+	t.put(.066, .03, .22, 0, .12, -.004, NICKEL, "metal")
+	t.put(.074, .05, .2, 0, -.044, -.026, NICKEL, "metal")
+	t.put(.092, .11, .038, 0, .044, .058, NICKEL, "metal")
+	t.put(.072, .14, .036, 0, .045, .068, NICKEL, "metal")
+	t.put(.07, .108, .052, 0, -.02, .072, NICKEL, "metal")
 	for _, side in { -1, 1 } do
-		for i, dash in { .012, .02, .008, .024, .014 } do
-			t.put(.002, .007, dash, side * .029, -.037, -.105 + i * .022, SHADE, "accent")
-		end
-		t.put(.006, .013, .013, side * .031, -.032, .03, SHADE, "accent")
-		t.put(.004, .012, .012, side * .037, .012, .06, SHADE, "accent")
+		t.put(.004, .024, .11, side * .038, -.044, -.04, IRON, "accent")
 	end
-	-- регулируемый целик
-	t.put(.042, .01, .046, 0, .127, .064, BLACK, "mod")
+	t.put(.082, .016, .016, 0, -.044, .044, BRONZE, "accent").cf *= rotX(.785)
+	t.put(.078, .016, .016, 0, .012, .062, IRON, "accent").cf *= rotX(.785)
+	-- целик
+	t.put(.052, .012, .052, 0, .139, .062, BLACK, "mod")
 	for _, side in { -1, 1 } do
-		t.put(.01, .012, .016, side * .013, .137, .074, BLACK, "mod")
+		t.put(.016, .016, .022, side * .022, .151, .074, BLACK, "mod")
 	end
-	t.put(.018, .003, .012, 0, .1335, .074, BLACK, "mod")
-	t.put(.004, .007, .007, .022, .128, .056, SHADE, "accent")
-	-- курок: стойка и загнутая назад спица
-	tilted(.019, .05, .032, .089, .087, .5, STAIN, "metal")
-	tilted(.019, .03, .022, .109, .101, .85, STAIN, "metal")
-	tilted(.022, .011, .042, .117, .124, -.2, STAIN, "metal")
-	for i = 0, 2 do
-		t.put(.024, .003, .005, 0, .123 + i * .0022, .124 + i * .01, SHADE, "accent")
-	end
-	-- округлая спусковая скоба и крючок
-	t.put(.018, .01, .078, 0, -.108, .002, STAIN, "metal")
-	t.put(.018, .036, .01, 0, -.076, -.059, STAIN, "metal")
-	tilted(.0175, .027, .01, -.099, -.049, -.75, STAIN, "metal")
-	tilted(.0175, .027, .01, -.099, .049, .75, STAIN, "metal")
-	tilted(.018, .04, .01, -.074, .061, .25, STAIN, "metal")
-	tilted(.01, .028, .012, -.069, .006, -.05, SHADE, "accent")
-	tilted(.01, .026, .011, -.089, .003, .55, SHADE, "accent")
+	-- курок
+	-- курок ниже линии прицела, чтобы не закрывал прорезь целика
+	tilted(.03, .064, .036, .095, .094, .55, IRON, "mod")
+	tilted(.036, .02, .056, .12, .126, -.22, IRON, "mod")
+	-- спусковая скоба и крючок
+	t.put(.032, .016, .086, 0, -.118, .052, NICKEL, "metal")
+	t.put(.032, .056, .018, 0, -.09, .012, NICKEL, "metal")
+	t.put(.032, .056, .018, 0, -.09, .092, NICKEL, "metal")
+	tilted(.018, .05, .018, -.082, .056, .3, IRON, "accent")
 
-	-- белая рукоять «птичья голова»: контур задан точками { y, z }. Кромки идут ровно по нему,
-	-- внутри заполнение, поэтому сбоку получается плавная дуга без ступенек
-	local front = { { -.028, .05 }, { -.062, .067 }, { -.096, .079 }, { -.128, .089 }, { -.157, .099 }, { -.183, .11 } }
-	local butt = { { -.183, .11 }, { -.192, .122 }, { -.194, .15 }, { -.186, .176 }, { -.172, .187 } }
-	local back = { { -.028, .102 }, { -.058, .121 }, { -.091, .135 }, { -.123, .149 }, { -.151, .167 }, { -.172, .187 } }
-	local wide, thick, drawn = .054, .015, 0
-	-- плоская накладка от точки a к точке b; inward: с какой стороны от кромки тело рукояти
-	local function slab(a, b, depth, inward, color, role)
+	-- рукоять как на фото: из-за рамки уходит назад, дугой вниз и расширяется к плоской пятке.
+	-- Точки { y, z }: спина и передняя кромка, между ними заполнение
+	local spine = { { -.006, .084 }, { .002, .132 }, { -.028, .19 }, { -.108, .238 }, { -.227, .28 } }
+	local face = { { -.074, .09 }, { -.078, .132 }, { -.12, .162 }, { -.186, .178 }, { -.254, .187 } }
+	local wide, drawn = .074, 0
+	-- накладка от точки a к точке b; inward: с какой стороны от кромки тело
+	local function slab(a, b, depth, inward, width, color, role)
 		local dy, dz = a[1] - b[1], a[2] - b[2]
 		local angle = math.atan2(dz, dy)
 		drawn += 1
-		local piece = t.put(wide - drawn * .00008, math.sqrt(dy * dy + dz * dz) + .003, depth,
+		local piece = t.put(width - drawn * .00008, math.sqrt(dy * dy + dz * dz) + .003, depth,
 			0, (a[1] + b[1]) / 2 - math.sin(angle) * inward * depth / 2,
-			(a[2] + b[2]) / 2 + math.cos(angle) * inward * depth / 2, color or IVORY, role or "wood")
+			(a[2] + b[2]) / 2 + math.cos(angle) * inward * depth / 2, color, role)
 		piece.cf *= rotX(angle)
 	end
-	-- стальной хвост рамки: спускается от щитка ровно к началу белой кости
-	local tang = { { .064, .076 }, { .036, .09 }, { .006, .097 }, { -.028, .102 } }
-	for i = 1, #tang - 1 do slab(tang[i], tang[i + 1], thick, -1, STAIN, "metal") end
-	slab({ .05, .064 }, { -.027, .076 }, .05, 0, STAIN, "metal")
-	for i = 1, #front - 1 do slab(front[i], front[i + 1], thick, 1) end
-	for i = 1, #back - 1 do slab(back[i], back[i + 1], thick, -1) end
-	for i = 1, #butt - 1 do slab(butt[i], butt[i + 1], thick, 1) end
-	local core = { { -.028, .076, .04 }, { -.06, .094, .044 }, { -.093, .107, .046 },
-		{ -.125, .119, .048 }, { -.154, .133, .056 }, { -.174, .146, .056 }, { -.172, .17, .022 } }
-	for i = 1, #core - 1 do
-		slab(core[i], core[i + 1], core[i + 1][3], 0)
+	for i = 1, #spine - 1 do
+		slab(spine[i], spine[i + 1], .034, -1, wide, BONE, "wood")
+		slab(face[i], face[i + 1], .034, 1, wide, BONE, "wood")
+		-- тёмная проставка по передней кромке
+		slab(face[i], face[i + 1], .01, -1, .034, BLACK, "mod")
 	end
-	-- стальная кромка на стыке кости и рамки
-	t.put(wide + .0015, .008, .056, 0, -.028, .076, STAIN, "metal")
-	t.put(wide + .004, .015, .015, 0, -.096, .108, BRASS, "accent").primitive = Enum.PartType.Cylinder
+	slab(face[#face], { -.236, .279 }, .034, 1, wide, BONE, "wood")
+	local core = { { -.04, .088, .056 }, { -.038, .134, .064 }, { -.076, .175, .062 }, { -.148, .209, .06 }, { -.226, .232, .06 } }
+	for i = 1, #core - 1 do
+		slab(core[i], core[i + 1], core[i + 1][3], 0, wide, BONE, "wood")
+	end
+	t.put(wide + .008, .022, .022, 0, -.108, .202, BRONZE, "accent").cf *= rotX(.785)
 
 	-- тёмный зазор вокруг барабана, чтобы окно рамки читалось
-	t.put(.03, .003, .15, 0, .1005, -.028, HOLE, "accent")
-	t.put(.03, .003, .15, 0, -.019, -.028, HOLE, "accent")
-	t.put(.036, .118, .002, 0, .041, -.0925, HOLE, "accent")
+	t.put(.036, .006, .14, 0, .103, -.025, HOLE, "accent")
+	t.put(.036, .006, .14, 0, -.019, -.025, HOLE, "accent")
 
 	-- гладкий барабан живёт в родной группе: откидывается и крутится на перезарядке
 	local drum = parts.cylinder
@@ -661,14 +638,12 @@ local function hunter(ctx)
 	end
 	for i = 0, 4 do
 		local spin = rotZ(i * math.pi * .4)
-		chamber(.118 - i * .0003, .0383, .124 - i * .0003, 0, 0, 0, ROUND, "metal").cf *= spin
-		local at = spin * V(0, .033, 0)
-		chamber(.026, .026, .006, at.X, at.Y, .065, BRASS, "shell")
-		chamber(.024, .024, .004, at.X, at.Y, -.065, HOLE, "accent")
-		local notch = chamber(.01, .004, .02, 0, 0, 0, SHADE, "accent")
-		notch.cf = spin * CFrame.new(0, .0592, .03)
-		local band = chamber(.044, .002, .008, 0, 0, 0, STAIN, "metal")
-		band.cf = spin * CFrame.new(0, .0596, -.046)
+		chamber(.122 - i * .0003, .0396, .122 - i * .0003, 0, 0, 0, DRUM, "metal").cf *= spin
+		local at = spin * V(0, .034, 0)
+		chamber(.028, .028, .006, at.X, at.Y, .064, BRASS, "shell")
+		chamber(.026, .026, .004, at.X, at.Y, -.063, HOLE, "accent")
+		local notch = chamber(.05, .005, .018, 0, 0, 0, IRON, "accent")
+		notch.cf = spin * CFrame.new(0, .061, .034)
 	end
 
 	-- всё, что нарисовано выше, ужимается к ладони; блоки барабана заданы от его оси
@@ -677,20 +652,20 @@ local function hunter(ctx)
 		block.size *= K
 		block.cf = block.cf.Rotation + (if block.parent == drum then at * K else fit(at))
 	end
-	local grip, side = fit(V(0, -.096, .105)), V(.03 * K, 0, 0)
+	local grip, side = fit(V(0, -.142, .21)), V(.044 * K, 0, 0)
 	return {
 		muzzle = fit(V(0, y, tip - .003)),
 		cylinderAt = fit(parts.cylinderAt),
 		loader = V(K, K, K),
 		-- целик, оптика, чехол рукояти и лазер садятся на уменьшенную модель
-		iron = fit(V(0, .139, .13)),
-		top = fit(V(0, .123, -.012)),
+		iron = fit(V(0, .155, .074)),
+		top = fit(V(0, .135, -.012)),
 		sight_size = .66,
-		wrap = { grip.Y, grip.Z, .058 * K, .06 * K, -.34 },
-		laser = V(0, -.03, -.17),
+		wrap = { grip.Y, grip.Z, .078 * K, .092 * K, -.42 },
+		laser = fit(V(0, -.036, -.2)),
 		volt = {
-			{ V(.003, .008, .24), fit(V(0, y - .012, -.3)) + side },
-			{ V(.003, .008, .24), fit(V(0, y - .012, -.3)) - side },
+			{ V(.003, .008, .2), fit(V(0, y - .022, -.32)) + side },
+			{ V(.003, .008, .2), fit(V(0, y - .022, -.32)) - side },
 		},
 	}
 end
