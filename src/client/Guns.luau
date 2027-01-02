@@ -1065,10 +1065,15 @@ local function strip(parts)
 	parts.optic = parts.scopeAxis
 	parts.added, parts.hidden, parts.beam, parts.emitter = {}, {}, nil, nil
 	parts.base = parts.base or { muzzle = parts.muzzle, left = parts.left_rest, mag = parts.mag_size_block,
-		guard = parts.guard, tip = parts.tip, pilot = parts.pilot }
+		guard = parts.guard, tip = parts.tip, pilot = parts.pilot, cylinderAt = parts.cylinderAt }
 	parts.muzzle, parts.left_rest, parts.mag_size_block = parts.base.muzzle, parts.base.left, parts.base.mag
 	parts.guard, parts.tip, parts.pilot = parts.base.guard, parts.base.tip, parts.base.pilot
-	parts.offhand = nil
+	parts.offhand, parts.iron = nil, nil
+	if parts.base.cylinderAt then
+		parts.cylinderAt = parts.base.cylinderAt
+		parts.cylinder.cf = CFrame.new(parts.cylinderAt)
+		parts.loader.scale = nil
+	end
 	if parts.originalTips then parts.muzzles = parts.originalTips end
 end
 
@@ -1126,7 +1131,13 @@ function Guns.attach(parts, gun: string, equipped)
 		if kit.left then parts.left_rest = kit.left end
 		-- щит, конец клинка и запальник конверсии
 		parts.guard, parts.tip, parts.pilot = kit.guard or parts.guard, kit.tip or parts.tip, kit.pilot or parts.pilot
-		parts.offhand = kit.offhand
+		parts.offhand, parts.iron = kit.offhand, kit.iron
+		-- уменьшенный револьвер: ось барабана и скорозарядник переезжают вместе с моделью
+		if kit.cylinderAt then
+			parts.cylinderAt = kit.cylinderAt
+			parts.cylinder.cf = CFrame.new(kit.cylinderAt)
+			parts.loader.scale = kit.loader
+		end
 		if kit.grip or kit.laser or kit.top then
 			at = table.clone(at)
 			at.grip, at.laser, at.top = kit.grip or at.grip, kit.laser or at.laser, kit.top or at.top
@@ -1218,7 +1229,7 @@ function Guns.attach(parts, gun: string, equipped)
 			end
 		end
 		-- на пистолетах оптика меньше, на тяжёлых стволах чуть крупнее
-		local s = SIGHT_SIZE[gun] or 1
+		local s = kit.sight_size or SIGHT_SIZE[gun] or 1
 		local function put(holder, size, center, x, y, z, color, role)
 			return add(holder, size*s, center + V(x,y,z)*s, color, role or "mod")
 		end

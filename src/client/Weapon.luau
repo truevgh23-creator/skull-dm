@@ -523,7 +523,7 @@ function Weapon:view_model(view: CFrame, root: CFrame, alpha: number?)
 	end
 	local line = Guns.SIGHTS[item.kind] or Guns.SIGHTS.rifle
 	local optic = spec.sight ~= nil or spec.zoom ~= nil
-	local point = if optic then item.parts.optic or item.parts.scopeAxis or line.optic else line.iron
+	local point = if optic then item.parts.optic or item.parts.scopeAxis or line.optic else item.parts.iron or line.iron
 	local distance = line.near + .035
 	if spec.zoom then
 		distance = .27 + .048 * max(0,spec.zoom-2)
