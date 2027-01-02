@@ -109,7 +109,8 @@ for _,id in load("Arsenal").ORDER do
 end
 local ordinary = Profiles.blank()
 local arsenal,meta=load("Arsenal"),load("Meta")
-assert(not trial.owned.minigun)
+-- в тесте владельца в Studio открыты все стволы (у обычного профиля по уровню, ниже)
+for _,id in arsenal.ORDER do assert(trial.owned[id],id) end
 for level=1,30 do
 	Profiles.unlock_weapons(ordinary,level)
 	for _,id in arsenal.ORDER do

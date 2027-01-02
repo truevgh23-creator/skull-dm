@@ -123,11 +123,12 @@ function Profiles.unlock_weapons(profile, level)
 	return unlocked
 end
 
--- Owner playtests use the real progression tracks, including their cosmetic rewards.
+-- Тест владельца в Studio: открыты все стволы и всё, что даёт прокачка. Ничего не сохраняется.
 function Profiles.grant_studio_mastery(profile)
 	profile.persistent = false
 	for _, gun in Arsenal.ORDER do
 		local track = Mods.track(gun)
+		profile.owned[gun] = true
 		profile.weaponXP[gun] = Mods.threshold(#track)
 		for _, reward in track do
 			if Mods.valid(reward) then
