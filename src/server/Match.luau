@@ -915,8 +915,6 @@ function Match:impact(actor, pid, point, target_id, zone, crate)
 	local target = self.actors[target_id]
 	boost *= Arsenal.falloff(kind, (point - shell.origin).Magnitude, gun)
 	if gun.radius then
-		-- взрывная стрела бьёт слабее, если тетиву не дотянули
-		if gun.min_damage then boost *= Rules.arrow(shell.speed, gun) / gun.damage end
 		self.send.others(actor.player, "boom", actor.id, pid, kind, point, false)
 		self:blast(actor,kind,gun,point,shell.origin,target,boost)
 		return

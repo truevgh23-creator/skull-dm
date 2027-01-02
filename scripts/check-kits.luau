@@ -2,7 +2,7 @@
 local load = require("./test-runtime")
 local roblox = require("@lune/roblox")
 local V, CF = roblox.Vector3, roblox.CFrame
-local guns,mods,arsenal = load("Guns"),load("Mods"),load("Arsenal")
+local guns,mods,arsenal,stance = load("Guns"),load("Mods"),load("Arsenal"),load("Stance")
 
 local function visible(parts)
 	local list = {}
@@ -25,6 +25,8 @@ for _,gun in arsenal.ORDER do
 		local removed, added = 0, 0
 		for block in stock do if not built[block] then removed += 1 end end
 		for block in built do if not stock[block] then added += 1 end end
+		-- щит в руке не виден, пока его не возьмёт поза, но это тоже часть кита
+		if parts.offhand then added += #parts.offhand.children end
 		assert(added >= 20, `{gun}/{id}: too little changed`)
 		-- вспышка на конце нового ствола
 		local tip = 0
@@ -69,15 +71,28 @@ for _,gun in arsenal.ORDER do
 		assert(arsenal.VOICES[spec.voice_of] or spec.voice_of == "boom", `{id}: no voice`)
 		assert(#kit.guns == 1, `{id}: every kit belongs to one gun`)
 		if id == "riot" then
-			assert(spec.shield and parts.guard, "riot: shield missing")
-			guns.deploy(parts.guard, 1)
-			assert(parts.guard.visible, "riot: shield does not open")
+			assert(spec.shield and parts.offhand and not parts.guard, "riot: off-hand shield missing")
+			-- от бедра и в прицеле левая кисть дотягивается до рукояти щита
+			local shoulder = V.new(-.215,.43,0)
+			for _,raise in {0,1} do
+				parts.node.cf = CF.new(raise == 1 and .19 or .216, raise == 1 and .47 or .34, -.31)
+				local hand = stance.offhand(parts,raise,0,0,true,0)
+				local world = parts.node.cf:PointToWorldSpace(hand)
+				assert((world-shoulder).Magnitude < .63, `riot: arm too short at {raise}: {(world-shoulder).Magnitude}`)
+				assert(parts.offhand.visible and parts.offhand.pane.visible)
+			end
+			-- поднятый щит стоит перед дулом, опущенный уходит влево от ствола
+			local up = (parts.offhand.cf * CF.new(0,0,0)).Position
+			assert(up.Z < parts.muzzle.Z - .04, "riot: muzzle pokes through the raised shield")
+			-- на перезарядке поднятый щит не заваливается вместе со стволом
+			parts.node.cf = CF.new(.19,.47,-.31) * CF.Angles(.4,.3,.5)
+			stance.offhand(parts,1,0,0,true,1)
+			assert((parts.node.cf * parts.offhand.cf).UpVector.Y > .999, "riot: shield tips over on reload")
+			stance.offhand(parts,0,0,0,false,0)
+			assert(parts.offhand.cf.Position.X < -.35 and not parts.offhand.pane.visible, "riot: lowered shield")
+			parts.node.cf = CF.identity
 		end
-		if id == "quad" then assert(spec.pellets == 12 and spec.mag == 1) end
-		if id == "frag" then assert(spec.fire == "projectile" and spec.radius and not spec.pellets) end
 		if id == "fifty" then assert(spec.semi and not spec.auto) end
-		if id == "boom" then assert(spec.radius and spec.trigger == "draw") end
-		if id == "repeater" then assert(spec.auto and spec.mag == 6) end
 		if id == "pulse" then assert(spec.auto and spec.trigger == nil and spec.fire == "beam") end
 		assert(table.find(mods.free_keys(), mods.key(gun,id)))
 		assert(not table.find(mods.track(gun), id), `{gun}/{id}: kits must not move XP ranks`)
@@ -87,8 +102,12 @@ for _,gun in arsenal.ORDER do
 		for block in stock do assert(back[block], `{gun}/{id}: a block did not come back`) end
 		for block in back do assert(stock[block], `{gun}/{id}: a block was left behind`) end
 		assert(parts.muzzle == muzzle and parts.left_rest == left, `{gun}/{id}: anchors not restored`)
-		assert((parts.guard ~= nil) == (gun == "minigun"), `{gun}/{id}: shield left behind`)
+		assert((parts.guard ~= nil) == (gun == "minigun") and parts.offhand == nil, `{gun}/{id}: shield left behind`)
 		checked += 1
 	end
 end
+-- убранные киты не возвращаются, их статы томмигана стали обычными
+for _,id in {"hyper","chicago","quad","frag","boom","repeater","lance"} do assert(not mods.LIST[id], id) end
+local tommy = mods.spec("smg", {kit="chicago"})
+assert(tommy.damage == 21 and tommy.mag == 30 and tommy.delay == .085 and tommy.title == "SMG")
 print("Conversion kits passed", checked)

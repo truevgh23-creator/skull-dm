@@ -27,13 +27,6 @@ local function neon(node, size, at, color)
 	return block
 end
 
-function MODELS.autoshotgun(node)
-	box(node, V(0.066, 0.066, 0.11), Vector3.zero, C(0.27, 0.31, 0.2))
-	box(node, V(0.074, 0.074, 0.022), V(0, 0, -0.03), C(0.94, 0.73, 0.12))
-	box(node, V(0.046, 0.046, 0.04), V(0, 0, -0.07), C(0.12, 0.13, 0.15))
-	neon(node, V(0.03, 0.03, 0.02), V(0, 0, 0.065), C(1.0, 0.4, 0.1))
-end
-
 -- модель смотрит по -Z: туда и летит
 MODELS.rpg = require(script.Parent.PackModel)
 
@@ -63,14 +56,8 @@ local function shaft(node,length,tint)
  end
  neon(node,V(.039,.039,.058),V(0,0,length+.055),tint)
 end
-function MODELS.bow(node, spec)
+function MODELS.bow(node)
  shaft(node,.665,C(1,.36,.065))
- if spec.radius then
-  -- заряд за наконечником
-  box(node,V(.066,.066,.08),V(0,0,.1),C(.78,.12,.09))
-  box(node,V(.066,.066,.08),V(0,0,.1),C(.78,.12,.09)).cf*=rotZ(.785)
-  neon(node,V(.074,.074,.016),V(0,0,.076),C(1,.75,.12))
- end
 end
 function MODELS.crossbow(node)
  shaft(node,.444,C(.13,.85,1))

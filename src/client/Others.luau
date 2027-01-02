@@ -569,6 +569,20 @@ function Others:pose_reload(actor, gun, kind: string): Vector3?
 	end
 	local drop, fresh = marks[1], marks[2]
 	local toss = Guns.TOSS[kind]
+	if gun.offhand then
+		-- левая держит щит: магазин меняется без неё
+		local away = if t < drop then Mathx.smoothstep(.1,drop,t) else 1 - Mathx.smoothstep(fresh,.7,t)
+		gun.mag.visible = t < drop or t >= fresh
+		gun.mag.cf = CFrame.new(gun.mag_pos + V(0,-.3,.02) * away) * turn
+		if t >= drop and not actor.tossed then
+			actor.tossed = true
+			local face = rotY(actor.pose_yaw)
+			local velocity = face.RightVector * toss[1].X + V(0, toss[1].Y, 0) - face.LookVector * toss[1].Z
+			local at = gun.mag:world(CFrame.new(actor.pos) * rotY(actor.model_yaw))
+			Fx.drop(gun.mag_size_block, at, velocity, gun.mag.color or C(0.12, 0.12, 0.14), false, 4.0, nil, toss[2])
+		end
+		return nil
+	end
 	local under = gun.mag_pos + V(0, -0.11, 0)
 	local out = gun.mag_pos + V(math.sign(toss[1].X) * 0.3, 0, 0.04)
 	local belt = V(-0.22, -0.24, -0.02)
@@ -728,6 +742,9 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 	if slot ~= 4 then
 		Stance.glow(gun, state)
 	end
+	if gun.offhand then
+		left = Stance.offhand(gun, actor.guard_k or 0, carry, model.phase, (actor.guard or 0) > 0, actor.reload)
+	end
 	local on_wall = wall > 0.01 and kind ~= "bow" and kind ~= "katana"
 	gun.left_hand.visible = not on_wall or wall < 0.5
 	actor.wall_hand.visible = on_wall
@@ -754,7 +771,7 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 		if actor.reload < 0.5 and kind ~= "bow" and kind ~= "katana"
 			and model:brace(gun, actor.wall_hand, left, right) then return end
 		local joined = 1 - model.carry
-		if model.carry > 0.03 then
+		if model.carry > 0.03 and not gun.offhand then
 			local _, _, free = Guns.pistol_carry(model.phase, if sprinting then 1 else model.stride / model.RUN_STRIDE,
 				sprinting)
 			local hand = free:Lerp(gun.node.cf:PointToWorldSpace(left), joined)
@@ -765,7 +782,7 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 			model:reach_arm(2, gun.node.cf:PointToWorldSpace(right))
 			return
 		end
-		local support = if Stance.longGun[kind] and actor.reload <= 0
+		local support = if Stance.longGun[kind] and not gun.offhand and actor.reload <= 0
 			then Stance.support(sprinting, state.walk, actor.draw_k, 0) else 0
 		model:hold(gun.node, left, right, support)
 		return
@@ -917,6 +934,9 @@ function Others:update_actor(actor, delta: number, time: number)
 	model:animate(delta, loc, actor.lean_x, actor.slide, actor.air, 0, 0, actor.crouch, actor.wall, actor.wall_side, 0.45)
 	actor.pose_yaw = yaw
 	self:pose_gun(actor, pitch, delta)
+	-- щит держит левая: если она занята, щита не видно
+	local held = actor.guns[actor.slot] or actor.guns[1]
+	if held.offhand then held.offhand.visible = held.left_hand.visible end
 	if actor.twirl ~= 0 then
 		Guns.twirl(actor.guns[actor.slot] or actor.guns[1], actor.twirl)
 	end

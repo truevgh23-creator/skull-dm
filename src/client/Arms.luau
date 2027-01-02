@@ -597,17 +597,50 @@ return function(Guns, kit)
 		for i = 0, 3 do
 			box(node, V(0.07, 0.07, 0.014), V(0, 0.022, -0.2 - i * 0.05), DARK, "accent")
 		end
-		box(node, V(0.084, 0.084, 0.06), V(0, 0.022, -0.47), art.carbon, "accent")
-		box(node, V(0.05, 0.05, 0.004), V(0, 0.022, -0.502), BLACK)
-		box(node, V(0.012, 0.012, 0.09), V(0, -0.04, -0.47), BRASS)
-		panel(node,.066,.049,.015,-.023,-.445,art.iron)
-		panel(node,.087,.087,.015,.022,-.487,art.copper)
-		panel(node,.081,.081,.028,.022,-.402,art.carbon)
+		-- длинное копьё: тонкая труба, охлаждающий блок и сопло с воронкой далеко впереди
+		local function put(w, h, d, x, y, z, color, role)
+			return box(node, V(w, h, d), V(x, y, z), color, role)
+		end
+		local function round(wide, tall, depth, z, color, role)
+			put(wide, tall * .68, depth, 0, .022, z, color, role)
+			put(wide * .68, tall, depth * .998, 0, .022, z, color, role)
+		end
+		local nozzle, red = art.bronze, C(.78, .12, .09)
+		local light, soot = C(.42, .45, .5), C(.08, .085, .095)
+		put(.032, .032, .55, 0, .022, -.66, light, "metal")
+		for _, z in { -.47, -.58, -.69, -.8 } do
+			round(.058, .058, .022, z, art.iron, "accent")
+		end
+		round(.07, .07, .16, -.47, art.carbon, "mod")
+		for i = 0, 2 do
+			put(.074, .03, .016, 0, .022, -.43 - i * .04, soot, "accent")
+		end
+		put(.014, .014, .34, 0, -.028, -.58, soot, "mod")
+		for _, z in { -.47, -.69 } do
+			put(.018, .04, .018, 0, -.014, z, art.iron, "metal")
+		end
+		round(.05, .05, .05, -.88, soot, "mod")
+		round(.072, .072, .042, -.92, nozzle, "accent")
+		round(.094, .094, .026, -.952, soot, "mod")
+		put(.05, .05, .004, 0, .022, -.964, C(.01, .01, .01), "accent")
+		put(.012, .012, .12, 0, -.03, -.9, art.iron, "metal")
+		put(.012, .042, .012, 0, -.01, -.86, art.iron, "metal")
+		local pilot = neon(node, V(0.02, 0.026, 0.02), V(0, -0.018, -0.952), C(.3, .7, 1))
+		-- второй баллон и манометр слева
+		put(.062, .044, .24, -.09, .03, .07, red, "accent")
+		put(.044, .062, .239, -.09, .03, .07, red, "accent")
+		for _, z in { -.065, .205 } do
+			put(.04, .04, .03, -.09, .03, z, art.iron, "metal")
+		end
+		for _, z in { 0, .14 } do
+			put(.07, .07, .018, -.088, .03, z, soot, "mod")
+		end
+		put(.016, .05, .05, -.09, .084, .02, light, "accent")
+		put(.006, .036, .036, -.1, .084, .02, C(.93, .94, .9), "shell")
 		panel(node,.077,.019,.174,-.014,-.267,BLACK)
 		panel(node,.051,.018,.052,-.096,-.27,art.iron)
 		panel(node,.076,.124,.026,-.036,.304,BLACK)
 		panel(node,.069,.018,.116,-.071,.254,art.carbon,.43)
-		local pilot = neon(node, V(0.02, 0.026, 0.02), V(0, -0.03, -0.518), C(1.0, 0.55, 0.1))
 		box(node, V(0.04, 0.09, 0.044), V(0, -0.055, -0.27), BLACK, "wood")
 		pistol_grip(node, V(0, -0.11, 0.15), BLACK)
 		box(node, V(0.07, 0.08, 0.12), V(0, -0.012, 0.25), DARK, "mod")
@@ -628,7 +661,7 @@ return function(Guns, kit)
 		for _,z in {-.096,.095} do panel(mag,.104,.104,.019,0,z,art.carbon) end
 		panel(mag,.098,.016,.097,-.008,-.028,art.walnut)
 		pin(node,.102,-.028,.116,art.bronze)
-		return done({ pilot = pilot, mag = mag, mag_size_block = V(0.092, 0.092, 0.26), muzzle = V(0, 0.022, -0.52),
+		return done({ pilot = pilot, mag = mag, mag_size_block = V(0.092, 0.092, 0.26), muzzle = V(0, 0.022, -0.968),
 			left_rest = V(0, -0.062, -0.27), ext = { at = V(0, 0, -0.17), size = V(0.08, 0.08, 0.07) } },
 			node, skin, { left = { "grip", 0.022, -0.022 }, right = { "trigger", 0.025, -0.038 } })
 	end

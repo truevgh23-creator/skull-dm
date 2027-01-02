@@ -15,7 +15,7 @@ Mods.SLOTS = {
 
 -- порядок в мастерской
 Mods.ORDER = { "wrap", "reddot", "scope", "comp", "silencer", "longbarrel", "choke", "extmag", "quickmag", "vgrip", "laser", "lightstock", "heavystock", "marksman", "badger", "rpk", "slug", "carbine",
-	"draco", "hyper", "obrez", "fifty", "hunter", "chicago", "riot", "quad", "frag", "boom", "repeater", "odachi", "pulse", "lance" }
+	"draco", "obrez", "fifty", "hunter", "riot", "odachi", "pulse" }
 
 Mods.LIST = {
  wrap={slot="grip",title="Grip tape",guns=table.clone(Arsenal.ORDER),pro="12% faster equip",con="Uses grip slot"},
@@ -115,12 +115,6 @@ Mods.LIST.draco = { slot = "kit", title = "Draco Pistol", guns = { "ak" },
 	set = { damage = 23, delay = .095, reload = 1.75, kick = 1.75, full = 18, half = 50, floor = .72, equip = .25, ads = .17,
 		move = 1.08, aim_move = .95, hip = 2.6, fov = 54, weight = 1.3, pattern = "ak", voice_of = "ak" },
 }
-Mods.LIST.hyper = { slot = "kit", title = "Hyperburst", guns = { "burst" },
-	pro = "two rounds at once, tight grouping", con = "33 damage pairs need aim",
-	blocks = { muzzle = true, stock = true },
-	set = { damage = 33, delay = .1, shots_per_burst = 2, burst_gap = .028, burst_pause = .24, full = 40, half = 95,
-		floor = .9, kick = 1.2, ads = .24, move = .97, pattern = "burst", voice_of = "burst" },
-}
 Mods.LIST.obrez = { slot = "kit", title = "Obrez", guns = { "sniper" },
 	pro = "pistol-fast bolt gun", con = "no long range, two hits to kill",
 	blocks = { muzzle = true, stock = true },
@@ -139,45 +133,11 @@ Mods.LIST.hunter = { slot = "kit", title = "Long Hunter", guns = { "revolver" },
 	set = { damage = 62, delay = .55, kick = 1.9, recover = .8, full = 45, half = 105, floor = .85, equip = .38,
 		ads = .3, move = .97, fov = 42, voice_of = "revolver" },
 }
-Mods.LIST.chicago = { slot = "kit", title = ".45 Chicago", guns = { "smg" },
-	pro = "hits harder, reaches further", con = "slower fire and movement",
-	blocks = { muzzle = true, stock = true, vgrip = true, angled = true, stop = true },
-	set = { damage = 21, delay = .085, mag = 30, mag_bonus = 10, reload = 1.8, kick = 1.15, full = 24, half = 66,
-		floor = .8, equip = .32, ads = .2, move = 1.0, aim_move = .85, hip = 3.0, fov = 56, weight = .9,
-		pattern = "smg", voice_of = "mp5" },
-}
 Mods.LIST.riot = { slot = "kit", title = "Riot Shield", guns = { "mp7" },
 	pro = "aim to raise a 50 HP shield", con = "slower, softer hits",
 	blocks = { grip = true },
 	set = { shield = true, damage = 15, delay = .08, equip = .38, ads = .26, move = 1.02, aim_move = .7,
 		voice_of = "mp7" },
-}
-Mods.LIST.quad = { slot = "kit", title = "Quad Barrel", guns = { "doublebarrel" },
-	pro = "four barrels in one huge blast", con = "one shot, then reload",
-	blocks = { muzzle = true },
-	set = { damage = 19, pellets = 12, mag = 1, reload = 2.6, pellet_spread = 6.4, pellet_spread_aim = 3.6,
-		pellet_kick = 10, shove = 9, kick = 1.6, boom_pitch = .66, boom_volume = -9, equip = .45, ads = .24,
-		move = .96, voice_of = "boom" },
-}
-Mods.LIST.frag = { slot = "kit", title = "FRAG-12", guns = { "autoshotgun" },
-	pro = "full-auto explosive shells", con = "slow shells, can hurt you",
-	blocks = { muzzle = true, mag = true },
-	drop = { "pellets", "pellet_spread", "pellet_spread_aim", "pellet_kick", "boom_pitch", "boom_volume", "range_scale" },
-	set = { fire = "projectile", damage = 48, radius = 1.9, speed = 46, gravity = 6, life = 2.5, delay = .45, mag = 8,
-		mag_bonus = 0, reload = 2.8, full = 30, half = 60, floor = .85, hip = 1.5, kick = 1.1, equip = .55, ads = .3,
-		move = .9, aim_move = .75, weight = 1.8, voice_of = "launcher" },
-}
-Mods.LIST.boom = { slot = "kit", title = "Boom Arrows", guns = { "bow" },
-	pro = "arrows explode", con = "slower draw and flight",
-	blocks = {},
-	set = { damage = 85, min_damage = 35, radius = 1.8, draw = .9, delay = .6, reload = .8, speed = 80, gravity = 20,
-		move = 1.02, voice_of = "bow" },
-}
-Mods.LIST.repeater = { slot = "kit", title = "Repeater", guns = { "crossbow" },
-	pro = "six bolts, fires while held", con = "42 damage per bolt",
-	blocks = {},
-	set = { damage = 42, delay = .3, auto = true, mag = 6, mag_bonus = 0, reload = 2.4, speed = 60, burst = 2,
-		ads = .28, move = .95, voice_of = "crossbow" },
 }
 Mods.LIST.odachi = { slot = "kit", title = "Odachi", guns = { "katana" },
 	pro = "longer reach, 105 damage", con = "slow swings",
@@ -190,12 +150,6 @@ Mods.LIST.pulse = { slot = "kit", title = "Pulse Rifle", guns = { "railgun" },
 	drop = { "trigger", "charge" },
 	set = { damage = 28, delay = .14, mag = 24, reload = 2.4, kick = .6, recover = .7, full = 40, half = 90, floor = .8,
 		burst = 6, equip = .45, ads = .26, move = .96, aim_move = .75, fov = 48, weight = 1.0, pattern = "val", voice_of = "pulse" },
-}
-Mods.LIST.lance = { slot = "kit", title = "Lance Nozzle", guns = { "flamethrower" },
-	pro = "12 m reach", con = "needle-thin jet, aim well",
-	blocks = {},
-	set = { damage = 10, delay = .09, range = 12, cone = 3.5, full = 6, half = 12, equip = .6, move = .9, aim_move = .8,
-		voice_of = "flamethrower" },
 }
 
 -- конверсии даются сразу вместе со стволом: опыт и пороги обвесов не меняются
