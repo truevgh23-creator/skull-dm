@@ -1427,6 +1427,7 @@ function Menu:exitRange()
 end
 function Menu:closeVote()
  if not self.vote then return end
+ self.modePanel,self.voteHint=nil,nil
  self.vote:Destroy() self.vote=nil self.choice=nil self.modeChoice=nil self.modeMark=nil self.voteLabels=nil self.modeLabels=nil
  Config.locked=false
  self.ctx.hud:set_visible(true)
@@ -1438,12 +1439,15 @@ local modeNames={"DEATHMATCH","2V2","CROWN","1V1"}
 local objectives={"First to "..Rules.FINALE_KILLS.." kills","First team to 20 kills","Hold the crown for 60s total","First to "..Rules.DUEL_KILLS.." kills"}
 local function modeLock(i,playing)
  if i==2 and playing~=4 then return "NEEDS 4 PLAYERS" end
- if i==4 and playing~=2 then return "NEEDS 2 PLAYERS" end
 end
-function Menu:voteMap(count,left,send,modes,playing)
+function Menu:voteMap(count,left,send,modes,playing,auto)
  self.votePlayers=playing
+ self.autoDuel=auto
+ local hint=if auto then "1V1   /   PICK A MAP" else "PICK ONE MAP AND ONE MODE"
  if self.vote then
-  if modeLock(self.modeChoice,playing) then
+  self.voteHint.Text=hint
+  self.modePanel.Visible=not auto
+  if self.modeChoice and (auto or modeLock(self.modeChoice,playing)) then
    self.modeChoice=nil
    self.modeMark:Destroy()
    self.modeMark=nil
@@ -1466,7 +1470,7 @@ function Menu:voteMap(count,left,send,modes,playing)
  local scale=make("UIScale",host,{Scale=math.min(self.k,self.w*self.k/(width+40))})
  skull_icon(host,26,32,1.9)
  words(host,"NEXT MATCH",69,0,360,62,47,paper,display)
- words(host,"PICK ONE MAP AND ONE MODE",410,4,500,56,17,fog,mono)
+ self.voteHint=words(host,hint,410,4,500,56,17,fog,mono)
  local clock=words(host,"",width-260,0,254,62,26,accent,mono,"right")
  for i,name in Arena.names do
   local index=i
@@ -1485,17 +1489,20 @@ function Menu:voteMap(count,left,send,modes,playing)
   words(btn,name,13,158,172,39,24,tint,display)
   self.voteLabels[i]=words(btn,voteCount(count[i]),14,198,168,25,15,tint,mono)
  end
- words(host,"GAME MODE",5,341,450,44,28,paper,display)
- local stride=width/#modeNames
- for i,name in modeNames do
-  local index=i
-  local tile=action(self,host,4+(i-1)*stride,393,stride-8,104,"",function()
-   if self.modeChoice or modeLock(index,self.votePlayers) then return end
+ local panel=frame(host,0,341,width,170)
+ self.modePanel=panel
+ panel.Visible=not auto
+ words(panel,"GAME MODE",5,0,450,44,28,paper,display)
+ local stride=width/3
+ for i=1,3 do
+  local index,name=i,modeNames[i]
+  local tile=action(self,panel,4+(i-1)*stride,52,stride-8,104,"",function()
+   if self.autoDuel or self.modeChoice or modeLock(index,self.votePlayers) then return end
    self.modeChoice=index
    self.modeMark=make("UIStroke",self.modeLabels[index].Parent,{Color=accent,Thickness=3,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
    send(index,true)
   end,"tile")
-  local tint=({paper,Color3.fromRGB(100,211,255),Color3.fromRGB(255,199,70),Color3.fromRGB(255,137,86)})[i]
+  local tint=({paper,Color3.fromRGB(100,211,255),Color3.fromRGB(255,199,70)})[i]
   slab(tile,0,0,5,104,tint,0)
   words(tile,name,18,8,178,44,25,tint,display)
   words(tile,objectives[i],18,52,stride-32,36,17,paper)

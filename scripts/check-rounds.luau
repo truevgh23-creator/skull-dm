@@ -84,16 +84,13 @@ end
 m.maps=Arena.names
 m.finale={}
 R.ballot(m)
+-- 1V1 не голосуют: он включается сам, когда на сервере ровно двое
 m:message(a.player,"modeVote",4)
-assert(m.finale.modes[4]==0)
-R.leave(m,c)
-R.leave(m,d)
-m:message(a.player,"modeVote",4)
-assert(m.finale.modes[4]==1)
-R.leave(m,b)
-assert(m.finale.modes[4]==0)
-b.deployed=true
-m:message(a.player,"modeVote",4)
+assert(m.finale.modes[4]==nil)
+R.leave(m,c) m.actors[c.id]=nil
+R.leave(m,d) m.actors[d.id]=nil
+m:message(a.player,"modeVote",1)
+assert(m.finale.modes[1]==0)
 R.resolve(m)
 assert(m.mode==4 and m.arena==Arena.YARD and m.spawns==yard.spawns)
 m.finale=nil
@@ -104,7 +101,7 @@ b.pos=m:pick_spawn(b)
 m.openingSide=nil
 assert(a.pos.Z==-b.pos.Z and not R.reserve(m,c))
 R.leave(m,b)
-assert(m.short and R.reserve(m,b) and not m.short)
+assert(not m.short and R.reserve(m,b))
 b.deployed,b.alive,a.alive=true,true,true
 local finaleArena,finaleScene
 m.send.all=function(event,...)
@@ -117,14 +114,18 @@ assert(not m.finale)
 b.alive=true
 m:kill(b,a)
 assert(m.finale and a.kills==10 and finaleArena==Arena.YARD and finaleScene==3)
-start(4)
-assert(m.arena==1)
-R.leave(m,b)
-local reset=false
-m.new_match=function() reset=true end
-m.time+=26
-R.step(m,.05)
-assert(reset and m.mode==1)
+-- зашёл третий: обычный матч, снова остались двое: 1V1
+m.finale=nil
+R.reset(m)
+local reset=0
+m.new_match=function() reset+=1 end
+m.send.all=noop
+m.actors[c.id]=c
+R.population(m)
+assert(m.mode==1 and reset==0)
+m.actors[c.id]=nil
+R.population(m)
+assert(m.mode==4 and reset==1 and m.arena==Arena.YARD)
 print("Yard spawns, duel voting, capacity, win and fallback passed")
 print("DM, teams, friendly fire, replacement, Crown, voting and wins passed")
 local Cases,Skins=load("Cases"),load("Skins")

@@ -92,7 +92,7 @@ function M.score(hud,net,g,top)
 		g:text(cx-160,y+21,"YOU   "..mine,18,blue,1,"left",104,0,Theme.Heavy)
 		g:text(cx-50,y+21,"1V1",17,Theme.Text,1,"center",100,0,Theme.Heavy)
 		g:text(cx+160,y+21,rival.."   RIVAL",18,red,1,"right",104,0,Theme.Heavy)
-		local line=if data.remaining then "WAITING FOR RIVAL   /   DM IN "..data.remaining.."s" else "FIRST TO "..Rules.DUEL_KILLS.." KILLS"
+		local line=if data.waiting then "WAITING FOR RIVAL" else "FIRST TO "..Rules.DUEL_KILLS.." KILLS"
 		g:text(cx-163,y+40,line,12,Theme.Text,1,"center",326)
 	elseif data.id==2 then
 		local team=net.teams[net.me]

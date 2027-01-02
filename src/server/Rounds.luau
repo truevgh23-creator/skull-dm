@@ -12,14 +12,33 @@ function R.allies(a,b)
 	return a and b and a~=b and a.team~=nil and a.team==b.team
 end
 
-local required={[2]=4,[4]=2}
+-- Lobby players occupy a server slot too. Bots and training dummies do not.
+local function duel(m)
+	local count=0
+	for _,a in m.actors do
+		if a.kind=="player" then count+=1 end
+	end
+	return count==2
+end
+
+local function arena(m,index)
+	m.arena=index
+	m.spawns=if index==1 then m.citySpawns else m.world.rooms[index].spawns
+end
+
+local required={[2]=4}
 function R.ballot(m)
 	local f=m.finale
 	if not f.votes then
 		f.left,f.votes,f.modeVotes=12,{},{}
-		f.count,f.modes=table.create(#m.maps,0),{0,0,0,0}
+		f.count,f.modes=table.create(#m.maps,0),{0,0,0}
 	end
 	local playing=#players(m)
+	local auto=duel(m)
+	if auto then
+		table.clear(f.modeVotes)
+		for i=1,#f.modes do f.modes[i]=0 end
+	end
 	for mode,n in required do
 		if playing~=n then
 			for id,choice in f.modeVotes do
@@ -28,13 +47,14 @@ function R.ballot(m)
 			f.modes[mode]=0
 		end
 	end
-	m.send.all("ballot",f.count,math.max(f.left,0),f.modes,playing)
+	m.send.all("ballot",f.count,math.max(f.left,0),f.modes,playing,auto)
 end
 
 function R.vote(m,a,key,index,userId)
 	local f=m.finale
 	if not (f and f.votes and a.deployed and type(index)=="number" and index%1==0) then return end
 	local mode=key=="modeVote"
+	if mode and (index==4 or duel(m)) then return end
 	local votes=if mode then f.modeVotes else f.votes
 	local count=if mode then f.modes else f.count
 	if not count[index] or votes[userId] or (mode and required[index] and #players(m)~=required[index]) then return end
@@ -57,9 +77,26 @@ function R.resolve(m)
 	for mode,n in required do
 		if playing~=n then f.modes[mode]=0 end
 	end
-	m.mode=winner(f.modes,1)
-	m.arena=winner(f.count,if m.mode==4 then m.duelArena or m.arena else m.arena)
-	m.spawns=if m.arena==1 then m.citySpawns else m.world.rooms[m.arena].spawns
+	m.mode=if duel(m) then 4 else winner(f.modes,1)
+	arena(m,winner(f.count,if m.mode==4 then m.duelArena or m.arena else m.arena))
+end
+
+function R.population(m)
+	-- A finished match keeps its winner. Re-evaluate the ballot as people connect.
+	if m.finale then
+		if m.finale.votes then R.ballot(m) end
+		return
+	end
+	if duel(m) then
+		if m.mode==4 then return end
+		m.mode=4
+		arena(m,m.duelArena or m.arena)
+		m:new_match()
+	elseif m.mode==4 then
+		m.mode=1
+		R.reset(m)
+		m.send.all("toast","Player count changed  /  Deathmatch","info")
+	end
 end
 
 -- Crown rests above a walkable surface on this arena's layer.
@@ -82,9 +119,10 @@ end
 
 function R.sync(m,player)
 	local teams={}
-	for _,a in players(m) do if a.team then table.insert(teams,{a.id,a.team}) end end
+	local active=players(m)
+	for _,a in active do if a.team then table.insert(teams,{a.id,a.team}) end end
 	local state={id=m.mode or 1,teams=teams,score=m.teamScore,holder=m.holder and m.holder.id,
-		at=m.crown,remaining=m.short and math.max(0,math.ceil(m.short-m.time))}
+		at=m.crown,waiting=m.mode==4 and #active<2,remaining=m.short and math.max(0,math.ceil(m.short-m.time))}
 	if player then m.send.to(player,"mode",state) else m.send.all("mode",state) end
 end
 
@@ -109,10 +147,7 @@ end
 
 function R.reserve(m,a)
 	if m.mode==4 then
-		local count=#players(m)
-		if count>=2 then return false end
-		if count==1 then m.short=nil end
-		return true
+		return duel(m) and #players(m)<2
 	end
 	if m.mode~=2 or a.team then return true end
 	local count={0,0}
@@ -144,6 +179,8 @@ function R.leave(m,a)
 			if i then pair[2][i]-=1 pair[1][a.id]=nil end
 		end
 		R.ballot(m)
+	elseif m.mode==4 and not m.finale then
+		R.sync(m)
 	elseif required[m.mode] and not m.finale then
 		m.short=m.short or m.time+25
 		R.sync(m)
@@ -154,10 +191,9 @@ function R.step(m,dt)
 	if m.finale then return end
 	if required[m.mode] and m.short then
 		if m.time>=m.short then
-			local label=if m.mode==4 then "1V1" else "2V2"
 			m.mode=1
 			m:new_match()
-			m.send.all("toast",label.." short a player  /  Deathmatch started","info")
+			m.send.all("toast","2V2 short a player  /  Deathmatch started","info")
 		elseif math.floor(m.time)~=math.floor(m.time-dt) then R.sync(m) end
 	elseif m.mode==3 then
 		local a=m.holder
