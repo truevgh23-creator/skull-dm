@@ -86,7 +86,7 @@ local RELOADS = {
 		{ 0.06, "release" }, { 0.16, "back" }, { 0.24, "out" }, { 0.30, "drop" }, { 0.42, "cloth" },
 		{ 0.64, "insert" }, { 0.81, "slap" },
 	},
-	revolver = { { .11,"release" }, { .43,"cover_open" }, { .51,"ejectDrum" }, { .68,"d_in" }, { .86,"cover_close" } },
+	hunter = { { .11,"release" }, { .43,"cover_open" }, { .51,"ejectDrum" }, { .68,"d_in" }, { .86,"cover_close" } },
 	fiveseven = {
 		{ 0.08, "release" }, { 0.16, "d_out" }, { 0.19, "drop" }, { 0.40, "cloth" },
 		{ 0.62, "d_in" }, { 0.84, "d_slide" },
@@ -116,6 +116,7 @@ local RELOADS = {
 	katana = {},
 }
 RELOADS.vector = RELOADS.smg
+RELOADS.revolver = RELOADS.fiveseven
 RELOADS.duals = { { .13,"cloth" }, { .24,"release" }, { .55,"cloth" }, { .74,"cover_close" } }
 RELOADS.mp5, RELOADS.mp7 = RELOADS.smg, RELOADS.smg
 
@@ -135,7 +136,8 @@ local FEEL = {
 	rifle = { rest = Guns.REST.rifle, back = 0.14, up = 0.22, jitter = 1.0, settle = 20, tilt = V(0.3, 0.3, 0.5) },
 	shotgun = { rest = Guns.REST.shotgun, back = 0.14, up = 0.22, jitter = 1.0, settle = 20, tilt = V(0.3, 0.3, 0.5) },
 	smg = { rest = Guns.REST.smg, back = 0.08, up = 0.1, jitter = 1.9, settle = 24, tilt = V(0.3, 0.45, 0.75) },
-	revolver = { rest = Guns.REST.revolver, back = 0.16, up = 0.78, jitter = 0.7, settle = 8, tilt = V(0.55, 0.15, -0.75) },
+	revolver = { rest = Guns.REST.revolver, back = 0.16, up = 0.78, jitter = 0.7, settle = 8, tilt = V(0.36, 0.15, -0.48) },
+	hunter = { rest = Guns.REST.hunter, back = 0.16, up = 0.78, jitter = 0.7, settle = 8, tilt = V(0.55, 0.15, -0.75) },
 	lmg = { rest = Guns.REST.lmg, back = 0.13, up = 0.13, jitter = 2.4, settle = 16, tilt = V(0.12, 0.2, 0.3) },
 	sniper = { rest = Guns.REST.sniper, back = 0.14, up = 0.24, jitter = 0.4, settle = 7, tilt = V(0.22, 0.22, -0.5) },
 }
@@ -294,9 +296,10 @@ end
 function Weapon:set_mods(id: string, equipped)
 	local clean = Mods.clean(id, equipped)
 	if Mods.same(clean, self.mods[id]) then
-		if id=="revolver" and self.items[id] and self.voltShown~=Config.values.volt then
-			Guns.attach(self.items[id].parts,id,clean)
-			self.voltShown=Config.values.volt
+		local held = self.items[id]
+		if held and held.parts.volt and held.voltShown~=Config.values.volt then
+			Guns.attach(held.parts,id,clean)
+			held.voltShown=Config.values.volt
 			return true
 		end
 		return false
@@ -306,7 +309,7 @@ function Weapon:set_mods(id: string, equipped)
 	self.specs[id] = spec
 	local item = self.items[id]
 	Guns.attach(item.parts, id, clean)
- if id=="revolver" then self.voltShown=Config.values.volt end
+ item.voltShown=Config.values.volt
 	item.equip_time = spec.equip
 	item.title = spec.title
 	local size = spec.mag + self.player.perks:mag_extra(spec.mag_bonus)
@@ -409,6 +412,8 @@ function Weapon:build_sounds()
 		belt = Sounds.foley(0.4, { { 0.0, 0.4, 3100, 150 }, { 0.06, 0.4, 2700, 150 }, { 0.12, 0.45, 3300, 150 }, { 0.19, 0.4, 2900, 150 } }, 0.3),
 		cover_close = Sounds.foley(0.25, { { 0.0, 1.2, 480, 35 }, { 0.012, 0.8, 1900, 80 } }, 0.1),
 		-- Kar98k: затвор звучит по фазам
+		-- два щелчка курка: полувзвод и боевой
+		cock = Sounds.clicks(0.22, { { 0.0, 0.9, 1500, 80 }, { 0.085, 1.2, 2300, 95 }, { 0.09, 0.6, 520, 50 } }, 0.0),
 		bolt_up = Sounds.bolt(1),
 		bolt_back = Sounds.bolt(2),
 		bolt_fwd = Sounds.bolt(3),
@@ -552,7 +557,7 @@ function Weapon:view_model(view: CFrame, root: CFrame, alpha: number?)
 	node.cf = self.third_cf:Lerp(model.upper:world(root):ToObjectSpace(view * held),raise)
 	self.placed, self.placed_item = true, item
 	self:pose_arms()
-	if item.kind=="revolver" and self.twirl and self.twirl~=0 then
+	if item.kind=="hunter" and self.twirl and self.twirl~=0 then
 		item.parts.left_hand.cf = CFrame.new(self.left_pos)
 		Guns.twirl(item.parts,self.twirl)
 	end
@@ -1130,6 +1135,15 @@ function Weapon:update_pump(delta: number)
 		end
 		return
 	end
+	-- щелчок взвода совпадает с тем, как курок доходит назад
+	if self.item.kind == "hunter" then
+		if self.pump_event == 0 and self.pump_time >= Stance.COCK.grab + .03 and self.item.ammo > 0 then
+			self.pump_event = 1
+			play(self.reload_audio, self.reload_sounds.cock)
+			self.cam_kick += V(-0.4, -0.3, 0.45)
+		end
+		return
+	end
 	if self.item.kind ~= "shotgun" then
 		return
 	end
@@ -1599,6 +1613,11 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 			angles += V(0.13 * tip, 0.12 * tip, -0.45 * tip)
 			position += V(-0.02 * tip, 0.015 * tip, 0.03 * tip)
 		end
+		if item.kind == "hunter" and self.reload_left <= 0 and item.ammo > 0 and self.pump_time < Stance.COCK.home then
+			local tip = smoothstep(Stance.COCK.reach, Stance.COCK.full, self.pump_time)
+				* (1 - smoothstep(Stance.COCK.full, Stance.COCK.home, self.pump_time))
+			angles += V(0.15, 0.08, 0.32) * tip * (1 - .75 * self.ads_k)
+		end
 		if self:bolt_action(item.kind) then
 			position += V(0, 0, self.bolt_jolt.X)
 			angles += V(self.bolt_jolt.Y, 0, self.bolt_jolt.Z)
@@ -1704,7 +1723,7 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		self:pose_special()
 	elseif shotgun then
 		self:pose_shotgun()
-	elseif item.kind == "fiveseven" then
+	elseif item.kind == "fiveseven" or item.kind == "revolver" then
 		self:pose_pistol()
 	elseif item.kind == "smg" or item.kind == "vector" or item.kind == "mp5" or item.kind == "mp7" then
 		self:pose_smg()
@@ -1739,7 +1758,7 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 	if twirl ~= 0 then
 		Guns.twirl(item.parts, twirl)
 	end
-	local glow = if item.kind == "revolver" then 5 else 3
+	local glow = if item.kind == "revolver" or item.kind == "hunter" then 5 else 3
 	self.lamp_energy = if shotgun then 9 * self.flash else (if self.gun_kick > 0.3 then glow * self.gun_kick else 0)
 end
 
@@ -2079,6 +2098,7 @@ function Weapon:stance()
 	s.t = if self.reload_left > 0 then self.reload_t else 0
 	s.ammo, s.sprint = self.item.ammo, self.player.sprinting
 	s.sinceThrow = self.rest
+	s.since = self.pump_time
 	s.phase, s.breath = model.phase, model.breath
 	s.ready, s.ads = smoothstep(0, 1, self.draw_k), self.ads_k
 	s.walk = math.min(self.walk, 1)
@@ -2496,7 +2516,7 @@ function Weapon:shoot_bullet()
 		end
 		Fx.tracer(muzzle, point)
 	end
-	if id == "revolver" then
+	if id == "revolver" or id == "hunter" then
 		if not spec.silenced then
 			-- пламя рвётся ещё и вбок, из газоотвода
 			local right = self:camera_cframe().RightVector
@@ -2885,7 +2905,7 @@ function Weapon:hit(target, damage: number, head: boolean, point: Vector3, heavy
     local paint=Skins.gun(self.item.kind)
     if (Config.values.killFx or 0)>0 then require(script.Parent.Finishers).world(target.pos,Config.values.killFx)
     elseif paint and paint.effect then require(script.Parent.EliminationFx)(paint.effect,target.pos,true)
-    elseif self.item.kind=="revolver" and Config.values.volt then require(script.Parent.Finishers).world(target.pos,"volt") end
+    elseif (self.item.kind=="revolver" or self.item.kind=="hunter") and Config.values.volt then require(script.Parent.Finishers).world(target.pos,"volt") end
    end
   end
  else target:take_damage(damage) end

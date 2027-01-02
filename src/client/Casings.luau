@@ -5,7 +5,8 @@ local V=Vector3.new
 local live, pool = {}, {}
 local rng=Random.new()
 local sizes={rifles={.065,.017},small={.038,.016},pistols={.04,.019},shotguns={.076,.027},machine={.081,.021},marksman={.09,.022},heavy={.138,.052}}
-local skip={bow=true,crossbow=true,katana=true,rpg=true,flamethrower=true,railgun=true}
+-- у револьвера гильзы остаются в барабане до перезарядки
+local skip={hunter=true,bow=true,crossbow=true,katana=true,rpg=true,flamethrower=true,railgun=true}
 local function emit(kind,cf,side)
  if skip[kind] or #live>=48 or (workspace.CurrentCamera.CFrame.Position-cf.Position*S).Magnitude>30*S then return end
  local group=Arsenal.category(kind)

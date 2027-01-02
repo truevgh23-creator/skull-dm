@@ -390,7 +390,7 @@ function Previews:gun(parent, kind: string, skin: number, x, y, w, h, color: Col
 		table.insert(parts, tostring(slot).."="..tostring(id))
 	end
 	table.sort(parts)
-	if kind=="revolver" then table.insert(parts,tostring(require(script.Parent.Config).values.volt)) end
+	if kind=="revolver" or kind=="hunter" then table.insert(parts,tostring(require(script.Parent.Config).values.volt)) end
 	local signature = table.concat(parts, ",")
 	return self:place(parent, `gun/{kind}/{skin}/{signature}`, x, y, w, h, color, function(aspect)
 		local root = Armory.model(kind, mods or {}, skin)

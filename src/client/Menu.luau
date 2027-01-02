@@ -1881,7 +1881,7 @@ function Menu:build_gunsmith(screen)
 		end
 	end
 
- if id=="revolver" then
+ if id=="revolver" or id=="hunter" then
   action(self,host,right-180,137,180,35,if Config.values.volt then "VOLT   ON" else "VOLT   OFF",function()
    Config.values.volt=not Config.values.volt
    Config.settingsChanged=true

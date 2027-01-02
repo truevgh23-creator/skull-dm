@@ -393,7 +393,7 @@ function Match:kill(victim, attacker, from: Vector3?, how)
 	victim.dead_left = if victim.kind == "bot" then Rules.BOT_RESPAWN else Rules.RESPAWN_TIME
 	if practice then
 		self.send.all("death", victim.id, if attacker then attacker.id else 0, victim.pos, from or victim.pos,
-		if how then how.gun else "", how ~= nil and how.head == true, how and how.gun=="revolver" and attacker and attacker.volt==true,if attacker and how and Arsenal.valid(how.gun) then Skins.selected(how.gun,attacker.gun_skin) else 1,attacker and attacker.fx or 0,practice)
+		if how then how.gun else "", how ~= nil and how.head == true, how and (how.gun=="revolver" or how.gun=="hunter") and attacker and attacker.volt==true,if attacker and how and Arsenal.valid(how.gun) then Skins.selected(how.gun,attacker.gun_skin) else 1,attacker and attacker.fx or 0,practice)
 		return
 	end
 	-- падает его череп: подобравший берёт усиление. Невыбранные усиления убитого сгорают
@@ -451,7 +451,7 @@ function Match:kill(victim, attacker, from: Vector3?, how)
 			opponent.kills or 0,opponent.deaths or 0,opponent.assists or 0)
 	end
 	self.send.all("death", victim.id, if attacker then attacker.id else 0, victim.pos, from or victim.pos,
-		if how then how.gun else "", how ~= nil and how.head == true, how and how.gun=="revolver" and attacker and attacker.volt==true,if attacker and how and Arsenal.valid(how.gun) then Skins.selected(how.gun,attacker.gun_skin) else 1,attacker and attacker.fx or 0,practice)
+		if how then how.gun else "", how ~= nil and how.head == true, how and (how.gun=="revolver" or how.gun=="hunter") and attacker and attacker.volt==true,if attacker and how and Arsenal.valid(how.gun) then Skins.selected(how.gun,attacker.gun_skin) else 1,attacker and attacker.fx or 0,practice)
 	-- Send the kill confirmation before serializing inventory and mastery updates.
 	if attacker and attacker ~= victim and attacker.kind == "player" then self:send_profile(attacker) end
 	self.progress:on_kill(attacker, victim, how)
