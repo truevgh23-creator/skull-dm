@@ -184,26 +184,33 @@ local function magnum(parts,s)
 	return hand,parts.right_rest
 end
 
--- Long Hunter: выстрел спускает курок, левая рука тянется к нему, оттягивает назад (барабан
--- проворачивается на камору) и возвращается. s.since: секунды после выстрела, всё внутри задержки
-Stance.COCK = { reach = .1, grab = .22, full = .38, home = .53 }
+-- Long Hunter: выстрел спускает курок, потом револьвер прокручивают на пальце вперёд, и на обороте
+-- курок взведён, а барабан стоит на следующей каморе. Всё внутри задержки между выстрелами.
+-- s.since: секунды после выстрела
+Stance.SPIN = { from = .11, click = .4, to = .47 }
 local HAMMER_DOWN, HAMMER_HALF = -.62, -.3
+
+-- угол прокрутки и насколько ствол сейчас отведён в сторону, чтобы не задеть руку
+function Stance.spin(since: number?): (number, number)
+	local at = Stance.SPIN
+	if not since or since <= at.from or since >= at.to then return 0, 0 end
+	local k = smoothstep(at.from, at.to, since)
+	return -2 * pi * k, sin(pi * k)
+end
+
 local function cowboy(parts, s)
 	local hand, right = magnum(parts, s)
-	local at, since = Stance.COCK, s.since or 10
+	local at, since = Stance.SPIN, s.since or 10
 	local angle = 0
 	if s.t > 0 then
 		-- заряжают на полувзводе, к концу курок снова взведён
 		angle = HAMMER_HALF * smoothstep(.02,.1,s.t) * (1 - smoothstep(.9,.98,s.t))
 	elseif s.ammo <= 0 then
 		angle = HAMMER_DOWN
-	elseif since < at.home then
-		local pull = smoothstep(at.grab, at.full, since)
+	elseif since < at.to then
+		local pull = smoothstep(at.click - .14, at.click, since)
 		angle = HAMMER_DOWN * (1 - pull)
-		local spur = parts.hammer_pos + rotX(angle) * parts.spur
-		local reach = smoothstep(at.reach, at.grab, since) * (1 - smoothstep(at.full, at.home, since))
-		hand = hand:Lerp(spur + V(-.066,.028,.036), reach)
-		-- камор пять: поворот на одну незаметен в начале и виден, пока курок идёт назад
+		-- камор пять: поворот на одну незаметен в начале и виден на обороте
 		parts.cylinder.cf *= rotZ(-pi*.4*(1-pull))
 	end
 	parts.hammer.cf = CFrame.new(parts.hammer_pos) * rotX(angle)
@@ -426,10 +433,21 @@ function Stance.support(sprint: boolean, walk: number, ready: number, ads: numbe
 	return if sprint then 1 else smoothstep(.25, .95, walk) * (1-ready) * (1-ads)
 end
 
+-- повороты груди и куда смотрят локти у пистолетов. REST_TURN совпадает с Stickman.CHEST_TURN
+local REST_TURN, PISTOL_TURN, DUEL_TURN = -.5, -.12, .55
+local PISTOL_POLES = { V(-.45, -.9, .12), V(.4, -.92, .12) }
+local DUEL_POLES = { V(-.15, -.35, 1), V(.12, -1, .1) }
 function Stance.body(kind: string, s): (number?, any)
 	if longGun[kind] and s.t==0 then
 		local aim = if s.sprint then 0 else math.max(s.ads or 0,s.ready or 0)
 		return nil, { RUN_ARMS[1]:Lerp(AIM_ARMS[1],aim), RUN_ARMS[2]:Lerp(AIM_ARMS[2],aim) }
+	end
+	if Guns.PISTOL[kind] and not s.sprint and s.t==0 then
+		-- целятся почти грудью к цели, из ковбойского револьвера стоят правым плечом вперёд
+		local k = math.max(s.ads or 0, s.ready or 0)
+		local one = Guns.ONE_HANDED[kind]
+		local turn = if one then DUEL_TURN else PISTOL_TURN
+		return REST_TURN + (turn - REST_TURN) * k, if k > .5 then (if one then DUEL_POLES else PISTOL_POLES) else nil
 	end
 	if Guns.AKIMBO[kind] then
 		-- плечи прямо, обе руки одинаковые

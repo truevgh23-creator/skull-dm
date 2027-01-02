@@ -701,6 +701,12 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 		position = position:Lerp(if pistol then Guns.PISTOL_RELOAD elseif gun.guns then rest else rest + V(-0.08, 0.045, -0.115), actor.reload)
 	end
 	actor.twirl = 0
+	if kind == "hunter" and slot ~= 4 and actor.reload_t == 0 and not actor.empty then
+		local spin, aside = Stance.spin(actor.fired)
+		actor.twirl = spin
+		position += V(0.07, 0.025, 0.02) * aside
+		basis *= euler(0, 0.42 * aside, 0)
+	end
 	if gun.right_hand and gun.right_rest and not gun.guns then
 		gun.right_hand.cf = CFrame.new(gun.right_rest)
 	end
@@ -771,6 +777,18 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 		end
 		if actor.reload < 0.5 and kind ~= "bow" and kind ~= "katana"
 			and model:brace(gun, actor.wall_hand, left, right) then return end
+		if slot ~= 4 and Guns.ONE_HANDED[kind] and actor.reload < 0.999 then
+			local _, _, free = Guns.pistol_carry(model.phase, if sprinting then 1 else model.stride / model.RUN_STRIDE,
+				sprinting)
+			local hand = Guns.LOOSE_HAND:Lerp(free, model.carry)
+				:Lerp(gun.node.cf:PointToWorldSpace(left), actor.reload)
+			gun.left_hand.visible = false
+			actor.wall_hand.visible = true
+			actor.wall_hand.cf = CFrame.new(hand)
+			model:reach_arm(1, hand)
+			model:reach_arm(2, gun.node.cf:PointToWorldSpace(right))
+			return
+		end
 		local joined = 1 - model.carry
 		if model.carry > 0.03 and not gun.offhand then
 			local _, _, free = Guns.pistol_carry(model.phase, if sprinting then 1 else model.stride / model.RUN_STRIDE,
