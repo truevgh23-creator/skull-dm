@@ -21,7 +21,7 @@ for _,id in a.ORDER do
  local move,shift=guns.flourish(id,.325)
  assert(move.Magnitude+shift.Magnitude>.01,id)
 end
-assert(count==84)
+assert(count==87)
 local world=load("World").new()
 local arena=load("Arena")
 arena.build(world,{})

@@ -176,7 +176,8 @@ local function merge(profile, data)
 	end
 	local allWeapons=not data.levelWeapons and workspace:GetAttribute("AllGuns")
 	for _,id in Arsenal.ORDER do
-		if not legacy[id] then allWeapons=false break end
+		-- Long Hunter стал отдельным стволом позже: старые «полные» наборы его не знали
+		if not legacy[id] and id~="hunter" then allWeapons=false break end
 	end
 	profile.previousWeapons=data.previousWeapons
 	if allWeapons then

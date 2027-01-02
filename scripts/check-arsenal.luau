@@ -90,7 +90,7 @@ for _,kind in Arsenal.ORDER do
 			end
 			previous = parts.node.cf.Position
 			assert(w.left_pos.Magnitude<3 and w.right_pos.Magnitude<3,kind)
-			if kind=="revolver" and i==56 then
+			if kind=="hunter" and i==56 then
 				assert(parts.cylinder.cf.X<-.1 and parts.loader.visible)
 			elseif kind=="duals" and i==36 then
 				assert(parts.barrels[1].cf.X>.65 and parts.barrels[2].cf.X<-.65)
@@ -120,6 +120,27 @@ for _,kind in Arsenal.ORDER do
 		remote.reload_t,remote.reload=t,if t==0 then 0 else 1
 		others:pose_gun(remote,0,1/60)
 	end
+	parts.node:remove()
+end
+-- Long Hunter: после выстрела курок спущен, рука его взводит, и всё это внутри задержки выстрела
+do
+	local parts = Guns.hunter(model.upper,skin)
+	local function cocked(since,ammo)
+		local hand = Stance.parts(parts,"hunter",{t=0,ammo=ammo,since=since,belt=V.zero,kick={0,0}})
+		local _,y = parts.hammer.cf:ToOrientation()
+		assert(y==0)
+		return (parts.hammer.cf:ToOrientation()),(hand-parts.left_rest).Magnitude
+	end
+	assert(Stance.COCK.home<stats.hunter.delay)
+	local angle,away = cocked(0,4)
+	assert(angle<-.5 and away<.001)
+	angle,away = cocked(Stance.COCK.grab,4)
+	assert(angle<-.5 and away>.03)
+	angle,away = cocked(stats.hunter.delay,4)
+	assert(math.abs(angle)<.001 and away<.001)
+	-- пустой барабан: курок остаётся спущенным до перезарядки
+	angle,away = cocked(10,0)
+	assert(angle<-.5 and away<.001)
 	parts.node:remove()
 end
 print("Stats, idle holds, AWP alignment, MP7 sprint and reloads passed",count)

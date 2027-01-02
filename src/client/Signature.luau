@@ -42,6 +42,7 @@ pair(24,"sniper","Old Glory|91412c 32405e 4f2b1d fde0b0 4","Aurora|18304b 278782
 pair(25,"awp","Snow Leopard|dedbe0 525967 313544 ffa645 4","Dragon Fruit|d7246e 302036 4e1f37 9cfd57 3")
 pair(26,"fal","Brass Falcon|9f723f 403126 211b19 f5cc87 5","Deep Signal|164254 127493 0e232b ffa35a 2")
 pair(27,"railgun","Obsidian|171620 564870 29273d e4d9ff 6","Pulsar|443d93 f989c8 2e2358 a5ffff 1")
+pair(28,"hunter","Saddle Tan|8a5226 e0b25a 2a1a10 ffe2a6 3","Night Marshal|1d2a44 9fb8d8 111722 7fd8ff 2")
 -- Fixed IDs per weapon, three new finishes apiece. Keep previous 201–256 intact.
 -- Each line gives receiver, furniture, grip and inlay colours. The cut of
 -- the backing plate is independent of the subject of the enamel miniature.
@@ -50,7 +51,8 @@ local function trio(n,id,a,b,c)
 	for i,data in {a,b,c} do
 		local name,body,trim,grip,light=data:match("^(.+)|(%x+) (%x+) (%x+) (%x+)$")
 		local code=301+n*3+i-1
-		local cut=(math.floor(n/4)+i-1)%7+1
+		-- первые 28 стволов заняли все пары из семи оправ и двенадцати эмблем, дальше своя оправа
+		local cut=if n<28 then (math.floor(n/4)+i-1)%7+1 else 8
 		local motif=n%4*3+i
 		local look={code=code,gun=id,name=name,metal=rgb(body),mod=rgb(trim),wood=rgb(grip),accent=rgb(light),
 			cut=cut,motif=motif,style=cut,shine=cut==1 or cut==3 or cut==6,glow=cut==4 or cut==7}
@@ -94,6 +96,7 @@ trio(23,"katana","White Rapids|d3dfeb 26789a 122642 93f7ff","Astral Lily|332859 
 trio(24,"sniper","Scarab Nebula|2c254c 427c82 141831 88fbce","Highland|3b4239 c99f60 532f26 dfdcd2","Night Rally|252b3e ff9955 141925 f1e5ab")
 trio(25,"awp","Amethyst|402562 ae75c9 191430 f2ceff","Admiralty|142e49 b49052 17233c f1edca","Blaze GT|e14717 1c2538 181923 ffe177")
 trio(26,"fal","Midnight Iris|191c45 48598a 16152e 89baff","Astronomer|704528 b88a4e 312020 ffdf8a","Redline Mask|f2e7d5 ca272d 262130 373545")
+trio(28,"hunter","Bison Trail|6b3f22 d9c9a3 2b1c12 ffb457","Ghost Town|cfd3cf 5a5f66 24282c 9ef0d0","Tin Star|8d949c d8a93a 3a2a18 fff1a8")
 trio(27,"railgun","Gravity Well|1f3760 6c57bc 16162e 64f4ff","Imperial Dawn|ebd8b8 a07443 382030 fff4ca","Ice Circuit|313749 7d9bac 172238 5dfaff")
 -- Match the finish to the machined part, never to a random coordinate.
 local Node=require(script.Parent.Node)
@@ -269,11 +272,12 @@ local seals={
 	"dice","sun", "star","cherry", "shield","hazard", "lotus","citrus",
 	"sun","gear", "gear","atom", "hazard","star", "eye","sun",
 	"gear","drop", "leaf","moon", "wing","lotus", "sun","koi",
-	"star","ice", "paw","leaf", "wing","atom", "shield","vortex"
+	"star","ice", "paw","leaf", "wing","atom", "shield","vortex",
+	"paw","star"
 }
 local universal={Volt="spark",Gold="crown",Arctic="ice",Blood="drop",Neon="atom",Bone="paw",Toxic="hazard",
 	Void="vortex",Sunfall="sun",["Glacier Pulse"]="ice",["Gold Fault"]="royal",Prism="star",Eclipse="moon"}
--- Seven settings, twelve miniature emblems. Each pairing occurs only once.
+-- Eight settings, twelve miniature emblems. Each pairing occurs only once.
 -- Dimensions are fractions of the *clear* radius, measured after attachments.
 local function miniature(look,stamp,disc,rim,gem,warm,enamel)
 	local cut,id=look.cut,look.motif
@@ -304,6 +308,13 @@ local function miniature(look,stamp,disc,rim,gem,warm,enamel)
 		stamp(1,0,0,1.4,1.4,rim,0)
 		stamp(2,0,0,1.39,1.39,rim,.785)
 		disc(3,0,0,.73,enamel)
+	elseif cut==8 then -- marshal's badge: five-point rim with rivets
+		for j=0,4 do
+			local a=j*tau/5
+			stamp(1,.47*cos(a),.47*sin(a),.94,.34,rim,a,"petal")
+			disc(3,.92*cos(a),.92*sin(a),.07,warm)
+		end
+		disc(2,0,0,.78,enamel)
 	else -- orbital
 		disc(1,0,0,.82,enamel)
 		for i=0,2 do

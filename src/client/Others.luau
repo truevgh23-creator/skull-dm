@@ -560,7 +560,7 @@ function Others:pose_reload(actor, gun, kind: string): Vector3?
 	if not gun.mag or not marks then
 		return nil
 	end
-	local turn = if kind == "fiveseven" then CFrame.Angles(-0.26, 0, 0) else CFrame.identity
+	local turn = if kind == "fiveseven" or kind == "revolver" then CFrame.Angles(-0.26, 0, 0) else CFrame.identity
 	if t <= 0 then
 		gun.mag.visible = true
 		gun.mag.cf = CFrame.new(gun.mag_pos) * turn
@@ -624,6 +624,7 @@ function Others:pose_gun(actor, pitch: number, delta: number)
 	state.sprint, state.phase, state.breath = sprinting, model.phase, model.breath
 	state.ready, state.ads = actor.draw_k, 0
 	state.sinceThrow = actor.fired
+	state.since = actor.fired
 	state.walk = math.min(model.stride / model.RUN_STRIDE, 1)
 	state.kick, state.charge, state.spin, state.drum = actor.kicks, 0, actor.spin_angle or 0, actor.drum
 	-- чужой лук натянут, пока он целится

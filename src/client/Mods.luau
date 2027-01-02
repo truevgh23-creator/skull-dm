@@ -15,12 +15,12 @@ Mods.SLOTS = {
 
 -- порядок в мастерской
 Mods.ORDER = { "wrap", "reddot", "scope", "comp", "silencer", "longbarrel", "choke", "extmag", "quickmag", "vgrip", "laser", "lightstock", "heavystock", "marksman", "badger", "rpk", "slug", "carbine",
-	"draco", "obrez", "fifty", "hunter", "riot", "odachi", "pulse" }
+	"draco", "obrez", "fifty", "riot", "odachi", "pulse" }
 
 Mods.LIST = {
  wrap={slot="grip",title="Grip tape",guns=table.clone(Arsenal.ORDER),pro="12% faster equip",con="Uses grip slot"},
 	reddot = {
-		slot = "sight", title = "Red Dot", guns = { "rifle", "smg", "revolver", "lmg", "shotgun", "ak", "burst", "vector", "railgun", "minigun", "autoshotgun", "launcher", "crossbow" },
+		slot = "sight", title = "Red Dot", guns = { "rifle", "smg", "revolver", "hunter", "lmg", "shotgun", "ak", "burst", "vector", "railgun", "minigun", "autoshotgun", "launcher", "crossbow" },
 		pro = "clean dot, more zoom", con = "12% slower to aim",
 	},
 	scope = {
@@ -56,7 +56,7 @@ Mods.LIST = {
 		pro = "less side kick, 30% less shake", con = "slower draw and move",
 	},
 	laser = {
-		slot = "grip", title = "Laser Sight", guns = { "shotgun", "smg", "revolver", "lmg", "sniper", "autoshotgun", "rpg" },
+		slot = "grip", title = "Laser Sight", guns = { "shotgun", "smg", "revolver", "hunter", "lmg", "sniper", "autoshotgun", "rpg" },
 		pro = "28% faster aim, tight hip", con = "everyone sees the beam",
 	},
 	lightstock = {
@@ -126,12 +126,6 @@ Mods.LIST.fifty = { slot = "kit", title = ".50 Cal", guns = { "awp" },
 	blocks = { muzzle = true, stock = true },
 	set = { damage = 105, delay = .6, semi = true, mag = 8, reload = 3.4, kick = 1.6, recover = .8, full = 70, half = 130,
 		equip = .75, ads = .5, move = .84, aim_move = .5, voice_of = "awp" },
-}
-Mods.LIST.hunter = { slot = "kit", title = "Long Hunter", guns = { "revolver" },
-	pro = "62 damage far out, deep zoom", con = "slow follow-up shots",
-	blocks = { muzzle = true },
-	set = { damage = 62, delay = .55, kick = 1.9, recover = .8, full = 45, half = 105, floor = .85, equip = .38,
-		ads = .3, move = .97, fov = 42, voice_of = "revolver" },
 }
 Mods.LIST.riot = { slot = "kit", title = "Riot Shield", guns = { "mp7" },
 	pro = "aim to raise a 50 HP shield", con = "slower, softer hits",
@@ -203,7 +197,7 @@ option("tube","reddot","Tube Dot","less climb","slowest dot to aim")
 for _, id in {"reflex","tube"} do
 	local guns = {}
 	for _, gun in Mods.LIST[id].guns do
-		if gun ~= "fiveseven" and gun ~= "revolver" then table.insert(guns,gun) end
+		if gun ~= "fiveseven" and gun ~= "revolver" and gun ~= "hunter" then table.insert(guns,gun) end
 	end
 	Mods.LIST[id].guns = guns
 end
@@ -215,7 +209,7 @@ option("coupler","quickmag","Pull Tab","15% faster reload","slower equip")
 option("fieldstock","lightstock","Field Stock","faster aim strafe, less shake","slower sprint")
 
 -- насколько оружие управляемо без обвесов (полоска Control)
-local CONTROL = { awp=.18, mp7=.67, fiveseven=.72, badger=.4, val=.63, fal=.39, mp5=.75, rifle = 0.55, shotgun = 0.32, smg = 0.62, revolver = 0.24, lmg = 0.38, sniper = 0.2,
+local CONTROL = { awp=.18, mp7=.67, fiveseven=.72, badger=.4, val=.63, fal=.39, mp5=.75, rifle = 0.55, shotgun = 0.32, smg = 0.62, revolver = 0.24, hunter = 0.24, lmg = 0.38, sniper = 0.2,
 	ak = 0.3, burst = 0.58, vector = 0.66, duals = 0.42, uzis = 0.4, doublebarrel = 0.18, autoshotgun = 0.45,
 	minigun = 0.5, railgun = 0.3, flamethrower = 0.9, rpg = 0.25, launcher = 0.4, bow = 0.6, crossbow = 0.55, katana = 1 }
 

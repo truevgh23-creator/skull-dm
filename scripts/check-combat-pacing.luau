@@ -17,7 +17,7 @@ for id,gun in Arsenal.GUNS do
 		if id ~= "railgun" then assert(last<1,id) end
 	end
 end
-assert(n==28 and Arsenal.GUNS.vector.mag==20 and Mods.spec("vector",{mag="extmag"}).mag==30)
+assert(n==29 and Arsenal.GUNS.vector.mag==20 and Mods.spec("vector",{mag="extmag"}).mag==30)
 print("Damage curves incl. muzzle options",n)
 
 local Match,World=load("Match"),load("World")

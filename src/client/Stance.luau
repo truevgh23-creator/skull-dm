@@ -184,6 +184,32 @@ local function magnum(parts,s)
 	return hand,parts.right_rest
 end
 
+-- Long Hunter: выстрел спускает курок, левая рука тянется к нему, оттягивает назад (барабан
+-- проворачивается на камору) и возвращается. s.since: секунды после выстрела, всё внутри задержки
+Stance.COCK = { reach = .1, grab = .22, full = .38, home = .53 }
+local HAMMER_DOWN, HAMMER_HALF = -.62, -.3
+local function cowboy(parts, s)
+	local hand, right = magnum(parts, s)
+	local at, since = Stance.COCK, s.since or 10
+	local angle = 0
+	if s.t > 0 then
+		-- заряжают на полувзводе, к концу курок снова взведён
+		angle = HAMMER_HALF * smoothstep(.02,.1,s.t) * (1 - smoothstep(.9,.98,s.t))
+	elseif s.ammo <= 0 then
+		angle = HAMMER_DOWN
+	elseif since < at.home then
+		local pull = smoothstep(at.grab, at.full, since)
+		angle = HAMMER_DOWN * (1 - pull)
+		local spur = parts.hammer_pos + rotX(angle) * parts.spur
+		local reach = smoothstep(at.reach, at.grab, since) * (1 - smoothstep(at.full, at.home, since))
+		hand = hand:Lerp(spur + V(-.066,.028,.036), reach)
+		-- камор пять: поворот на одну незаметен в начале и виден, пока курок идёт назад
+		parts.cylinder.cf *= rotZ(-pi*.4*(1-pull))
+	end
+	parts.hammer.cf = CFrame.new(parts.hammer_pos) * rotX(angle)
+	return hand, right
+end
+
 -- Двустволка переламывается, в казённик кладут два патрона
 local function break_open(parts, s)
 	local t = s.t
@@ -320,7 +346,7 @@ local function bow(parts, s)
 end
 
 local POSES = {
-	revolver = magnum, duals = sawedOffs, uzis = akimbo, doublebarrel = break_open, minigun = minigun, rpg = pack, launcher = drum,
+	hunter = cowboy, duals = sawedOffs, uzis = akimbo, doublebarrel = break_open, minigun = minigun, rpg = pack, launcher = drum,
 	crossbow = crossbow, bow = bow,
 }
 

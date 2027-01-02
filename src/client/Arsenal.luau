@@ -7,7 +7,7 @@ local Arsenal = {}
 Arsenal.CATEGORIES = {
 	{ id = "rifles", title = "RIFLES", list = { "rifle", "ak", "burst", "badger", "val" } },
 	{ id = "small", title = "SMG", list = { "smg", "vector", "uzis", "mp7", "mp5" } },
-	{ id = "pistols", title = "PISTOLS", list = { "revolver", "fiveseven" } },
+	{ id = "pistols", title = "PISTOLS", list = { "revolver", "hunter", "fiveseven" } },
 	{ id = "shotguns", title = "SHOTGUNS", list = { "shotgun", "doublebarrel", "autoshotgun", "duals" } },
 	{ id = "machine", title = "MACHINE GUNS", list = { "lmg", "minigun" } },
 	{ id = "heavy", title = "HEAVY", list = { "launcher", "rpg", "flamethrower" } },
@@ -129,10 +129,18 @@ Arsenal.GUNS = {
 		color = Color3.new(0.85, 0.3, 1.0),
 	},
 	revolver = {
-		title = "Magnum 500", unlockLevel = 8, about = "Hand cannon. Devastating headshots.",
+		title = "Deagle", unlockLevel = 8, about = "Big-bore semi-auto. Devastating headshots.",
 		damage = 46, delay = 0.32, mag = 5, mag_bonus = 0, reload = 2.1, auto = false,
 		kick = 1.55, recover = 0.75, full = 26, half = 78, floor = 0.84, burst = 2, equip = 0.28, ads = 0.22,
 		move = 1.03, aim_move = 0.88, hip = 3.8, fov = 52, weight = 3.0,
+		color = Color3.new(0.72, 0.38, 1.0),
+	},
+	-- одинарное действие: после каждого выстрела курок взводят рукой (анимация укладывается в delay)
+	hunter = {
+		title = "Long Hunter", unlockLevel = 8, about = "Single action. Cock the hammer, land the shot.",
+		damage = 62, delay = 0.55, mag = 5, mag_bonus = 0, reload = 2.1, auto = false,
+		kick = 1.9, recover = 0.8, full = 45, half = 105, floor = 0.85, burst = 2, equip = 0.38, ads = 0.3,
+		move = 0.97, aim_move = 0.88, hip = 3.8, fov = 42, weight = 3.0, pattern = "revolver",
 		color = Color3.new(0.72, 0.38, 1.0),
 	},
 	duals = {
@@ -293,6 +301,7 @@ Arsenal.VOICES = {
 	smg = { sound = "smg", -9, 0.94, 1.08 },
 	lmg = { sound = "lmg", -12, 0.93, 1.04 },
 	revolver = { sound = "deagle", -8, 0.96, 1.03 },
+	hunter = { sound = "deagle", -8, 0.96, 1.03 },
 	sniper = { sound = "kar", -9, 0.97, 1.02 },
 	ak = { sound = "ak", -8, 0.95, 1.05 },
 	burst = { sound = "burst", -9, 0.97, 1.05 },

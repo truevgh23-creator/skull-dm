@@ -27,6 +27,7 @@ Guns.REST = {
 	shotgun = V(0.24, 0.31, -0.2),
 	smg = V(0.24, 0.33, -0.25),
 	revolver = V(0.29, 0.57, -0.48),
+	hunter = V(0.29, 0.57, -0.48),
 	lmg = V(0.28, 0.27, -0.25),
 	sniper = V(0.25, 0.32, -0.23),
 }
@@ -37,13 +38,14 @@ Guns.AIMED = {
 	shotgun = V(0.19, 0.46, -0.26),
 	smg = V(0.19, 0.47, -0.32),
 	revolver = V(0.27, 0.69, -0.53),
+	hunter = V(0.27, 0.69, -0.53),
 	lmg = V(0.21, 0.43, -0.31),
 	sniper = V(0.2, 0.47, -0.29),
 }
 
 -- пистолет: пока не стреляешь, бежишь с ним в правой как обычный человек - руки согнуты и
 -- качаются в противоход ногам, ствол вперёд-вниз. Стреляешь или целишься - обе руки вперёд
-Guns.PISTOL = { revolver = true, fiveseven = true }
+Guns.PISTOL = { revolver = true, hunter = true, fiveseven = true }
 Guns.PISTOL_PIVOT = V(0.02, 0.43, 0.02) -- вокруг плеч руки ходят вверх и вниз за взглядом
 Guns.PISTOL_RELOAD = V(0.1, 0.44, -0.4)
 
@@ -53,7 +55,9 @@ Guns.SIGHTS = {
 	rifle = { iron = V(0, 0.118, 0.19), optic = V(0, 0.118, -0.04), near = 0.24, far = 0.3 },
 	shotgun = { iron = V(0, 0.115, -0.72), optic = V(0, 0.112, 0.0), near = 0.86, far = 0.3 },
 	smg = { iron = V(0, 0.142, 0.11), optic = V(0, 0.142, -0.02), near = 0.25, far = 0.3 },
-	revolver = { iron = V(0, 0.139, 0.13), optic = V(0, 0.149, -0.14), near = 0.46, far = 0.55 },
+	revolver = { iron = V(0, 0.146, 0.092), optic = V(0, 0.168, -0.19), near = 0.46, far = 0.55 },
+	-- целик сидит на уменьшенной модели ближе к кисти
+	hunter = { iron = V(0, 0.0935, 0.0302), optic = V(0, 0.149, -0.14), near = 0.46, far = 0.55 },
 	lmg = { iron = V(0, 0.192, 0.06), optic = V(0, 0.2, 0.05), near = 0.26, far = 0.34 },
 	sniper = { iron = V(0, 0.099, -0.11), optic = V(0, 0.099, -0.11), near = 0.3, far = 0.3 },
 }
@@ -168,7 +172,7 @@ end
 -- всё оружие выталкивается вперёд или вбок, куда ближе
 local SKIN_GAP = 0.012
 -- насколько выстрел толкает тело
-Guns.BODY_KICK = { rifle = 1.0, smg = 0.6, lmg = 0.8, revolver = 1.8, shotgun = 2.8, sniper = 2.6 }
+Guns.BODY_KICK = { rifle = 1.0, smg = 0.6, lmg = 0.8, revolver = 1.8, hunter = 1.8, shotgun = 2.8, sniper = 2.6 }
 local function solids(model)
 	local list = {}
 	local function add(node, size: Vector3, at: Vector3)
@@ -304,7 +308,7 @@ local FLOURISH = {
 		{ 0.78, V(0.25, 0.1, 0.5), V(0, 0.04, 0) }, { 0.835, V(-0.09, -0.1, -0.26), V(0, -0.01, -0.03) },
 		{ 0.90, V(0.08, 0, 0.08), Z }, { 1, Z, Z },
 	},
-	revolver = {
+	hunter = {
 		{ 0, Z, Z }, { 0.08, V(0.1, 0, -0.5), Z }, { 0.15, V(0.3, 0, -0.95), V(0, 0.04, 0.03) },
 		{ 0.19, V(0.75, 0, 0.35), V(0, 0.09, 0.03) }, { 0.40, V(0.35, 0, 0), V(0, 0.06, 0.02) },
 		{ 0.54, V(0.5, 0, 0.35), V(0, 0.07, 0.02) }, { 0.62, V(0.8, 0, 0.3), V(0, 0.13, 0.02) },
@@ -348,7 +352,7 @@ Guns.DROP_AT = { rifle = { 0.28, 0.45 }, smg = { 0.30, 0.48 }, revolver = { 0.19
 local function flourish(kind: string, t: number): (Vector3, Vector3, number)
 	local list = FLOURISH[kind]
 	local twirl = 0
-	if kind == "revolver" then
+	if kind == "hunter" then
 		local k = Mathx.smoothstep(0.135, 0.40, t)
 		twirl = if k < 1 then -2 * math.pi * k else 0
 	end
@@ -791,47 +795,236 @@ function Guns.smg(parent, skin: Color3)
 	return parts
 end
 
--- Five-shot cylinder and removable loader share a local axis.
+-- Дигл: угловатый ствол с планкой, косая насечка на затворе, квадратная скоба и толстая чёрная рукоять
 function Guns.revolver(parent, skin: Color3)
+	local node = Node.new(parent)
+	local chrome, shade = finishArt.nickel, C(.46,.495,.53)
+	local iron, dark, black = finishArt.iron, finishArt.rubber, C(.08,.085,.095)
+	local hole, red = C(.01,.01,.01), C(.78,.12,.09)
+
+	-- неподвижный ствол: гранёный брус, под дулом срезанный подбородок
+	panel(node,.076,.062,.24,.067,-.188,chrome,nil,"metal")
+	panel(node,.0756,.04,.03,.078,-.321,chrome,nil,"metal")
+	panel(node,.0752,.018,.036,.0535,-.317,chrome,.666,"metal")
+	panel(node,.05,.022,.268,.108,-.202,chrome,nil,"metal")
+	for _,side in {-1,1} do
+		local bevel = box(node,V(.018,.02,.2678),V(side*.027,.1,-.202),chrome,"metal")
+		bevel.cf *= Mathx.rotZ(side*.785)
+	end
+	panel(node,.032,.032,.004,.082,-.337,hole,nil,"accent")
+	panel(node,.032,.032,.0038,.082,-.3372,hole,nil,"accent").cf *= Mathx.rotZ(.785)
+	-- планка с зубьями
+	panel(node,.042,.006,.214,.121,-.19,iron,nil,"mod")
+	for i=0,6 do panel(node,.046,.011,.015,.128,-.282+i*.031,chrome,nil,"metal") end
+	-- мушка
+	panel(node,.026,.01,.028,.127,-.318,black,nil,"mod")
+	panel(node,.012,.018,.018,.138,-.32,black,nil,"mod")
+	-- круглый казённик виден сверху в окне затвора
+	panel(node,.04,.044,.096,.096,-.018,shade,nil,"metal")
+	panel(node,.026,.05,.0958,.096,-.018,chrome,nil,"metal")
+
+	-- затвор: щёки, спинка и длинные боковины вдоль ствола, всё ездит вместе
+	local center = V(0,.079,.02)
+	local slide = group(node,center)
+	local function ride(w,h,d,x,y,z,color,role)
+		return box(slide,V(w,h,d),V(x,y,z)-center,color,role or "metal")
+	end
+	for _,side in {-1,1} do
+		ride(.016,.082,.172,side*.029,.079,.02,chrome)
+		ride(.006,.036,.216,side*.0395,.055,-.172,chrome)
+		ride(.004,.005,.216,side*.0412,.0748,-.172,iron,"accent")
+		-- косая насечка у задней части
+		for i=0,4 do
+			ride(.005,.06,.007,side*.0375,.077,.034+i*.015,iron,"accent").cf *= Mathx.rotX(-.32)
+		end
+		-- флажок предохранителя и целик
+		ride(.008,.014,.046,side*.041,.108,.07,iron,"mod").cf *= Mathx.rotX(.12)
+		ride(.009,.019,.019,side*.0415,.106,.09,shade,"mod").cf *= Mathx.rotX(.785)
+		ride(.014,.014,.02,side*.015,.141,.092,black,"mod")
+	end
+	ride(.002,.009,.009,-.0385,.086,.076,red,"accent")
+	ride(.043,.05,.1718,0,.062,.02,chrome)
+	ride(.05,.036,.088,0,.102,.062,chrome)
+	ride(.056,.012,.086,0,.122,.062,chrome)
+	ride(.073,.074,.012,0,.075,.106,shade).cf *= Mathx.rotX(-.28)
+	ride(.044,.012,.028,0,.131,.089,black,"mod")
+
+	-- рамка: нижняя полка под стволом, «бобровый хвост», затворная задержка
+	panel(node,.062,.028,.222,.023,-.184,chrome,nil,"metal")
+	panel(node,.0618,.02,.03,.028,-.297,chrome,.6,"metal")
+	panel(node,.068,.031,.19,.022,.012,chrome,nil,"metal")
+	panel(node,.0702,.004,.188,.0365,.012,iron,nil,"accent")
+	panel(node,.046,.017,.062,.026,.128,chrome,-.05,"metal")
+	panel(node,.042,.014,.03,.017,.156,chrome,.45,"metal")
+	box(node,V(.007,.013,.072),V(-.037,.026,.012),iron,"mod")
+	pin(node,.076,.018,-.07,iron)
+	pin(node,.074,-.012,.027,iron)
+	-- курок
+	panel(node,.018,.048,.019,.084,.119,iron,.42,"mod")
+	panel(node,.024,.013,.03,.107,.132,iron,-.15,"mod")
+	-- квадратная скоба с выступом спереди и крючок
+	panel(node,.026,.092,.017,-.031,-.087,chrome,.08,"metal")
+	panel(node,.0258,.032,.012,-.05,-.097,chrome,-.35,"metal")
+	panel(node,.0262,.016,.118,-.074,-.031,chrome,nil,"metal")
+	panel(node,.012,.048,.017,-.028,-.024,black,.22,"mod")
+	panel(node,.0118,.015,.022,-.052,-.018,black,-.4,"mod")
+
+	-- рукоять: стальные спинка и передняя кромка, на боках чёрные щёчки с насечкой и медальоном
+	panel(node,.058,.196,.05,-.085,.05,chrome,-.05,"metal")
+	panel(node,.0576,.196,.056,-.085,.09,chrome,-.14,"metal")
+	panel(node,.07,.154,.07,-.09,.072,dark,-.1,"wood")
+	panel(node,.0696,.074,.03,-.134,.104,dark,-.18,"wood")
+	panel(node,.0712,.018,.07,-.092,.072,black,.7,"accent")
+	for i=0,3 do panel(node,.0716,.005,.046,-.042-i*.031,.067+i*.003,iron,-.1,"accent") end
+	panel(node,.0735,.026,.026,-.092,.072,iron,nil,"accent")
+	panel(node,.0733,.026,.026,-.092,.072,iron,.785,"accent")
+	panel(node,.066,.016,.094,-.182,.08,chrome,nil,"metal")
+
+	local parts = { slide = slide, slide_pos = center, port = V(0.05, 0.11, -0.03) }
+	parts.handle = box(node, V(0.001, 0.001, 0.001), V(0, 0.08, 0.02), dark)
+	finish(parts, node, V(0, -0.1, 0.075), V(0.046, 0.168, 0.06), iron,
+		V(0, 0.08, 0.02), V(-0.048, -0.092, 0.035), V(0.004, -0.095, 0.08), V(0, .082, -.34), skin,
+		{ left = { "cup" }, right = { "trigger", 0.036, -0.049 } })
+	parts.mag.cf *= Mathx.rotX(-.26)
+	box(parts.mag,V(.064,.016,.092),V(0,-.09,0),black)
+	-- светящиеся полосы VOLT
+	parts.volt = { {V(.003,.008,.19),V(.0395,.05,-.19)}, {V(.003,.008,.19),V(-.0395,.05,-.19)} }
+	return parts
+end
+
+-- Long Hunter: большой стальной револьвер одинарного действия с белой рукоятью «птичья голова».
+-- Курок взводят после каждого выстрела (поза в Stance), барабан при этом проворачивается
+function Guns.hunter(parent, skin: Color3)
 	local n = Node.new(parent)
-	local steel, rubber, silver = finishArt.iron, finishArt.rubber, finishArt.nickel
-	local brass = finishArt.bronze
-	panel(n,.072,.097,.104,.035,.092,steel)
-	panel(n,.078,.153,.079,-.097,.098,rubber,-.36,"wood")
-	for i=0,3 do panel(n,.081,.009,.074,-.068-i*.024,.087+i*.008,steel,-.36) end
-	pin(n,.084,-.116,.104,brass)
-	panel(n,.055,.015,.103,-.057,.015,silver)
-	panel(n,.03,.046,.016,-.038,-.029,steel)
-	panel(n,.018,.041,.014,-.029,.028,rubber,.37)
-	panel(n,.034,.062,.027,.077,.136,rubber,.47)
-	panel(n,.077,.018,.243,.099,.009,silver)
-	panel(n,.061,.022,.187,-.019,-.029,steel)
-	panel(n,.069,.101,.296,.049,-.244,silver)
-	panel(n,.072,.027,.245,.021,-.231,steel)
-	panel(n,.05,.016,.274,.104,-.245,steel)
-	panel(n,.076,.077,.053,.069,-.375,silver)
-	panel(n,.047,.047,.005,.069,-.403,rubber)
-	for j=1,3 do panel(n,.079,.023,.009,.078,-.354-.012*j,rubber,.23) end
-	panel(n,.015,.027,.021,.124,-.328,brass)
-	for _,s in {-1,1} do box(n,V(.013,.029,.023),V(.019*s,.121,.112),rubber) end
-	local center = V(0,.041,-.027)
+	local y = .069
+	local NICKEL, DRUM, BONE = finishArt.nickel, C(.46,.495,.53), C(.8,.745,.625)
+	local IRON, BLACK, BRONZE = finishArt.iron, C(.08,.085,.095), finishArt.bronze
+	local BRASS, HOLE = C(.85,.66,.26), C(.01,.01,.01)
+	-- рисуем крупно и сразу ужимаем к ладони: K вокруг точки хвата
+	local K = .7
+	local right, left = V(.004,-.099,.103), V(-.048,-.095,.055)
+	local hold, pivot = V(0,-.12,.178), V(0,right.Y,right.Z)
+	local function fit(at) return pivot + (at - hold) * K end
+	local function put(w,h,d,x,py,z,color,role)
+		return box(n,V(w,h,d)*K,fit(V(x,py,z)),color,role or "metal")
+	end
+	local function tilted(w,h,d,py,z,angle,color,role)
+		local block = put(w,h,d,0,py,z,color,role)
+		block.cf *= Mathx.rotX(angle)
+		return block
+	end
+	-- восьмигранник из двух скрещённых брусков
+	local function round(wide,tall,depth,py,z,color,role)
+		put(wide,tall*.68,depth,0,py,z,color,role)
+		return put(wide*.68,tall,depth*.998,0,py,z,color,role)
+	end
+
+	-- ствол: толстый восьмигранник, тёмное кольцо у дула и у рамки
+	local tip, back = -.6, -.115
+	round(.08, .08, back - tip, y, (tip + back) / 2, NICKEL, "metal")
+	round(.09, .09, .034, y, tip + .017, IRON, "mod")
+	round(.094, .094, .03, y, -.135, IRON, "mod")
+	put(.036, .036, .004, 0, y, tip + .001, HOLE, "accent")
+	for _, side in { -1, 1 } do
+		put(.004, .018, .27, side * .0395, y, -.33, IRON, "accent")
+	end
+	-- мушка
+	put(.032, .018, .1, 0, .112, tip + .07, IRON, "mod")
+	put(.022, .018, .062, 0, .128, tip + .058, IRON, "mod")
+	put(.014, .022, .03, 0, .145, tip + .044, BLACK, "mod")
+	-- шомпол: тёмная трубка с крупной головкой
+	round(.034, .034, .24, .012, -.235, IRON, "mod")
+	round(.048, .048, .04, .012, -.37, NICKEL, "metal")
+	put(.016, .03, .026, 0, .029, -.33, NICKEL, "metal")
+
+	-- рамка крупными блоками
+	put(.08, .156, .038, 0, .057, -.107, NICKEL, "metal")
+	put(.066, .03, .22, 0, .12, -.004, NICKEL, "metal")
+	put(.074, .05, .2, 0, -.044, -.026, NICKEL, "metal")
+	put(.092, .11, .038, 0, .044, .058, NICKEL, "metal")
+	put(.072, .14, .036, 0, .045, .068, NICKEL, "metal")
+	put(.07, .108, .052, 0, -.02, .072, NICKEL, "metal")
+	for _, side in { -1, 1 } do
+		put(.004, .024, .11, side * .038, -.044, -.04, IRON, "accent")
+	end
+	tilted(.082, .016, .016, -.044, .044, .785, BRONZE, "accent")
+	tilted(.078, .016, .016, .012, .062, .785, IRON, "accent")
+	-- целик
+	put(.052, .012, .052, 0, .139, .062, BLACK, "mod")
+	for _, side in { -1, 1 } do
+		put(.016, .016, .022, side * .022, .151, .074, BLACK, "mod")
+	end
+	-- курок на оси внизу: взведён назад (ниже линии прицела), после выстрела падает вперёд
+	local spin_at = V(0, .068, .072)
+	local hammer = group(n, fit(spin_at))
+	local function part(w,h,d,at,angle,color)
+		local block = box(hammer,V(w,h,d)*K,(at - spin_at)*K,color,"mod")
+		block.cf *= Mathx.rotX(angle)
+	end
+	part(.03, .064, .036, V(0,.095,.094), .55, IRON)
+	part(.036, .02, .056, V(0,.12,.126), -.22, IRON)
+	-- спусковая скоба и крючок
+	put(.032, .016, .086, 0, -.118, .052, NICKEL, "metal")
+	put(.032, .056, .018, 0, -.09, .012, NICKEL, "metal")
+	put(.032, .056, .018, 0, -.09, .092, NICKEL, "metal")
+	tilted(.018, .05, .018, -.082, .056, .3, IRON, "accent")
+
+	-- рукоять: из-за рамки уходит назад, дугой вниз и расширяется к плоской пятке.
+	-- Точки { y, z }: спина и передняя кромка, между ними заполнение
+	local spine = { { -.006, .084 }, { .002, .132 }, { -.028, .19 }, { -.108, .238 }, { -.227, .28 } }
+	local face = { { -.074, .09 }, { -.078, .132 }, { -.12, .162 }, { -.186, .178 }, { -.254, .187 } }
+	local wide, drawn = .074, 0
+	-- накладка от точки a к точке b; inward: с какой стороны от кромки тело
+	local function slab(a, b, depth, inward, width, color, role)
+		local dy, dz = a[1] - b[1], a[2] - b[2]
+		local angle = math.atan2(dz, dy)
+		drawn += 1
+		tilted(width - drawn * .00008, math.sqrt(dy * dy + dz * dz) + .003, depth,
+			(a[1] + b[1]) / 2 - math.sin(angle) * inward * depth / 2,
+			(a[2] + b[2]) / 2 + math.cos(angle) * inward * depth / 2, angle, color, role)
+	end
+	for i = 1, #spine - 1 do
+		slab(spine[i], spine[i + 1], .034, -1, wide, BONE, "wood")
+		slab(face[i], face[i + 1], .034, 1, wide, BONE, "wood")
+		-- тёмная проставка по передней кромке
+		slab(face[i], face[i + 1], .01, -1, .034, BLACK, "mod")
+	end
+	slab(face[#face], { -.236, .279 }, .034, 1, wide, BONE, "wood")
+	local core = { { -.04, .088, .056 }, { -.038, .134, .064 }, { -.076, .175, .062 }, { -.148, .209, .06 }, { -.226, .232, .06 } }
+	for i = 1, #core - 1 do
+		slab(core[i], core[i + 1], core[i + 1][3], 0, wide, BONE, "wood")
+	end
+	tilted(wide + .008, .022, .022, -.108, .202, .785, BRONZE, "accent")
+
+	-- тёмный зазор вокруг барабана, чтобы окно рамки читалось
+	put(.036, .006, .14, 0, .103, -.025, HOLE, "accent")
+	put(.036, .006, .14, 0, -.019, -.025, HOLE, "accent")
+
+	-- гладкий барабан на пять камор: откидывается и крутится на перезарядке и взводе
+	local center = fit(V(0,.041,-.027))
 	local drum = group(n,center)
 	local loader = group(n,center)
 	loader.visible = false
-	for i=0,4 do
-		local spin = Mathx.rotZ(i*math.pi*.4)
-		local face = panel(drum,.114,.038,.132,0,0,silver)
-		face.cf *= spin
-		local flute = panel(drum,.024,.011,.086,0,0,steel)
-		flute.cf *= spin*CFrame.new(0,.055,-.008)
-		local p = spin*V(0,.033,0)
-		box(drum,V(.023,.023,.006),p+V(0,0,.066),brass,"shell")
-		box(loader,V(.022,.022,.067),p,brass,"shell")
+	local function chamber(holder,w,h,d,at,color,role)
+		return box(holder,V(w,h,d)*K,at*K,color,role)
 	end
-	panel(loader,.096,.096,.024,0,.045,rubber)
-	panel(loader,.04,.04,.035,0,.071,steel)
-	local right,left = V(.004,-.099,.103),V(-.048,-.095,.055)
-	return {node=n, cylinder=drum, cylinderAt=center, loader=loader, muzzle=V(0,.069,-.407),
+	for i = 0, 4 do
+		local spin = Mathx.rotZ(i * math.pi * .4)
+		chamber(drum,.122 - i * .0003, .0396, .122 - i * .0003, Vector3.zero, DRUM, "metal").cf *= spin
+		local at = spin * V(0, .034, 0)
+		chamber(drum,.028, .028, .006, V(at.X, at.Y, .064), BRASS, "shell")
+		chamber(drum,.026, .026, .004, V(at.X, at.Y, -.063), HOLE, "accent")
+		local notch = chamber(drum,.05, .005, .018, Vector3.zero, IRON, "accent")
+		notch.cf = spin * CFrame.new(V(0, .061, .034) * K)
+		chamber(loader,.022,.022,.067,spin*V(0,.033,0),finishArt.bronze,"shell")
+	end
+	chamber(loader,.096,.096,.024,V(0,0,.045),finishArt.rubber,"trim")
+	chamber(loader,.04,.04,.035,V(0,0,.071),IRON,"trim")
+
+	local volt = V(.044 * K, 0, 0)
+	return {node=n, cylinder=drum, cylinderAt=center, loader=loader, muzzle=fit(V(0,y,tip-.003)),
+		hammer=hammer, hammer_pos=fit(spin_at), spur=V(0,.06,.06)*K,
+		volt={ {V(.003,.008,.2),fit(V(0,y-.022,-.32))+volt}, {V(.003,.008,.2),fit(V(0,y-.022,-.32))-volt} },
 		left_rest=left, right_rest=right, left_hand=Guns.hand(n,left,skin,"cup"),
 		right_hand=Guns.hand(n,right,skin,"trigger",.036,-.049)}
 end
@@ -1006,7 +1199,9 @@ local ANCHORS = {
 	shotgun = { top = V(0, 0.070, 0.02), tip = V(0, 0.04, -0.745), laser = V(-.072,.048,-.5), tube = V(0, -0.035, -0.62), stock = {.15,.376,-.021,-.093,.081,.153} },
 	smg = { top = V(0, 0.092, -.018), tip = V(0, 0.02, -0.506), grip = V(0,-.038,-.245),
 		laser = V(-.054,.003,-.209), stock = {.16,.45,.005,-.133,.064,.142} },
-	revolver = { top=V(0,.112,-.19), tip=V(0,.069,-.4055), laser=V(0,-.013,-.225) },
+	revolver = { top=V(0,.133,-.19), tip=V(0,.082,-.337), laser=V(0,.002,-.2) },
+	-- модель меньше чертежа: точки сняты с уменьшенной
+	hunter = { top=V(0,.0795,-.03), tip=V(0,.0333,-.44), laser=V(0,-.0402,-.1616) },
 	fiveseven = { top=V(0,.099,.015), tip=V(0,.059,-.225), laser=V(0,-.051,-.138) },
 	lmg = { tip = V(0, 0.02, -0.865), grip = V(0,-.060,-.39), laser = V(-.073,.013,-.33), stock = {.24,.515,.005,-.075,.094,.15} },
 	sniper = { tip = V(0, 0.038, -1.1), laser = V(-0.055, 0.0, -0.44), stock = {.26,.536,-.057,-.122,.076,.145} },
@@ -1026,7 +1221,7 @@ local CROWN = {
 	awp = { seat=-1.04, y=.033, bore=.046, cut=-.96 },
 	sniper = { seat=-1.098, y=.038, bore=.031, cut=-1.08 },
 	lmg = { seat=-.83, y=.02, bore=.042, cut=-.8 },
-	revolver = { seat=-.401, y=.069, bore=.044, cut=-.402 },
+	revolver = { seat=-.336, y=.082, bore=.046, cut=-.33 },
 	fiveseven = { seat=-.222, y=.059, bore=.031, cut=-.221 },
 	shotgun = { seat=-.74, y=.04, bore=.07, cut=-.7 },
 	autoshotgun = { seat=-.537, y=.028, bore=.067, cut=-.51 },
@@ -1036,7 +1231,8 @@ local CROWN = {
 
 -- Grip center Y/Z, wrap width/depth and pitch for non-standard handles.
 local WRAPS = {
-	revolver={-.106,.084,.076,.085,-.28}, fiveseven={-.106,.082,.075,.101,-.26},
+	revolver={-.092,.072,.075,.108,-.1}, fiveseven={-.106,.082,.075,.101,-.26},
+	hunter={-.1144,.1254,.0546,.0644,-.42},
 	shotgun={-.119,.133,.071,.084,-.31}, doublebarrel={-.038,.16,.074,.148,-.28},
 	sniper={-.052,.17,.073,.15,-.28}, smg={-.098,.118,.05,.064,-.28},
 	vector={-.086,.131,.066,.062,-.23},
@@ -1046,7 +1242,7 @@ for _,id in {"awp","badger","mp5","mp7","fal","val"} do
 	WRAPS[id] = {-.103,.133,.064,.076,if id=="mp7" then -.09 else -.28}
 end
 
-local SIGHT_SIZE = { fiveseven = .8, revolver = .82, lmg = 1.08, autoshotgun = 1.08, minigun = 1.1, launcher = 1.08 }
+local SIGHT_SIZE = { fiveseven = .8, revolver = .82, hunter = .66, lmg = 1.08, autoshotgun = 1.08, minigun = 1.1, launcher = 1.08 }
 -- где у магазина донышко, если модель сама этого не говорит
 local HEEL = { fiveseven = CFrame.new(0,-.081,0), smg = CFrame.new(0,-.085,0) }
 
@@ -1065,15 +1261,10 @@ local function strip(parts)
 	parts.optic = parts.scopeAxis
 	parts.added, parts.hidden, parts.beam, parts.emitter = {}, {}, nil, nil
 	parts.base = parts.base or { muzzle = parts.muzzle, left = parts.left_rest, mag = parts.mag_size_block,
-		guard = parts.guard, tip = parts.tip, pilot = parts.pilot, cylinderAt = parts.cylinderAt }
+		guard = parts.guard, tip = parts.tip, pilot = parts.pilot }
 	parts.muzzle, parts.left_rest, parts.mag_size_block = parts.base.muzzle, parts.base.left, parts.base.mag
 	parts.guard, parts.tip, parts.pilot = parts.base.guard, parts.base.tip, parts.base.pilot
-	parts.offhand, parts.iron = nil, nil
-	if parts.base.cylinderAt then
-		parts.cylinderAt = parts.base.cylinderAt
-		parts.cylinder.cf = CFrame.new(parts.cylinderAt)
-		parts.loader.scale = nil
-	end
+	parts.offhand = nil
 	if parts.originalTips then parts.muzzles = parts.originalTips end
 end
 
@@ -1085,7 +1276,7 @@ function Guns.attach(parts, gun: string, equipped)
 	parts.node.decorBodies=parts.guns
 	strip(parts)
 	parts.node.finish = equipped.finish
-	parts.node.volt = gun=="revolver" and require(script.Parent.Config).values.volt
+	parts.node.volt = parts.volt ~= nil and require(script.Parent.Config).values.volt
 	parts.node.surfacesReady=nil
 	parts.node.weaponKind=gun
 	local at = ANCHORS[gun]
@@ -1131,16 +1322,10 @@ function Guns.attach(parts, gun: string, equipped)
 		if kit.left then parts.left_rest = kit.left end
 		-- щит, конец клинка и запальник конверсии
 		parts.guard, parts.tip, parts.pilot = kit.guard or parts.guard, kit.tip or parts.tip, kit.pilot or parts.pilot
-		parts.offhand, parts.iron = kit.offhand, kit.iron
-		-- уменьшенный револьвер: ось барабана и скорозарядник переезжают вместе с моделью
-		if kit.cylinderAt then
-			parts.cylinderAt = kit.cylinderAt
-			parts.cylinder.cf = CFrame.new(kit.cylinderAt)
-			parts.loader.scale = kit.loader
-		end
-		if kit.grip or kit.laser or kit.top then
+		parts.offhand = kit.offhand
+		if kit.grip or kit.laser then
 			at = table.clone(at)
-			at.grip, at.laser, at.top = kit.grip or at.grip, kit.laser or at.laser, kit.top or at.top
+			at.grip, at.laser = kit.grip or at.grip, kit.laser or at.laser
 		end
 	end
 
@@ -1178,7 +1363,7 @@ function Guns.attach(parts, gun: string, equipped)
 				end
 			end
 		else
-			local fit = kit.wrap or WRAPS[gun]
+			local fit = WRAPS[gun]
 			if fit then
 				band(node, V(0,fit[1],fit[2]), V(fit[3],.014,fit[4]), fit[5])
 			else
@@ -1186,11 +1371,8 @@ function Guns.attach(parts, gun: string, equipped)
 			end
 		end
 	end
-	if node.volt and kit.volt then
-		for _, strip in kit.volt do neon(node, strip[1], strip[2], C(.23,.82,1)) end
-	elseif node.volt then
-		add(node,V(.081,.046,.172),V(0,.05,-.161),C(.075,.13,.24),"glass")
-		neon(node,V(.084,.051,.009),V(0,.051,-.244),C(.23,.82,1))
+	if node.volt then
+		for _, strip in parts.volt do neon(node, strip[1], strip[2], C(.23,.82,1)) end
 	end
 	local sight = equipped.sight
 	if sight then
@@ -1229,7 +1411,7 @@ function Guns.attach(parts, gun: string, equipped)
 			end
 		end
 		-- на пистолетах оптика меньше, на тяжёлых стволах чуть крупнее
-		local s = kit.sight_size or SIGHT_SIZE[gun] or 1
+		local s = SIGHT_SIZE[gun] or 1
 		local function put(holder, size, center, x, y, z, color, role)
 			return add(holder, size*s, center + V(x,y,z)*s, color, role or "mod")
 		end
