@@ -26,8 +26,9 @@ Guns.REST = {
 	rifle = V(0.26, 0.31, -0.25),
 	shotgun = V(0.24, 0.31, -0.2),
 	smg = V(0.24, 0.33, -0.25),
-	revolver = V(0.29, 0.57, -0.48),
-	hunter = V(0.29, 0.57, -0.48),
+	-- пистолет двумя руками на вытянутых перед глазами, ковбойский револьвер одной правой
+	revolver = V(0.12, 0.555, -0.595),
+	hunter = V(0.18, 0.615, -0.775),
 	lmg = V(0.28, 0.27, -0.25),
 	sniper = V(0.25, 0.32, -0.23),
 }
@@ -37,8 +38,8 @@ Guns.AIMED = {
 	rifle = V(0.2, 0.46, -0.31),
 	shotgun = V(0.19, 0.46, -0.26),
 	smg = V(0.19, 0.47, -0.32),
-	revolver = V(0.27, 0.69, -0.53),
-	hunter = V(0.27, 0.69, -0.53),
+	revolver = V(0.105, 0.585, -0.605),
+	hunter = V(0.16, 0.63, -0.79),
 	lmg = V(0.21, 0.43, -0.31),
 	sniper = V(0.2, 0.47, -0.29),
 }
@@ -48,6 +49,9 @@ Guns.AIMED = {
 Guns.PISTOL = { revolver = true, hunter = true, fiveseven = true }
 Guns.PISTOL_PIVOT = V(0.02, 0.43, 0.02) -- вокруг плеч руки ходят вверх и вниз за взглядом
 Guns.PISTOL_RELOAD = V(0.1, 0.44, -0.4)
+-- держат одной правой: левая висит вдоль тела и берётся за ствол только на перезарядке
+Guns.ONE_HANDED = { hunter = true }
+Guns.LOOSE_HAND = V(-0.27, -0.12, 0.08)
 
 -- Прицеливание от первого лица: точка ствола на линии взгляда (без обвеса и с прицелом)
 -- и сколько от неё до глаза. Оружие ставится так, чтобы эта точка была в центре экрана
@@ -162,7 +166,8 @@ function Guns.reshape(hand, style: string, w: number?, d: number?)
 		local front = at - 0.016
 		box(hand, V(half * 2 + 0.058, 0.108, 0.064 - front), V(0, 0, (0.064 + front) / 2), color, "hand")
 	elseif style == "cup" then
-		box(hand, V(0.11, 0.108, 0.112), V(-0.006, -0.004, -0.028), color, "hand")
+		-- прижата к правой сбоку и чуть выступает вперёд: вместе это один хват, а не два кубика
+		box(hand, V(0.075, 0.1, 0.12), V(0.004, -0.004, 0.008), color, "hand")
 	else
 		box(hand, V(0.12, 0.11, 0.116), Vector3.zero, color, "hand")
 	end
@@ -2121,7 +2126,8 @@ end
 
 require(script.Parent.Arms)(Guns, { ANCHORS = ANCHORS, FLOURISH = FLOURISH, receiver = receiver, vents = vents, finishArt = finishArt, panel = panel, pin = pin })
 
-Guns.REST.fiveseven, Guns.AIMED.fiveseven = Guns.REST.revolver, Guns.AIMED.revolver
+-- у Five-seveN рукоять посажена выше: поднимаем и отодвигаем, чтобы руки были так же вытянуты
+Guns.REST.fiveseven, Guns.AIMED.fiveseven = Guns.REST.revolver + V(0, .028, -.03), Guns.AIMED.revolver + V(0, .018, -.03)
 Guns.SIGHTS.fiveseven = {iron=V(0,.122,.115), optic=V(0,.165,.005), near=.4, far=.5}
 Guns.BODY_KICK.fiveseven = .87
 Guns.TOSS.fiveseven, Guns.DROP_AT.fiveseven = Guns.TOSS.revolver, Guns.DROP_AT.revolver

@@ -552,6 +552,9 @@ function Weapon:view_model(view: CFrame, root: CFrame, alpha: number?)
   local a,b=Guns.flourish(item.kind,self.reload_t)
   held=held*euler(a.X*.52,a.Y*.52,a.Z*.52)+b*.42
  end
+ local _,aside = self:cock_spin()
+	-- на прокрутке ствол уходит вниз и вправо, чтобы не закрывать прицел
+ if aside>0 then held=CFrame.new(.13*aside,-.17*aside,-.07*aside)*held end
  -- Let the camera approach the shoulder before bringing the optic to the eye.
 	local raise = smoothstep(.26,.98,k)
 	node.cf = self.third_cf:Lerp(model.upper:world(root):ToObjectSpace(view * held),raise)
@@ -1135,9 +1138,9 @@ function Weapon:update_pump(delta: number)
 		end
 		return
 	end
-	-- щелчок взвода совпадает с тем, как курок доходит назад
+	-- щелчок взвода под конец прокрутки
 	if self.item.kind == "hunter" then
-		if self.pump_event == 0 and self.pump_time >= Stance.COCK.grab + .03 and self.item.ammo > 0 then
+		if self.pump_event == 0 and self.pump_time >= Stance.SPIN.click - .03 and self.item.ammo > 0 then
 			self.pump_event = 1
 			play(self.reload_audio, self.reload_sounds.cock)
 			self.cam_kick += V(-0.4, -0.3, 0.45)
@@ -1613,11 +1616,6 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 			angles += V(0.13 * tip, 0.12 * tip, -0.45 * tip)
 			position += V(-0.02 * tip, 0.015 * tip, 0.03 * tip)
 		end
-		if item.kind == "hunter" and self.reload_left <= 0 and item.ammo > 0 and self.pump_time < Stance.COCK.home then
-			local tip = smoothstep(Stance.COCK.reach, Stance.COCK.full, self.pump_time)
-				* (1 - smoothstep(Stance.COCK.full, Stance.COCK.home, self.pump_time))
-			angles += V(0.15, 0.08, 0.32) * tip * (1 - .75 * self.ads_k)
-		end
 		if self:bolt_action(item.kind) then
 			position += V(0, 0, self.bolt_jolt.X)
 			angles += V(self.bolt_jolt.Y, 0, self.bolt_jolt.Z)
@@ -1690,17 +1688,21 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		position = position:Lerp(held, self.reload_blend)
 	end
 	position += V(0, self.mag_bump * 0.021, 0)
+	local spin, aside = self:cock_spin()
+	position += V(0.07, 0.025, 0.02) * aside
 	local wall = player.wall
 	if wall.side > 0 then
 		position = V(lerp(position.X, -position.X, wall.blend), position.Y, position.Z)
 	end
-	local twirl = 0
+	local twirl = spin
 	if self.reload_left > 0 then
-		local angles_add, shift, spin = Guns.flourish(item.kind, self.reload_t)
+		local angles_add, shift, turn = Guns.flourish(item.kind, self.reload_t)
 		basis = basis * euler(angles_add.X, angles_add.Y, angles_add.Z)
 		position += shift
-		twirl = spin
+		twirl = turn
 	end
+	-- на обороте ствол довёрнут наружу, чтобы не проходил сквозь предплечье
+	basis *= euler(0, 0.42 * aside, 0)
 	item.parts.node.cf = Stance.carryTransition(model,item.parts.node,player.sprinting,basis + position,
 		delta,if firing then 1 else max(self.ads_k,self.reload_blend))
 	if model.flipFold and model.flipFold > 0 and Stance.longGun[kind] then
@@ -1785,6 +1787,13 @@ function Weapon:pose_laser()
 end
 
 -- Обычно обе руки на оружии. На стене ближняя ладонь скользит по стене
+-- прокрутка ковбойского револьвера после выстрела: угол и насколько он отведён в сторону
+function Weapon:cock_spin(): (number, number)
+	local item = self.item
+	if item.kind ~= "hunter" or self.reload_left > 0 or item.ammo <= 0 then return 0, 0 end
+	return Stance.spin(self.pump_time)
+end
+
 function Weapon:pose_arms()
 	local model = self.player.model
 	local wall = self.player.wall
@@ -1851,6 +1860,19 @@ function Weapon:pose_arms()
 		end
 		if self.reload_left <= 0 and self.item.kind ~= "bow" and self.item.kind ~= "katana"
 			and model:brace(parts, self.wall_hand, self.left_pos, self.right_pos) then return end
+		-- ковбойский револьвер: левая висит сама по себе, за ствол берётся только на перезарядке
+		if Guns.ONE_HANDED[self.item.kind] and self.reload_blend < 0.999 then
+			local _, _, free = Guns.pistol_carry(model.phase, if self.player.sprinting then 1 else self.walk,
+				self.player.sprinting)
+			local hand = Guns.LOOSE_HAND:Lerp(free, model.carry)
+				:Lerp(gun.cf:PointToWorldSpace(self.left_pos), self.reload_blend)
+			self.item.parts.left_hand.visible = false
+			self.wall_hand.visible = true
+			self.wall_hand.cf = CFrame.new(hand)
+			model:reach_arm(1, hand)
+			model:reach_arm(2, gun.cf:PointToWorldSpace(self.right_pos))
+			return
+		end
 		-- бежишь или просто идёшь с пистолетом: он в правой, левая работает при ходьбе
 		local joined = 1 - model.carry
 		if model.carry > 0.03 and not parts.offhand then
