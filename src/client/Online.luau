@@ -485,7 +485,9 @@ end
 
 function Online:on_arena(id)
  if self.deployed and self.ctx.finale.demo then self.ctx.finale:stop() end
+ local changed=self.arena~=id
  self.arena=id
+ if changed and self.menu and self.menu.state=="main" and self.menu.page=="" then self.menu:rebuild() end
  if self.deployed then Arena.show(self.ctx.player.world,id) end
  if self.menu then self.menu:closeVote() end
 end
@@ -509,10 +511,10 @@ function Online:on_mode(data)
 	if old~=data.id and self.menu and self.menu.state=="main" and self.menu.page=="" then self.menu:rebuild() end
 end
 
-function Online:on_ballot(count,left,modes,playing)
+function Online:on_ballot(count,left,modes,playing,auto)
  if not self.deployed or not self.menu then return end
  if self.ctx.finale.active then self.ctx.finale:stop() end
- self.menu:voteMap(count,left,function(i,mode) event:FireServer(if mode then "modeVote" else "vote",i) end,modes,playing)
+ self.menu:voteMap(count,left,function(i,mode) event:FireServer(if mode then "modeVote" else "vote",i) end,modes,playing,auto)
 end
 function Online:on_flash(origin: Vector3, velocity: Vector3,owner)
 	if self.teams and self.teams[owner] and self.teams[owner]==self.teams[self.me] then return end
