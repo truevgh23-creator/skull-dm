@@ -31,6 +31,17 @@ for _,id in arsenal.ORDER do
 			local r=a.half+b.half
 			return math.max(math.abs(d.X)-r.X,math.abs(d.Y)-r.Y,math.abs(d.Z)-r.Z)
 		end
+		-- конверсия может заменить всё оружие: тогда каждый кусок должен держаться за рукоять под рукой
+		local stock = false
+		for _,a in list do
+			if not a.item then stock = true break end
+		end
+		if not stock and parts.right_rest then
+			for _,a in list do
+				local d = a.pos - parts.right_rest
+				if math.abs(d.X)<=a.half.X and math.abs(d.Y)<=a.half.Y and math.abs(d.Z)<=a.half.Z then a.item=nil end
+			end
+		end
 		local changes = true
 		while changes do
 			changes=false

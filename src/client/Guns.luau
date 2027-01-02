@@ -1127,9 +1127,9 @@ function Guns.attach(parts, gun: string, equipped)
 		-- щит, конец клинка и запальник конверсии
 		parts.guard, parts.tip, parts.pilot = kit.guard or parts.guard, kit.tip or parts.tip, kit.pilot or parts.pilot
 		parts.offhand = kit.offhand
-		if kit.grip or kit.laser then
+		if kit.grip or kit.laser or kit.top then
 			at = table.clone(at)
-			at.grip, at.laser = kit.grip or at.grip, kit.laser or at.laser
+			at.grip, at.laser, at.top = kit.grip or at.grip, kit.laser or at.laser, kit.top or at.top
 		end
 	end
 
@@ -1167,7 +1167,7 @@ function Guns.attach(parts, gun: string, equipped)
 				end
 			end
 		else
-			local fit = WRAPS[gun]
+			local fit = kit.wrap or WRAPS[gun]
 			if fit then
 				band(node, V(0,fit[1],fit[2]), V(fit[3],.014,fit[4]), fit[5])
 			else
@@ -1175,7 +1175,9 @@ function Guns.attach(parts, gun: string, equipped)
 			end
 		end
 	end
-	if node.volt then
+	if node.volt and kit.volt then
+		for _, strip in kit.volt do neon(node, strip[1], strip[2], C(.23,.82,1)) end
+	elseif node.volt then
 		add(node,V(.081,.046,.172),V(0,.05,-.161),C(.075,.13,.24),"glass")
 		neon(node,V(.084,.051,.009),V(0,.051,-.244),C(.23,.82,1))
 	end
