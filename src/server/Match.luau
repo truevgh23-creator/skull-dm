@@ -542,10 +542,15 @@ function Match:new_match()
 	self.scores_left = 0
 end
 
--- Щит минигана: стоит, пока боец целится из него. Ловит урон спереди, остальное проходит дальше
+-- Щит (миниган и Riot): стоит, пока боец целится из него. Ловит урон спереди, остальное проходит дальше
 function Match:guard(victim, amount: number, from: Vector3?): number
 	if victim.kind ~= "player" or not from or (victim.guard or 0) <= 0 or bit32.band(victim.flags or 0, Net.GUARD) == 0
-		or victim.loadout[victim.slot] ~= "minigun" then
+		then
+		return amount
+	end
+	local kind = victim.loadout[victim.slot]
+	local held = kind and (victim.specs[kind] or Arsenal.GUNS[kind])
+	if not held or not held.shield then
 		return amount
 	end
 	local way = Mathx.flat(from - victim.pos)
@@ -570,7 +575,7 @@ function Match:damage(victim, amount: number, attacker, from: Vector3?, how)
 	end
 
 	amount = math.round(amount)
-	local spec=how and Arsenal.GUNS[how.gun]
+	local spec=how and ((attacker and attacker.specs and attacker.specs[how.gun]) or Arsenal.GUNS[how.gun])
 	if spec and spec.radius and victim.talent=="lining" then amount=math.round(amount*.75) end
 	local incoming = amount
 	amount = self:guard(victim, amount, from)
@@ -910,6 +915,8 @@ function Match:impact(actor, pid, point, target_id, zone, crate)
 	local target = self.actors[target_id]
 	boost *= Arsenal.falloff(kind, (point - shell.origin).Magnitude, gun)
 	if gun.radius then
+		-- взрывная стрела бьёт слабее, если тетиву не дотянули
+		if gun.min_damage then boost *= Rules.arrow(shell.speed, gun) / gun.damage end
 		self.send.others(actor.player, "boom", actor.id, pid, kind, point, false)
 		self:blast(actor,kind,gun,point,shell.origin,target,boost)
 		return
@@ -1001,7 +1008,7 @@ function Match:hit_crate(actor,id,points,kind)
   end
  end
  if count==0 then return end
- local amount=if kind=="railgun" then Rules.CRATE_HP else math.max(1,math.round(count*gun.damage))
+ local amount=if kind=="railgun" and gun.trigger=="charge" then Rules.CRATE_HP else math.max(1,math.round(count*gun.damage))
  crate.hp-=amount
  if crate.hp<=0 then self:break_crate(actor,id,crate) else self.send.all("crate",id,crate.hp) end
 end

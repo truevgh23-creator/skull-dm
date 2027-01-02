@@ -160,6 +160,11 @@ weapon.bots = others
 -- ракеты, гранаты, стрелы и болты
 local projectiles = Projectiles.new(world, fx_folder, others)
 weapon.projectiles = projectiles
+-- у снаряда конверсии свои числа: у своего из мастерской, у чужого по его набору
+projectiles.spec_of = function(owner, kind)
+	if owner then return others:spec_of(owner, kind) end
+	return weapon.specs[kind]
+end
 projectiles.on_impact = function(projectile, point, actor, zone, crate)
 	weapon:projectile_hit(projectile, point, actor, zone, crate)
 end

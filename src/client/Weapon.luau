@@ -328,10 +328,11 @@ function Weapon:fill(item)
 	end
 end
 
--- щит минигана выдвинут: целимся из него, и он цел
+-- щит выдвинут (миниган и Riot): целимся из него, и он цел
 function Weapon:guarding(): boolean
 	local item = self.item
-	return item ~= nil and item.kind == "minigun" and self.ads_k > 0.5 and self.player.guard > 0 and not self.player.dead
+	local spec = item and self.specs[item.kind]
+	return spec ~= nil and spec.shield == true and self.ads_k > 0.5 and self.player.guard > 0 and not self.player.dead
 end
 
 function Weapon:guard_broke()
@@ -354,14 +355,12 @@ function Weapon:build_sounds()
 	end
 	-- у каждой пушки свой выстрел, по три варианта, чтобы очередь не звучала как пулемётная запись
 	self.voice_streams = {}
-	for _, id in Arsenal.ORDER do
-		if Arsenal.VOICES[id] then
+	for id in Arsenal.VOICES do
 			local list = {}
 			for i = 1, if id == "rifle" then 1 else 3 do
 				list[i] = Arsenal.shot_sound(Sounds, id)
 			end
 			self.voice_streams[id] = list
-		end
 	end
 	self.shot_audio = audio(self.voice_streams.rifle[1], -8.0)
 	self.quiet_audio = audio(self.voice_streams.rifle[1], -13.0)
@@ -905,6 +904,12 @@ function Weapon:update_reload(delta: number, firing: boolean)
 end
 
 -- Курок: обычный, очередью, с раскруткой, с зарядом или с натяжением
+-- затвор передёргивается после выстрела; самозарядная конверсия обходится без этого
+function Weapon:bolt_action(kind: string): boolean
+	local spec = self.specs[kind]
+	return (kind == "sniper" or kind == "awp") and not (spec and spec.semi)
+end
+
 function Weapon:update_trigger(delta: number, item, spec, firing: boolean, free: boolean)
 	local trigger = spec and spec.trigger
 	-- смена оружия стрелять не мешает: выстрел сразу вскидывает ствол (темп самой пушки остаётся)
@@ -999,11 +1004,14 @@ function Weapon:update_extras(delta: number, item, aim_key: boolean)
 		self.spin = max(self.spin - delta, 0)
 	end
 	self.spin_angle = (self.spin_angle + self.spin * 34 * delta) % TAU
-	-- щит минигана выезжает вместе с прицеливанием
-	local plate = self.items.minigun and self.items.minigun.parts.guard
-	if plate then
-		local k = if item.kind == "minigun" and self.player.guard > 0 then self.ads_k else 0
-		Guns.deploy(plate, k)
+	-- щит выезжает вместе с прицеливанием
+	for kind, carried in self.items do
+		local plate = carried.parts and carried.parts.guard
+		if plate then
+			local spec = self.specs[kind]
+			local up = carried == item and spec ~= nil and spec.shield and self.player.guard > 0
+			Guns.deploy(plate, if up then self.ads_k else 0)
+		end
 	end
 	if item.kind == "minigun" and self.spin > 0.05 then
 		if self.rest > 0.1 and os.clock() >= (self.whirr_next or 0) then
@@ -1096,7 +1104,7 @@ function Weapon:update_pump(delta: number)
 	local player = self.player
 	self.pump_time += delta * player.perks:more("firerate", Perks.STEP.firerate)
 	self.bolt_jolt *= math.exp(-16 * delta)
-	if self.item.kind == "sniper" or self.item.kind == "awp" then
+	if self:bolt_action(self.item.kind) then
 		if self.pump_event >= 9 then
 			return
 		end
@@ -1586,12 +1594,12 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		end
 		angles += V(0, 0, self.recoilState.roll * .23 * feel.jitter)
 		-- пока передёргиваешь затвор, винтовка чуть заваливается набок
-		if (item.kind == "sniper" or item.kind == "awp") and self.pump_time < 0.95 then
+		if self:bolt_action(item.kind) and self.pump_time < 0.95 then
 			local tip = smoothstep(0.16, 0.3, self.pump_time) * (1 - smoothstep(0.76, 0.94, self.pump_time))
 			angles += V(0.13 * tip, 0.12 * tip, -0.45 * tip)
 			position += V(-0.02 * tip, 0.015 * tip, 0.03 * tip)
 		end
-		if item.kind == "sniper" or item.kind == "awp" then
+		if self:bolt_action(item.kind) then
 			position += V(0, 0, self.bolt_jolt.X)
 			angles += V(self.bolt_jolt.Y, 0, self.bolt_jolt.Z)
 		end
@@ -1706,7 +1714,7 @@ function Weapon:pose_gun(engaged: boolean, delta: number, firing: boolean)
 		self:pose_kar()
 	else
 		self:pose_rifle()
-		if kind == "awp" and self.reload_left <= 0 then
+		if kind == "awp" and self.reload_left <= 0 and self:bolt_action(kind) then
 			local t = self.pump_time
 			local pull = smoothstep(.29,.47,t) - smoothstep(.55,.65,t)
 			local lift = smoothstep(.19,.28,t) - smoothstep(.65,.76,t)
@@ -2445,7 +2453,14 @@ function Weapon:shoot_bullet()
 
 	local muzzle = self:clear_muzzle(shot, self:muzzle(muzzle_at))
 	local weight = spec.weight
-	if spec.fire == "beam" then
+	if spec.fire == "beam" and spec.trigger ~= "charge" then
+		-- импульсная винтовка: короткие тонкие фиолетовые вспышки
+		local violet = C(0.74, 0.38, 1.0)
+		Fx.streak(muzzle, point, violet, 0.07, 0.12)
+		Fx.streak(muzzle, point, C(0.96, 0.9, 1.0), 0.025, 0.12)
+		Fx.flash(point, 0.13, violet, 0.08)
+		Fx.flash(muzzle, 0.1, violet, 0.05)
+	elseif spec.fire == "beam" then
 		-- рельса: толстый луч, белая сердцевина и искры по всей длине
 		local cyan = C(0.3, 0.95, 1.0)
 		Fx.streak(muzzle, point, cyan, 0.17, 0.4)
@@ -2488,7 +2503,7 @@ function Weapon:shoot_bullet()
 	end
 
 	self:recoil(id, spec)
-	if id ~= "sniper" and id ~= "awp" and parts.port then
+	if not self:bolt_action(id) and parts.port then
 		-- у Kar98k гильза вылетает позже, когда передёргиваешь затвор
 		self:eject(if Arsenal.category(id) == "small" then .8 else 1, self.shots % 3 == 1)
 	end
@@ -2506,6 +2521,9 @@ local patterns = {
 		P(0,-.85), P(-.845,.38), P(.845,.38) },
 	[10] = { Vector2.zero, P(-.225,.305), P(.225,.305), P(-.338,-.33), P(.338,-.33),
 		P(0,-.81), P(-.546,.68), P(.546,.68), P(-.90,-.25), P(.90,-.25) },
+	-- четыре ствола: два кольца по кругу
+	[12] = { Vector2.zero, P(0,.36), P(-.31,-.18), P(.31,-.18), P(-.62,.36), P(.62,.36), P(0,-.72),
+		P(0,.86), P(-.86,-.08), P(.86,-.08), P(-.5,-.72), P(.5,-.72) },
 }
 
 function Weapon:shoot_pellets()
@@ -2758,6 +2776,8 @@ function Weapon:projectile_hit(projectile, point: Vector3, actor, zone: string?,
 	boost *= Arsenal.falloff(projectile.kind, (point - projectile.origin).Magnitude, spec)
 	if spec.radius then
 		boost *= Gadgets.damage(Gadgets.perk(Config),spec)
+		-- взрывная стрела бьёт слабее, если тетиву не дотянули
+		if spec.min_damage then boost *= Rules.arrow(projectile.speed, spec) / spec.damage end
 		-- кого накрыло взрывом
 		for _, target in self.bots:targets() do
 			local center = target.pos + V(0, 0.1, 0)

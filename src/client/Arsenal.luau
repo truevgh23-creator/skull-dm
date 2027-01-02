@@ -233,7 +233,7 @@ Arsenal.GUNS = {
 		title = "Minigun", unlockLevel = 30, about = "Spin it up and nothing survives. Aim to raise its shield.",
 		shot_shake = 1.45, ads_shake = 3.6, ads_spread = 0.38,
 		damage = 10, delay = 0.033, mag = 200, mag_bonus = 60, reload = 5.0, auto = true, trigger = "spin", spin = 0.65,
-		kick = 1.3, full = 24, half = 78, floor = 0.83, burst = 14, equip = 0.8, ads = 0.35,
+		kick = 1.3, full = 24, half = 78, floor = 0.83, burst = 14, equip = 0.8, ads = 0.35, shield = true,
 		move = 0.74, aim_move = 0.7, hip = 3.2, fov = 56, weight = 0.8,
 		color = Color3.new(1.0, 0.25, 0.15),
 	},
@@ -289,6 +289,7 @@ Arsenal.GUNS = {
 -- Звук выстрела: какой (ключ в Sounds), громкость, разброс высоты и подмешанный бас дробовика
 Arsenal.VOICES = {
 	rifle = { sound = "rifle", -8, 0.93, 1.07 },
+	pulse = { sound = "rail", -15, 1.55, 1.7 },
 	smg = { sound = "smg", -9, 0.94, 1.08 },
 	lmg = { sound = "lmg", -12, 0.93, 1.04 },
 	revolver = { sound = "deagle", -8, 0.96, 1.03 },
@@ -330,7 +331,6 @@ end
 -- Насколько слабеет пуля с расстоянием
 function Arsenal.falloff(id: string, distance: number, spec): number
 	local gun = spec or Arsenal.GUNS[id]
-	if id == "railgun" then return 1 end
 	if gun.pellets then distance /= (gun.reach or 1) end
 	local t = math.clamp((distance - gun.full) / math.max(.001, gun.half - gun.full), 0, 1)
 	return 1 - (1 - gun.floor) * t * t * (3 - 2 * t)

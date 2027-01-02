@@ -48,8 +48,8 @@ function Others.new(world, folder: Instance, player)
 	self.shot = Sounds.shot(0.24, 1.0, 110.0, 0.8, 22.0)
 	self.rifle_shot = Sounds.shot(0.22, 1.1, 120.0, 0.8, 24.0)
 	self.gun_shots = {}
-	for _, id in Arsenal.ORDER do
-		if Arsenal.VOICES[id] and id ~= "rifle" then
+	for id in Arsenal.VOICES do
+		if id ~= "rifle" then
 			self.gun_shots[id] = Arsenal.shot_sound(Sounds, id)
 		end
 	end
@@ -134,7 +134,7 @@ function Others:arm(actor)
 		if i < 4 then
 			Guns.attach(gun, kind, Mods.clean(kind, actor.mods[i]))
 			local spec = Mods.spec(kind, actor.mods[i])
-			gun.reloadTime, gun.quiet, gun.voice_of = spec.reload, spec.silenced, spec.voice_of
+			gun.reloadTime, gun.quiet, gun.voice_of, gun.spec = spec.reload, spec.silenced, spec.voice_of, spec
 		end
 		gun.node.nohit = true
 		gun.node.visible = i == 1
@@ -1011,7 +1011,7 @@ function Others:fire(id: number, kind: string, points)
 	local gunFrame = held.node:world(actor.root)
 	if self.emitCase then self.emitCase(kind,gunFrame,actor.side) end
 	local muzzle = gunFrame:PointToWorldSpace(muzzle_at)
-	local gun = Arsenal.GUNS[kind]
+	local gun = held.spec or Arsenal.GUNS[kind]
 	if kind == "bot" then
 		local from, direction = points[1], points[2]
 		table.insert(self.bullets, {
@@ -1025,7 +1025,10 @@ function Others:fire(id: number, kind: string, points)
 	local silenced = (gun and gun.suppressed) or held.quiet
 	local fire = gun and gun.fire
 	for _, point in points do
-		if fire == "beam" then
+		if fire == "beam" and gun.trigger ~= "charge" then
+			Fx.streak(muzzle, point, C(0.74, 0.38, 1.0), 0.07, 0.12)
+			Fx.flash(point, 0.13, C(0.74, 0.38, 1.0), 0.08)
+		elseif fire == "beam" then
 			Fx.streak(muzzle, point, C(0.3, 0.95, 1.0), 0.17, 0.4)
 			Fx.streak(muzzle, point, C(0.92, 1.0, 1.0), 0.055, 0.55)
 			Fx.flash(point, 0.4, C(0.3, 0.95, 1.0), 0.12)
@@ -1076,6 +1079,13 @@ function Others:fire(id: number, kind: string, points)
 end
 
 -- Чужой пуск ракеты, гранаты, стрелы или болта: вспышка и звук. Сам снаряд рисует Projectiles
+-- числа ствола чужого бойца вместе с его конверсией: для полёта его снарядов
+function Others:spec_of(id: number, kind: string)
+	local actor = self.actors[id]
+	local held = actor and actor.guns[table.find(actor.loadout, kind) or 0]
+	return held and held.spec
+end
+
 function Others:launch(id: number, kind: string)
 	local actor = self.actors[id]
 	if not actor or not actor.present then
@@ -1091,9 +1101,10 @@ function Others:launch(id: number, kind: string)
 		Fx.smoke(muzzle, V(0, 1, 0))
 		actor.drum_goal += math.pi / 3
 	end
-	local voice = Arsenal.VOICES[kind]
+	local sound = if held.voice_of and Arsenal.VOICES[held.voice_of] then held.voice_of else kind
+	local voice = Arsenal.VOICES[sound]
 	if voice then
-		actor.shot_audio.stream = self.gun_shots[kind] or self.rifle_shot
+		actor.shot_audio.stream = self.gun_shots[sound] or self.rifle_shot
 		actor.shot_audio.volume_db = voice[1] - 1
 		actor.shot_audio.pitch_scale = randf_range(voice[2], voice[3])
 		actor.shot_audio:play(muzzle, 9, -2, 140)
